@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Crosshair, Plus, X } from "lucide-react";
 import {
-  addWatchword, readWatchwords, recommendWatchwords, watchwordKey, watchwordLimit, writeWatchwords, type WatchFilter,
+  editWatchwords, readWatchwords, recommendWatchwords, watchwordKey, watchwordLimit, type WatchFilter,
 } from "@/lib/client/watchwords";
 import type { SurgingKeyword } from "@/lib/engine/reports";
 import { RssSubscription } from "./rss-subscription";
@@ -40,19 +40,10 @@ export function useWatchwords() {
   }, [update]);
 
   function edit(word: string, action: "add" | "remove") {
-    let previous = current.current;
-    try {
-      if (!sessionOnly) previous = readWatchwords(window.localStorage);
-    } catch { setSessionOnly(true); }
-    const result = action === "add" ? addWatchword(previous, word) : { words: previous.filter(value => value !== word) };
+    const result = editWatchwords(current.current, word, action, sessionOnly);
     update(result.words);
-    if (!result.error) {
-      try {
-        writeWatchwords(window.localStorage, result.words);
-        setSessionOnly(false);
-      } catch { setSessionOnly(true); }
-    }
-    return result.error;
+    setSessionOnly(result.sessionOnly);
+    return result;
   }
   function applyRestore(next: string[]) {
     update(next);
@@ -72,7 +63,7 @@ export function WatchwordPanel({ radar, matches, keywords, onSelect }: {
   const { words, selection } = radar;
   const selectedWord = selection && selection !== "any" ? selection.word : null;
   function add(word: string) {
-    const error = radar.add(word);
+    const { error } = radar.add(word);
     setMessage(error ?? "");
     return !error;
   }

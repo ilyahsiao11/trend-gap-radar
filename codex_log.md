@@ -859,3 +859,28 @@
   - Visually inspected `/tmp/trendgap-round36-qa/desktop-light-source-spacing.png` and `mobile-light-zhihu-focus.png`: symmetrical **9px clearance** on both sides of the focused `全部` button, crisp 12-row column alignment on desktop and 390px mobile.
   - Confirmed live `/api/rss?mode=all&source=douyin` (25 items), `/api/rss?source=zhihu` (16 items), and `/api/rss?mode=all&source=douyin,zhihu,bilibili` (30 items) all return HTTP 200 valid RSS 2.0 sharing the 15-min cache.
 - **Git Commit**: Committing Round 36 and restarting local preview server before dispatching Round 37.
+
+---
+
+## Round 37: Bilingual Entity Alias Expansion (12-Source Resonance) & 1-Click `+ 设为关注词` from Active Search
+
+- **Dispatched At**: 2026-11-28 03:37 CST
+- **Queued Message ID**: `01a21e83-1165-7400-a316-f1f6a685b0b5`
+- **Baseline Rollout Lines**: 11922
+- **Directive Summary** (dispatched in Chinese):
+  1. Expand bilingual entity aliases & Chinese compounds in `src/lib/engine/aliases.ts`, `keywords.ts`, and `resonance.ts` (Tesla/Google/Microsoft/TSMC/ByteDance/Tencent/Alibaba/BYD/CATL/Nintendo/Sony/Samsung/LoL, etc.) with strict false-merge regression tests.
+  2. Add 1-click `+ 设为关注词` button in the filter summary strip whenever an active search query is not yet in Watchlist Radar (and < 12 slots used), persisting to `localStorage` with subtle toast feedback.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and live 12-source Chrome light/dark/mobile checks.
+
+
+### Round 37 Verification & Visual Critique
+- **Completed At**: 2026-11-28 03:50 CST (Rollout line 12459, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (46/46 files, **923/923 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round37-qa/desktop-resonance.png` and `mobile-dark-ranking-search.png`:
+    - Expanded 20 bilingual entity alias groups produced a genuine live Chinese cross-platform cluster (**百度热搜 + IT之家**: 恒大汽车上市地位被取消) with zero false merges.
+    - `+ 设为关注词` renders cleanly beside `复制链接` and `× 清除筛选` on desktop & 390px mobile, persisting immediately to Watchlist Radar.
+- **Picky PM Critique (Dispatched as Round 38)**:
+  1. In `desktop-resonance.png`, the `百度热搜 + IT之家` cluster card footer still displays `👍 0  💬 0` because `ithome` (RSS) wasn't included in the zero-engagement-hiding logic — hide meaningless `👍 0` / `💬 0` whenever a topic only spans rank/RSS sources without vote/comment feeds (`baidu`, `douyin`, `zhihu`, `ithome`, `sspai`, `producthunt`).
+  2. Make the `选题库` editorial progress strip counters (`待写` / `起稿中` / `已发布` / `含备注`) interactive 1-click filter buttons so creators can jump straight to drafts or annotated briefs.
+- **Git Commit**: Committing Round 37 and restarting local preview server before dispatching Round 38.

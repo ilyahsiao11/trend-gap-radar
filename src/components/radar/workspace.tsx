@@ -26,7 +26,7 @@ import { DetailDrawer } from "./detail";
 import { BackToTop } from "./back-to-top";
 import { Digest } from "./digest";
 import { categoryLabels, Feed, Ranking, rankingSortLabels, RightRail } from "./feed";
-import { FilterSummary } from "./filter-summary";
+import { FilterSummary, type SearchWatchwords } from "./filter-summary";
 import { Insights } from "./charts/insights";
 import { Library, useLibrary } from "./library";
 import { Navigation, views, type View } from "./navigation";
@@ -64,9 +64,10 @@ interface FeaturedControls {
   onSort: (sort: FeaturedSort) => void;
 }
 
-function Toolbar({ mode, query, searchRef, chartFilters, enabled, total, featured, hidePublished, shareState, onHidePublished, onMode, onQuery, onClear }: {
+function Toolbar({ mode, query, searchRef, chartFilters, enabled, total, featured, hidePublished, shareState, watch, onHidePublished, onMode, onQuery, onClear }: {
   mode: QuickFilter; query: string; chartFilters: {label: string; clear: () => void}[]; enabled: SourceId[]; total?: number;
   shareState: RadarUrlState;
+  watch: SearchWatchwords;
   searchRef: RefObject<HTMLInputElement | null>;
   featured?: FeaturedControls;
   hidePublished?: boolean;
@@ -101,7 +102,7 @@ function Toolbar({ mode, query, searchRef, chartFilters, enabled, total, feature
       </select>
       <ChevronDown size={12} aria-hidden="true" />
     </label>}</div></div>
-    <FilterSummary labels={active} chips={chartFilters} total={total ?? 0} shareState={shareState} onClear={onClear} />
+    <FilterSummary labels={active} chips={chartFilters} total={total ?? 0} shareState={shareState} watch={watch} onClear={onClear} />
   </div>;
 }
 
@@ -354,6 +355,10 @@ export function RadarWorkspace() {
     const result = requestRefresh();
     if (result) setShortcutNotice({ text: result === "started" ? "已开始刷新信源" : "正在刷新信源…" });
   }
+  function addSearchWatchword(query: string) {
+    const { error, sessionOnly } = watch.add(query);
+    setShortcutNotice({ text: error ?? (sessionOnly ? "已添加到关注词雷达，仅保存在当前页面" : "已添加到关注词雷达") });
+  }
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
     const target = event.target instanceof Element ? event.target : document.activeElement;
     const search = searchRef.current;
@@ -444,6 +449,7 @@ export function RadarWorkspace() {
       <div className={onFeed?"content-grid with-rail":"content-grid"}>
         <div className="content-body">
           {listView && <Toolbar mode={mode} query={query} searchRef={searchRef} chartFilters={chartFilters} enabled={enabled} total={shown.length} shareState={shareState}
+            watch={{ words: watch.words, add: addSearchWatchword }}
             hidePublished={hasPublished ? hidePublished : undefined} onHidePublished={changeHidePublished}
             featured={onFeed ? { filter, counts, hasNewTopics, sort: feedSort, onFilter: chooseFeaturedFilter, onSort: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}

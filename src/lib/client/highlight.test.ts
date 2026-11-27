@@ -66,6 +66,13 @@ describe("featured text highlights", () => {
     expect(marked("GPT‑5.1 / GPT 4.5", "", "gpt-5.1")).toEqual(["GPT‑5.1"]);
   });
 
+  it.each([
+    ["tesla", "🚗 特斯拉与 Ｔｅｓｌａ", ["特斯拉", "Ｔｅｓｌａ"]],
+    ["tsmc", "台积电发布消息，TSMC confirms", ["台积电", "TSMC"]],
+  ] as const)("highlights both visible brand names for the selected keyword %s", (keyword, title, names) => {
+    expect(marked(title, "", keyword)).toEqual(names);
+  });
+
   it("does not mark unrelated visible text when a related thread supplied the match", () => {
     expect(marked("这条标题只有别的词", "Claude", "", "any", ["NAS"])).toEqual([]);
     expect(marked("", "", "", "any", [])).toEqual([]);

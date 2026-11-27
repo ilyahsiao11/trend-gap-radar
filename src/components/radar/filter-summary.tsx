@@ -1,15 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Link2, ListFilter, X } from "lucide-react";
+import { Check, Link2, ListFilter, Plus, X } from "lucide-react";
 import { copyText } from "@/lib/client/clipboard";
 import { urlForState, type RadarUrlState } from "@/lib/client/url-state";
+import { addWatchword } from "@/lib/client/watchwords";
+
+export interface SearchWatchwords {
+  words: string[];
+  add: (query: string) => void;
+}
 
 interface FilterSummaryProps {
   labels: string[];
   chips: { label: string; clear: () => void }[];
   total: number;
   shareState: RadarUrlState;
+  watch?: SearchWatchwords;
   onClear: () => void;
 }
 
@@ -25,7 +32,7 @@ export async function copyFilterLink(current: URL, state: RadarUrlState): Promis
   }
 }
 
-export function FilterSummary({ labels, chips, total, shareState, onClear }: FilterSummaryProps) {
+export function FilterSummary({ labels, chips, total, shareState, watch, onClear }: FilterSummaryProps) {
   const [result, setResult] = useState<CopyResult | null>(null);
   const attempt = useRef(0);
   useEffect(() => {
@@ -42,6 +49,7 @@ export function FilterSummary({ labels, chips, total, shareState, onClear }: Fil
 
   if (!labels.length && !chips.length) return null;
   const feedback = result?.state === shareState ? result : null;
+  const canWatch = watch && !addWatchword(watch.words, shareState.q).error;
   return <div className="filter-summary">
     <div className="filter-summary-terms">
       <ListFilter size={13} aria-hidden="true" />
@@ -51,6 +59,9 @@ export function FilterSummary({ labels, chips, total, shareState, onClear }: Fil
       <span className="filter-summary-count" aria-live="polite">{total} 条</span>
     </div>
     <div className="filter-summary-actions">
+      {canWatch && <button type="button" className="filter-watchword" onClick={() => watch.add(shareState.q)}>
+        <Plus size={13} aria-hidden="true" />设为关注词
+      </button>}
       <button type="button" className="filter-copy-link" title="复制当前筛选链接" onClick={copyLink}>
         {feedback?.copied ? <Check size={13} aria-hidden="true" /> : <Link2 size={13} aria-hidden="true" />}
         <span role="status">{feedback?.copied ? "已复制" : "复制链接"}</span>

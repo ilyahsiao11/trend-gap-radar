@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { SourceId, SourceItem, TopicCluster } from '../types';
-import { broadTerms, resonanceLabel, resonanceSignals } from './aliases';
+import { broadTerms, isDistinctiveNewsTerm, resonanceLabel, resonanceSignals } from './resonance';
 import { summarizeTopic } from './summary';
 import { extractKeywords } from './keywords';
 import { calculateVelocity } from './velocity';
@@ -27,7 +27,8 @@ function prepare(item: SourceItem, now: number) {
   const evidence = new Set<string>();
   for (const anchor of signals.anchors) {
     if (signals.fine.has(anchor)) evidence.add(anchor);
-    for (const word of signals.context) evidence.add(anchor + ':' + word);
+    const terms = signals.newsAnchors.has(anchor) ? signals.newsContext : signals.context;
+    for (const word of terms) evidence.add(anchor + ':' + word);
   }
   return {
     item, key: item.source + ':' + item.id, url, domain: url.split(/[/?#]/u)[0], evidence, signals,
@@ -48,13 +49,22 @@ function sameArticle(a: Entry, b: Entry) {
 
 function headlineSimilarity(a: Entry, b: Entry, weights: Map<string, number>) {
   if (a.versions.size && b.versions.size && !intersection(a.versions, b.versions).size) return 0;
+  // Tokenization omits single digits and letters. Model 3 and Model Y should
+  // remain distinct even when the rest of two recall headlines is identical.
+  if (a.signals.models.size && b.signals.models.size && !intersection(a.signals.models, b.signals.models).size) return 0;
+  if (a.signals.facet !== b.signals.facet && intersection(a.signals.newsAnchors, b.signals.newsAnchors).size) return 0;
   const shared = [...a.tokens].filter(token => b.tokens.has(token));
   if (shared.length < 2 || !shared.some(token => !broadTerms.has(token))) return 0;
   // Removing boilerplate can reduce unrelated headlines to the same product
   // name ("Claude Code guide", "Claude Code alternatives"). Such an overlap
   // belongs to the cross-platform pass.
-  if (intersection(a.signals.anchors, b.signals.anchors).size
-    && !intersection(a.signals.context, b.signals.context).size) return 0;
+  if (intersection(a.signals.anchors, b.signals.anchors).size) {
+    const context = intersection(a.signals.context, b.signals.context);
+    if (!context.size) return 0;
+    if (intersection(a.signals.newsAnchors, b.signals.newsAnchors).size
+      && !intersection(a.signals.newsContext, b.signals.newsContext).size
+      && [...context].filter(isDistinctiveNewsTerm).length < 2) return 0;
+  }
   const sum = (tokens: Iterable<string>) => [...tokens].reduce((n, token) => n + (weights.get(token) ?? 1), 0);
   const common = sum(shared);
   const left = sum(a.tokens), right = sum(b.tokens);

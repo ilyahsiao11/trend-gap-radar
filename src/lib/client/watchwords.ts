@@ -7,6 +7,7 @@ export const watchwordKey = "trendgap.watchwords.v1";
 export const watchwordLimit = 12;
 export type WatchFilter = "any" | { word: string } | null;
 type WordList = { words: string[]; error?: string };
+type WatchwordStorage = Pick<Storage, "getItem" | "setItem">;
 
 export function normalizeWatchword(value: string) {
   return value.normalize("NFKC").trim().replace(/\s+/gu, " ");
@@ -15,7 +16,7 @@ export function normalizeWatchword(value: string) {
 export function addWatchword(words: string[], raw: string): WordList {
   const word = normalizeWatchword(raw);
   if (!word) return { words, error: "请输入关注词。" };
-  if (words.some(other => other.toLowerCase() === word.toLowerCase())) return { words, error: "该关注词已添加。" };
+  if (words.some(other => normalizeWatchword(other).toLowerCase() === word.toLowerCase())) return { words, error: "该关注词已添加。" };
   if (words.length >= watchwordLimit) return { words, error: "最多可添加 12 个关注词。" };
   return { words: [...words, word] };
 }
@@ -47,6 +48,24 @@ export function readWatchwords(storage: Pick<Storage, "getItem">) {
 
 export function writeWatchwords(storage: Pick<Storage, "setItem">, words: string[]) {
   storage.setItem(watchwordKey, JSON.stringify(words));
+}
+
+// Recheck the saved list at click time: another tab may have added the word or filled the last slot.
+export function editWatchwords(current: string[], word: string, action: "add" | "remove", sessionOnly: boolean,
+  storage?: WatchwordStorage): WordList & { sessionOnly: boolean } {
+  let previous = current;
+  try {
+    storage ??= window.localStorage;
+    if (!sessionOnly) previous = readWatchwords(storage);
+  } catch { sessionOnly = true; }
+  const result = action === "add" ? addWatchword(previous, word) : { words: previous.filter(value => value !== word) };
+  if (!result.error && storage) {
+    try {
+      writeWatchwords(storage, result.words);
+      sessionOnly = false;
+    } catch { sessionOnly = true; }
+  }
+  return { ...result, sessionOnly };
 }
 
 export function watchwordMatches(topics: TopicCluster[], words: string[]) {

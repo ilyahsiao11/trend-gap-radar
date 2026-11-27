@@ -1,4 +1,5 @@
 import type { SourceItem } from "../types";
+import { newsEntities, newsSpellings } from './aliases';
 
 // Canonical tokens serve both mixed-language title matching and keyword reporting.
 const stopWords = new Set(`
@@ -117,6 +118,12 @@ const forms: Record<string, string> = {
 /** Visible spellings that the extractor maps to a selected canonical keyword. */
 export function* keywordAliasRanges(text: string, keyword: string): Generator<readonly [number, number]> {
   const normalized = text.replace(/[‐‑‒–—]/gu, '-');
+  const entity = newsEntities.find(candidate => candidate.id === keyword);
+  if (entity) {
+    for (const pattern of newsSpellings(normalized, entity)) {
+      for (const match of normalized.matchAll(pattern)) yield [match.index, match[0].length];
+    }
+  }
   for (const [pattern, replacement] of phrases) {
     const versioned = replacement === 'gpt-$1' && /^gpt-\d/u.test(keyword);
     if (!versioned && !replacement.split(' ').includes(keyword)) continue;
@@ -142,6 +149,7 @@ const chineseSubjects = {
 // Preserve the most specific subject: 脑机接口 and 新能源材料 must remain whole.
 const compounds = new Set([
   ...'编程语言 小红书 支付宝 路由器 自动驾驶 充电桩 大疆 小米 微信 华为 飞书 服务器 阅读器 冷启动 获客 用户增长 黄金周 黄金时代'.split(' '),
+  ...newsEntities.map(entity => entity.chinese),
   ...Object.values(chineseSubjects).flat().filter(term => /^\p{Script=Han}+$/u.test(term)),
 ]);
 const compoundBoundary = new RegExp([...compounds].sort((a, b) => b.length - a.length).join('|'), 'gu');
@@ -153,6 +161,11 @@ export function extractKeywords(text: string): string[] {
   const tokens = new Set<string>();
   // Retain the engineering subject as well as the bilingual llm/deploy aliases.
   if (normalized.includes('大模型部署')) tokens.add('大模型部署');
+  for (const entity of newsEntities) {
+    for (const pattern of newsSpellings(normalized, entity)) {
+      normalized = normalized.replace(pattern, ' ' + entity.id + ' ');
+    }
+  }
   for (const [pattern, replacement] of phrases) {
     normalized = normalized.replace(pattern, ` ${replacement} `);
   }
@@ -194,7 +207,7 @@ const namedEntities = new Set((
   'cloudflare aws azure figma obsidian notion blender firefox chrome safari vercel ' +
   'google apple microsoft amazon tesla openrouter npm deno vite vscode mcp gpt gmail gpu ' +
   '微信 飞书 小米 大疆 华为 鸿蒙 支付宝 小红书'
-).split(' '));
+).split(' ').concat(newsEntities.map(entity => entity.id)));
 const recognizedTags = new Set([...namedEntities, ...compounds, ...Object.values(categoryTerms).flat()]);
 const isVersionedModel = (term: string) => /^gpt-\d/u.test(term);
 

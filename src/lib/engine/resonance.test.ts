@@ -1,18 +1,91 @@
 import { describe, expect, it } from 'vitest';
+import { sources } from '../../config/sources';
 import { projectTopics } from '../client/filters';
 import type { SourceId, SourceItem } from '../types';
 import { classifyGap } from './gaps';
+import { extractKeywords } from './keywords';
+import { resonanceSignals } from './resonance';
 import { clusterTopics } from './topics';
 
 const now = Date.UTC(2026, 10, 27, 12);
 
 function post(source: SourceId, id: string, title: string, overrides: Partial<SourceItem> = {}): SourceItem {
   return {
-    id, source, region: source === 'v2ex' || source === 'sspai' ? 'cn' : 'overseas',
+    id, source, region: sources[source].region,
     title, url: 'https://' + source + '.test/' + id, description: '', tags: [],
     publishedAt: new Date(now - 2 * 3_600_000).toISOString(), points: 0, comments: 0, ...overrides,
   };
 }
+
+describe('mainland and international news entities', () => {
+  it.each([
+    ['tesla', 'Tesla', '特斯拉'], ['google', 'GOOGLE', '谷歌'], ['microsoft', 'Microsoft', '微软'],
+    ['amazon', 'Amazon', '亚马逊'], ['intel', 'Intel', '英特尔'], ['qualcomm', 'Qualcomm', '高通'],
+    ['tsmc', 'TSMC', '台积电'], ['sony', 'SONY', '索尼'], ['samsung', 'Samsung', '三星'],
+    ['nintendo', 'Nintendo', '任天堂'], ['bytedance', 'ByteDance', '字节跳动'],
+    ['bytedance', 'ByteDance', '字节旗下的豆包'], ['tencent', 'Tencent', '腾讯'],
+    ['alibaba', 'Alibaba', '阿里巴巴'], ['alibaba', 'Alibaba', '阿里财报'],
+    ['byd', 'BYD', '比亚迪'], ['catl', 'CATL', '宁德时代'],
+    ['musk', 'Musk at SpaceX', '马斯克'], ['jensen', 'Jensen on Blackwell', '黄仁勋'],
+    ['altman', 'Sam Altman', 'OpenAI 的奥特曼'], ['league-of-legends', 'LoL Worlds', '英雄联盟'],
+    ['league-of-legends', 'League of Legends', '英雄联盟'], ['evergrande-auto', 'Evergrande NEV', '恒大汽车'],
+  ])('recognizes %s in %s and %s throughout extraction and clustering', (id, english, chinese) => {
+    for (const title of [english, chinese]) {
+      expect(extractKeywords(title)).toContain(id);
+      expect(resonanceSignals(post('zhihu', '1', title)).newsAnchors.has(id)).toBe(true);
+    }
+  });
+
+  it.each([
+    ['Tesla recalls Model Y after a brake inspection', '特斯拉在当地启动 Model Y 召回计划', '特斯拉'],
+    ['TSMC opens mass production of 2nm chips', '台积电：2 纳米制程实现量产', '台积电'],
+    ['Nintendo Switch 2 pricing in Japan', '任天堂 Switch 2 国内售价调整', '任天堂'],
+    ['CATL begins solid-state battery mass production', '宁德时代透露固态电池量产进展', '宁德时代'],
+    ['Sony cuts PlayStation 5 prices', '索尼宣布 PS5 降价', '索尼'],
+    ['ByteDance discloses Doubao inference costs', '字节发布豆包推理成本报告', '字节跳动'],
+    ['T1 wins LoL Worlds title', '英雄联盟全球总决赛夺冠之路', '英雄联盟'],
+    ['Evergrande Auto faces delisting in Hong Kong', '恒大汽车上市地位被取消', '恒大汽车'],
+    ['恒大汽车上市地位被取消', '恒大汽车：香港联交所上市委员会决定取消公司的上市地位，最快 12 月 14 日摘牌', '恒大汽车'],
+  ])('matches the same issue in %s and %s', (left, right, label) => {
+    const source = /\p{Script=Han}/u.test(left) ? 'baidu' : 'hackernews';
+    const topics = clusterTopics([post(source, 'a', left), post('ithome', 'b', right)], now);
+    expect(topics).toHaveLength(1);
+    expect(topics[0].sourceIds).toHaveLength(2);
+    expect(topics[0].resonance?.entity).toBe(label);
+  });
+
+  it.each([
+    ['league-of-legends', 'lol what a patch'], ['bytedance', '一个字节等于几位？'],
+    ['alibaba', '阿里地区的高原湖泊'], ['jensen', 'Proof of Jensen’s inequality'],
+    ['altman', '奥特曼打怪兽'], ['samsung', '三星堆考古展'],
+    ['qualcomm', '高通量检测仪'], ['amazon', '亚马逊雨林发现新物种'],
+    ['tesla', 'Building a Tesla coil'], ['intel', 'An intel agency reviews the evidence'],
+  ])('disambiguates %s in %s', (id, title) => {
+    expect(resonanceSignals(post('bilibili', 'a', title)).anchors.has(id)).toBe(false);
+  });
+
+  it.each([
+    ['Google discusses AI cloud plans', '谷歌拟推出 AI 手机'],
+    ['Apple studies AI for fitness sensors', '苹果发布 AI 照片修复工具'],
+    ['Amazon gift card prices surge', '亚马逊 EKS 服务价格调整'],
+    ['恒大汽车股价大跌', '恒大汽车被取消上市地位'],
+    ['恒大汽车在港摘牌一宗工业用地', 'Evergrande Auto faces delisting from the stock exchange'],
+    ['谷歌与恒大汽车同登热榜：后者面临退市', 'Google faces delisting'],
+    ['Google AI pricing guide', 'Google AI pricing announced'],
+    ['Tesla recalls Model 3 over brakes', 'Tesla recalls Model Y over brakes'],
+    ['Google launches Pixel 9 Pro', '谷歌发布 Pixel 9 标准版'],
+    ['Sony releases PlayStation 5 Pro', '索尼宣布首发 PS5 手柄'],
+    ['Google vendor launches Pixel 9 cases', '谷歌发布 Pixel 9 手机'],
+    ['Google cuts Pixel 9 cases prices', '谷歌下调 Pixel 9 手机售价'],
+    ['ByteDance releases Doubao image API', '字节发布豆包语音模型'],
+    ['英雄联盟全球总决赛门票即将发售', 'League of Legends Worlds releases documentary'],
+    ['Two bytes per 字节 coding exercise', '字节发布豆包语音模型'],
+  ])('keeps different events and products separate in %s and %s', (left, right) => {
+    const topics = clusterTopics([post('hackernews', 'a', left), post('zhihu', 'b', right)], now);
+    expect(topics).toHaveLength(2);
+    expect(topics.every(topic => !topic.resonance && topic.sourceIds.length === 1)).toBe(true);
+  });
+});
 
 describe('cross-platform entity resonance', () => {
   it.each([

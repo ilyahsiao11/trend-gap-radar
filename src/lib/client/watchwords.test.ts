@@ -3,7 +3,7 @@ import type { SourceId, SourceItem } from "../types";
 import type { SurgingKeyword } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
 import { projectTopics } from "./filters";
-import { addWatchword, filterWatchedTopics, readWatchwords, recommendWatchwords, watchwordKey, watchwordLimit, watchwordMatches, writeWatchwords } from "./watchwords";
+import { addWatchword, editWatchwords, filterWatchedTopics, readWatchwords, recommendWatchwords, watchwordKey, watchwordLimit, watchwordMatches, writeWatchwords } from "./watchwords";
 
 function browserStorage() {
   const data = new Map<string, string>();
@@ -39,6 +39,35 @@ describe("personal watchword storage", () => {
     storage.setItem(watchwordKey, JSON.stringify(stored));
     expect(readWatchwords(storage)).toEqual(words);
     expect(addWatchword(words, "another")).toMatchObject({ words, error: expect.any(String) });
+  });
+
+  it("persists the entire search as one normalized watchword alongside a newer change from another tab", () => {
+    const storage = browserStorage();
+    writeWatchwords(storage, ["尊界"]);
+    const phrase = "Claude Code Agent SDK " + "集成".repeat(100);
+    const raw = phrase.replace("Claude Code", "　 Ｃｌａｕｄｅ　 Code");
+    const result = editWatchwords([], raw, "add", false, storage);
+    expect(result).toEqual({ words: ["尊界", phrase], sessionOnly: false });
+    expect(readWatchwords(storage)).toEqual(result.words);
+  });
+
+  it("rechecks duplicates and the remaining capacity against storage when the action is clicked", () => {
+    const storage = browserStorage();
+    writeWatchwords(storage, ["C++", ...Array.from({ length: 11 }, (_, i) => "term " + i)]);
+    expect(editWatchwords([], " ｃ＋＋ ", "add", false, storage).error).toBe("该关注词已添加。");
+    expect(editWatchwords([], "尊界", "add", false, storage).error).toBe("最多可添加 12 个关注词。");
+    expect(readWatchwords(storage)).toHaveLength(12);
+    expect(readWatchwords(storage)).not.toContain("尊界");
+  });
+
+  it("marks a storage failure as session-only and persists the pending words when storage recovers", () => {
+    const storage = { getItem: () => null, setItem: () => { throw new Error("quota"); } };
+    const result = editWatchwords([], " Codex ", "add", false, storage);
+    expect(result).toEqual({ words: ["Codex"], sessionOnly: true });
+    const available = browserStorage();
+    const saved = editWatchwords(result.words, "尊界", "add", result.sessionOnly, available);
+    expect(saved.sessionOnly).toBe(false);
+    expect(readWatchwords(available)).toEqual(["Codex", "尊界"]);
   });
 });
 

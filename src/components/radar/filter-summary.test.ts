@@ -45,6 +45,28 @@ describe("copying the active filter link", () => {
 });
 
 describe("filter summary actions", () => {
+  function searchSummary(q: string, words: string[], view: "feed" | "ranking" = "feed") {
+    return renderToStaticMarkup(createElement(FilterSummary, {
+      labels: ["中文社区"], chips: [], total: 0, shareState: { ...shareState, view, q },
+      watch: { words, add: vi.fn() }, onClear: vi.fn(),
+    }));
+  }
+
+  it.each(["feed", "ranking"] as const)("offers to watch a new search before copy and clear in %s", view => {
+    const html = searchSummary("　大额存单　", ["尊界"], view);
+    expect(html).toMatch(/class="filter-watchword"[^>]*>[\s\S]*?设为关注词[\s\S]*?复制链接[\s\S]*?清除筛选/u);
+  });
+
+  it.each([
+    { q: "", words: [] }, { q: "　\t ", words: [] },
+    { q: " ＣｏＤｅＸ ", words: ["codex"] }, { q: "agent sdk", words: ["ＡＧＥＮＴ　ＳＤＫ"] },
+    { q: "another", words: Array.from({ length: 12 }, (_, i) => String(i)) },
+  ])("hides the watch action for unavailable queries or a full watchlist: $q", ({ q, words }) => {
+    const html = searchSummary(q, words);
+    expect(html).not.toContain("filter-watchword");
+    expect(html).toContain("复制链接");
+  });
+
   it.each([
     { labels: ["黄金选题"], chipLabels: [] },
     { labels: ["搜索「Claude」"], chipLabels: [] },
