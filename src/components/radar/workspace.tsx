@@ -11,10 +11,12 @@ import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { insightSlices } from "@/lib/client/insights";
 import { workspaceShortcut } from "@/lib/client/shortcuts";
 import { tabLink, urlForView, viewFromUrl } from "@/lib/client/tabs";
+import { highlightTerms } from "@/lib/client/highlight";
 import { filterWatchedTopics, watchwordMatches } from "@/lib/client/watchwords";
 import { HIGH_GAP_SCORE } from "@/lib/engine/gaps";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import { DetailDrawer } from "./detail";
+import { BackToTop } from "./back-to-top";
 import { Digest } from "./digest";
 import { categoryLabels, Feed, Ranking, RightRail } from "./feed";
 import { Insights } from "./charts/insights";
@@ -126,6 +128,7 @@ export function RadarWorkspace() {
   const topics = useMemo(()=>projectTopics(data?.topics ?? emptyTopics, enabled, data ? Date.parse(data.fetchedAt) : 0),[data,enabled]);
   const watchMatches = useMemo(() => watchwordMatches(topics, watch.words), [topics, watch.words]);
   const watchSelection = onFeed ? watch.selection : null;
+  const highlights = useMemo(() => highlightTerms(query, keyword, watchSelection, watch.words), [query, keyword, watchSelection, watch.words]);
   const watchedTopics = useMemo(() => filterWatchedTopics(topics, watchSelection, watchMatches), [topics, watchSelection, watchMatches]);
   const base = useMemo(() => mode === "all" && !query.trim() ? watchedTopics : filterTopics(watchedTopics, mode, query, ""), [watchedTopics, mode, query]);
   const chartSelection = useMemo(() => ({ keyword, category, gap }), [keyword, category, gap]);
@@ -220,8 +223,7 @@ export function RadarWorkspace() {
     ...(gap ? [{label: gapLabels[gap], clear: () => setGap(null)}] : []),
   ];
   const filtered = mode!=="all" || Boolean(filter || query.trim()) || chartFilters.length > 0 || enabled.length!==sourceIds.length;
-  const showNoticeRetry = (!listView || shown.length > 0 || filtered) &&
-    (data?.dataMode === "offline" || data?.dataMode === "stale");
+  const notice = error || (view === "library" ? "" : status);
   const selectedEntry = detail ? library.entries.find(entry=>entry.topic.id===detail.id) : undefined;
   function forStorage(topic: IdeaTopic) {
     if (view === "feed" || view === "ranking") return data?.topics.find(candidate=>candidate.id===topic.id) ?? topic;
@@ -236,8 +238,8 @@ export function RadarWorkspace() {
       <header className="page-mast"><div><h1>{views[view].label}</h1>{subtext && <p>{subtext}</p>}</div>
         {data && <div className="page-date"><CalendarDays size={15}/><time dateTime={data.checkedAt}>{dateLabel.format(new Date(data.checkedAt))}</time></div>}
       </header>
-      {error && <div className="source-notice sync-notice" role="status"><CircleAlert size={14}/><span>{error}</span>
-        <button type="button" disabled={busy} onClick={refresh}>重试同步</button></div>}
+      {notice && <div className="source-notice sync-notice" role="status"><CircleAlert size={14}/><span>{notice}</span>
+        <button type="button" disabled={busy} onClick={refresh}>重试刷新</button></div>}
       {listView && data && <Insights ranking={!onFeed} slices={slices} words={words} keyword={keyword}
         category={category} gap={gap} selectedId={detail?.id ?? null} onKeyword={setKeyword}
         onCategory={setCategory} onGap={setGap} onOpen={setDetail} />}
@@ -247,8 +249,13 @@ export function RadarWorkspace() {
           {listView && <Toolbar mode={mode} query={query} searchRef={searchRef} chartFilters={chartFilters} enabledCount={enabled.length} total={shown.length}
             featured={onFeed ? { filter, counts, sort: feedSort, onFilter: setFeedFilter, onSort: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
-          {!error && status && view !== "library" && <div className="source-notice" role="status"><CircleAlert size={14}/><span>{status}</span>{showNoticeRetry && <button disabled={busy} onClick={refresh}>重新抓取</button>}</div>}
-          {view === "library" ? <Library key={resetId} entries={savedVisible} allEntries={library.entries} filtered={enabled.length!==sourceIds.length} onReset={reset} onOpen={setDetail} onSave={save} onNote={note} onStatus={library.setStatus}/> :
+          {view === "library" ? <Library key={resetId} entries={savedVisible} allEntries={library.entries} watchwords={watch.words}
+            onRestore={raw => {
+              const result = library.restore(raw, watch.sessionOnly ? watch.words : undefined);
+              watch.applyRestore(result.watchwords);
+              return result;
+            }}
+            filtered={enabled.length!==sourceIds.length} onReset={reset} onOpen={setDetail} onSave={save} onNote={note} onStatus={library.setStatus}/> :
             !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled}
               selectedGap={digestGap} onGapChange={setDigestGap} onOpen={setDetail} onReset={reset}/> :
             shown.length===0 ? <section className="empty-stream"><Search size={26}/><h2>{filtered ? "没有符合筛选条件的话题" : "暂无可用话题"}</h2><button onClick={filtered ? reset : refresh}>{filtered ? "重置筛选" : "重新抓取"}</button>
@@ -257,7 +264,7 @@ export function RadarWorkspace() {
                 event.preventDefault();
                 navigate("digest");
               }}>查看最近日报</a>}</section> :
-            onFeed ? <Feed topics={recommended} savedIds={savedIds} onOpen={setDetail} onSave={save}/> : <Ranking topics={shown} onOpen={setDetail}/>}
+            onFeed ? <Feed topics={recommended} highlights={highlights} savedIds={savedIds} onOpen={setDetail} onSave={save}/> : <Ranking topics={shown} onOpen={setDetail}/>}
         </div>
         {onFeed && <div className="right-column" data-expanded={railOpen}>
           <button type="button" className="mobile-rail-toggle" aria-expanded={railOpen} aria-controls="radar-insights" onClick={()=>setRailOpen(value=>!value)}>
@@ -272,6 +279,7 @@ export function RadarWorkspace() {
         </div>}
       </div>
     </main>
+    <BackToTop />
     {detail && <DetailDrawer topic={detail} saved={!!selectedEntry} note={selectedEntry?.note ?? ""} onClose={()=>setDetail(null)} onSave={save} onNote={note}
       onCategory={listView ? value => { setCategory(value); setDetail(null); } : undefined}
       keywordChoices={listView && !isArchived(detail) ? words.map(word => word.term).filter(term => detail.keywords.includes(term)).slice(0, 3) : []}

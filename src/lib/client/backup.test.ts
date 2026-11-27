@@ -1,0 +1,127 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { exportBackup, parseBackup, restoreBackup } from "./backup";
+import { changeEntry, libraryPrefix, readLibrary, writeEntry, type LibraryEntry } from "./library";
+import { readWatchwords, watchwordKey, writeWatchwords } from "./watchwords";
+import type { TopicCluster } from "../types";
+import type { ArchivedTopic } from "./model";
+
+class MemoryStorage {
+  records = new Map<string, string>();
+  get length() { return this.records.size; }
+  key(i: number) { return [...this.records.keys()][i] ?? null; }
+  getItem(key: string) { return this.records.get(key) ?? null; }
+  setItem(key: string, value: string) { this.records.set(key, value); }
+  removeItem(key: string) { this.records.delete(key); }
+}
+
+const t0 = "2026-11-26T22:00:00.000Z";
+const t1 = "2026-11-27T08:00:00.000Z";
+const t2 = "2026-11-27T09:00:00.000Z";
+const archived: ArchivedTopic = {
+  id: "a", title: "编程语言的未来", archived: true, date: "2026-11-26", url: "https://v2ex.com/t/1",
+  sourceIds: ["v2ex"], heatIndex: 50, velocityScore: 40, gapReason: "展开讨论", gapScore: 80, gapType: "deep_dive",
+};
+const live: TopicCluster = {
+  id: "b", title: "Server options", sourceIds: ["v2ex"], heatIndex: 88, velocityScore: 66,
+  gapReason: "对比方案", gapScore: 77, gapType: "alternative", category: "development",
+  keywords: ["linux"], sparkline: [10, 66], trendStatus: "rising", relatedItems: [],
+  primaryItem: { id: "v2ex:42", source: "v2ex", region: "cn", publishedAt: t0, title: "Server options",
+    description: "x", points: 0, comments: 4, tags: [], url: "https://v2ex.com/t/42" },
+};
+const entry: LibraryEntry = { topic: archived, savedAt: t0, status: "drafting", note: "提纲\n<笔记>" };
+const second: LibraryEntry = { topic: live, savedAt: t1, status: "planned", note: "" };
+const file = (topics: unknown[], words: unknown[]) => JSON.stringify({ version: 1, savedTopics: topics, watchwords: words });
+let storage: MemoryStorage;
+beforeEach(() => { storage = new MemoryStorage(); });
+
+describe("backup validation", () => {
+  it("exports the versioned file with live and archived snapshots, original notes and statuses", () => {
+    const exported = exportBackup([entry, second], ["Claude", "独立开发"], "2026-11-27");
+    expect(exported.filename).toBe("trendgap-backup-2026-11-27.json");
+    expect(parseBackup("\uFEFF" + exported.json)).toEqual({
+      version: 1, savedTopics: [entry, second], watchwords: ["Claude", "独立开发"],
+    });
+    expect(restoreBackup(exported.json, storage)).toMatchObject({ savedTopics: [second, entry], topicCount: 2, wordCount: 2 });
+  });
+
+  it.each([
+    ["{", "JSON"], ["[]", "版本号"], ['{"version":"1","savedTopics":[],"watchwords":[]}', "版本"],
+    ['{"version":1,"savedTopics":[]}', "数组"], [file([entry], [42]), "关注词"],
+    [file([entry], ["  "]), "关注词"], [file([{ ...entry, status: "done" }], []), "选题"],
+    [file([{ ...entry, note: 0 }], []), "选题"], [file([{ ...entry, updatedAt: "later" }], []), "选题"],
+    [file([{ ...entry, savedAt: "1" }], []), "选题"],
+    [file([{ ...entry, topic: { ...archived, date: "2026-02-30" } }], []), "选题"],
+    [file([{ ...entry, topic: { ...archived, sourceIds: ["unknown"] } }], []), "选题"],
+    [file([{ ...second, topic: { ...live, relatedItems: [{ ...live.primaryItem, url: "javascript:alert(1)" }] } }], []), "选题"],
+    [file([{ ...second, topic: { ...live, trendStatus: ["rising"] } }], []), "选题"],
+  ])("rejects an invalid file before changing any record", (text, label) => {
+    writeEntry(storage, entry.topic.id, entry);
+    writeWatchwords(storage, ["NAS"]);
+    const before = new Map(storage.records);
+    expect(() => restoreBackup(text, storage)).toThrow(label);
+    expect(storage.records).toEqual(before);
+  });
+});
+
+describe("backup merge", () => {
+  it("prefers the newest edit, keeps populated notes, and counts changes once per topic", () => {
+    writeEntry(storage, entry.topic.id, { ...entry, updatedAt: t1 });
+    const newer = { ...entry, updatedAt: t2, status: "published", note: " " };
+    const backup = file([newer, second, second, { ...entry, savedAt: t0, note: "更早的备注" }], [" CLAUDE ", "Ｃｌａｕｄｅ", "NAS"]);
+    const result = restoreBackup(backup, storage);
+    expect(result).toMatchObject({ topicCount: 2, wordCount: 2, watchwords: ["CLAUDE", "NAS"] });
+    expect(readLibrary(storage)).toEqual([second, { ...newer, note: entry.note }]);
+    const write = vi.spyOn(storage, "setItem");
+    expect(restoreBackup(backup, storage)).toMatchObject({ topicCount: 0, wordCount: 0 });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("keeps the local version on equal revisions and fills only a missing note from an older backup", () => {
+    writeEntry(storage, entry.topic.id, { ...entry, status: "published", updatedAt: t2, note: "" });
+    const updated = restoreBackup(file([{ ...entry, updatedAt: t1 }], []), storage);
+    expect(updated.savedTopics).toEqual([{ ...entry, status: "published", updatedAt: t2 }]);
+    expect(restoreBackup(file([{ ...entry, updatedAt: t2, note: "另一台电脑" }], []), storage).topicCount).toBe(0);
+  });
+
+  it("compares an old entry by its saved time and honors later edits made after import", () => {
+    const newer = { ...entry, savedAt: t1, note: "新版", status: "published" };
+    writeEntry(storage, entry.topic.id, entry);
+    expect(restoreBackup(file([newer], []), storage).savedTopics).toEqual([newer]);
+    const edited = changeEntry(readLibrary(storage)[0], archived, "重新核对", new Date(t2))!;
+    writeEntry(storage, archived.id, edited);
+    expect(restoreBackup(file([newer], []), storage).savedTopics).toEqual([edited]);
+  });
+
+  it("keeps local words first, deduplicates overflow words and stays within the twelve-word limit", () => {
+    const existing = Array.from({length: 11}, (_, i) => "词" + i);
+    writeWatchwords(storage, existing);
+    const result = restoreBackup(file([], ["词1", " Claude   Code ", "ＮＡＳ", "nas", "Claude Code"]), storage);
+    expect(result).toMatchObject({ watchwords: [...existing, "Claude Code"], wordCount: 1, skippedWords: 1 });
+    expect(readWatchwords(storage)).toEqual(result.watchwords);
+  });
+
+  it("merges pending edits and removals from this tab with the most recent persistent data", () => {
+    writeEntry(storage, archived.id, entry);
+    writeEntry(storage, live.id, second);
+    const pending = { ...entry, note: "本标签页备注", updatedAt: t2 };
+    const merged = restoreBackup(file([{ ...entry, updatedAt: t1 }], ["NAS"]), storage,
+      { entries: [pending], removedIds: [live.id], words: ["Claude"] });
+    expect(merged).toMatchObject({ savedTopics: [pending], topicCount: 0, wordCount: 1, watchwords: ["Claude", "NAS"] });
+    expect(readLibrary(storage)).toEqual([pending]);
+    expect(readWatchwords(storage)).toEqual(merged.watchwords);
+  });
+
+  it("restores all prior keys on a partial quota failure and leaves unrelated preferences untouched", () => {
+    writeEntry(storage, archived.id, entry);
+    writeWatchwords(storage, ["原词"]);
+    storage.setItem("theme", "dark");
+    const before = new Map(storage.records);
+    vi.spyOn(storage, "setItem").mockImplementation((key, value) => {
+      if (key === watchwordKey) throw new Error("QuotaExceededError");
+      storage.records.set(key, value);
+    });
+    expect(() => restoreBackup(file([{ ...entry, updatedAt: t2, note: "备份备注" }, second], ["新词"]), storage)).toThrow("存储空间");
+    expect(storage.records).toEqual(before);
+    expect(storage.getItem(libraryPrefix + live.id)).toBeNull();
+  });
+});

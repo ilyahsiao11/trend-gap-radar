@@ -214,3 +214,26 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (21/21 files, 262/262 tests passed in 552ms) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 8 before dispatching Round 9 (Source Health Diagnostics, LocalStorage JSON Backup/Restore, Search/Watchword Highlighting & Back-to-Top).
+
+---
+
+## Round 9: Source Health Diagnostics, LocalStorage JSON Backup/Restore, Safe Search/Watchword Highlight & Back-to-Top
+
+- **Dispatched At**: 2026-11-27 21:55 CST
+- **Queued Message ID**: `01a21d49-c75e-71f3-9358-d6ada9cd5efe`
+- **Baseline Rollout Lines**: 3373
+- **Directive Summary**:
+  1. Add source latency/error diagnostics in left sidebar + 1-click "重试刷新" inside degraded notice banner.
+  2. Add versioned JSON backup/import (`trendgap-backup-YYYY-MM-DD.json`) in Topic Vault covering both `savedTopics` and `watchwords` with strict schema validation and lossless merge deduplication.
+  3. Add safe `<mark>` text highlighting (no `dangerouslySetInnerHTML`) for active search/surging-keyword/watchword matches in cards + minimal "回到顶部" button after 600px scroll (`prefers-reduced-motion` aware).
+  4. Add Vitest unit tests, verify `npm test`, `npm run build`, and Chrome checks.
+
+### Round 9 Verification & Results
+- **Completed At**: 2026-11-27 22:04 CST (Rollout line 3698, `task_complete`)
+- **Highlights**:
+  - Source diagnostics tooltips (latency, item count, error reason) + 1-click "重试刷新" inside degraded notice bar.
+  - Lossless versioned JSON backup/import (`trendgap-backup-YYYY-MM-DD.json`) with conflict resolution, idempotent re-import, and strict invalid-file rejection.
+  - Safe `<mark>` search & watchword highlighting (contrast verified: 12.64:1 light, 9.37:1 dark) + `prefers-reduced-motion` back-to-top button at >600px scroll.
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (24/24 files, 298/298 tests passed in 629ms) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 9 before dispatching Round 10 (RSS 2.0 Output Endpoint `GET /api/rss` + Visibility-Aware Auto-Refresh).

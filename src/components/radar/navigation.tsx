@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Activity, ArrowUpRight, Bookmark, Check, FileText, ListFilter, Menu, Monitor, Moon, RefreshCw, Rows3, Sun, X } from "lucide-react";
 import { sources } from "@/config/sources";
+import { describeHealth } from "@/lib/client/source-health";
 import { shortcutViews } from "@/lib/client/shortcuts";
 import { tabLink } from "@/lib/client/tabs";
 import { readTheme, THEME_KEY, type Theme } from "@/lib/client/theme";
@@ -39,6 +40,7 @@ export function Navigation(props: NavProps) {
   const { data, busy, cache, local, syncError, enabled, savedCount, view, onToggle, onView, onRefresh } = props;
   const [theme, setTheme] = useState<Theme>("system");
   const [open, setOpen] = useState(false);
+  const [activeTip, setActiveTip] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const sync = () => {
@@ -93,13 +95,23 @@ export function Navigation(props: NavProps) {
     <section className="sources-panel"><h2><ListFilter size={15}/>信源监测 <span>{enabled.length} / {Object.keys(sources).length}</span></h2>
       {Object.values(sources).map(source => {
         const health = data?.sourceHealth.find(h=>h.source === source.id);
-        const status = health ? {ok:"正常",degraded:"部分可用",error:"异常"}[health.status] : "待检测";
         const checked = enabled.includes(source.id);
-        return <label className="source-row" key={source.id} title={source.name+" · "+status+(health?.error ? " · "+health.error : "")}>
-          <input type="checkbox" checked={checked} onChange={()=>onToggle(source.id)} aria-label={source.name+" 信源"}/>
-          <span aria-label={status} className={"health-dot "+(health?.status ?? "unknown")}/><span className="source-name">{source.name}</span>
-          <span className="source-count">{health?.itemCount ?? "—"}</span><span className="check-box">{checked && <Check size={10} strokeWidth={3}/>}</span>
-        </label>;
+        const tip = `health-${mobile ? "mobile" : "desktop"}-${source.id}`;
+        const dismiss = () => setActiveTip(current => current === tip ? "" : current);
+        return <div className="source-row" key={source.id}
+          onPointerEnter={e => { if (e.pointerType !== "touch") setActiveTip(tip); }}
+          onPointerLeave={e => { if (!e.currentTarget.contains(document.activeElement)) dismiss(); }}
+          onFocus={() => setActiveTip(tip)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) dismiss(); }}
+          onKeyDown={e => { if (e.key === "Escape" && activeTip === tip) { e.preventDefault(); dismiss(); } }}>
+          <button type="button" className="health-control" aria-label={source.name+" 抓取诊断"} aria-describedby={tip}
+            onClick={() => setActiveTip(tip)}><span className={"health-dot "+(health?.status ?? "unknown")} /></button>
+          <label className="source-switch"><input type="checkbox" checked={checked} onChange={()=>onToggle(source.id)}
+            aria-label={source.name+" 信源"} aria-describedby={tip}/>
+            <span className="source-name">{source.name}</span>
+            <span className="source-count">{health?.itemCount ?? "—"}</span><span className="check-box">{checked && <Check size={10} strokeWidth={3}/>}</span>
+          </label>
+          <span id={tip} role="tooltip" className="source-diagnostic" hidden={activeTip !== tip}>{describeHealth(health)}</span>
+        </div>;
       })}
     </section>
     <div className="theme-footer"><div className="theme-switch" role="group" aria-label="外观">

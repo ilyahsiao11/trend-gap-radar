@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import type { SourceHealth } from "../types";
+import { describeHealth } from "./source-health";
+
+const healthy: SourceHealth = { source: "v2ex", itemCount: 30, latencyMs: 818, status: "ok" };
+
+describe("source diagnostics", () => {
+  it("shows observed latency and item count and distinguishes an unchecked source", () => {
+    expect(describeHealth(healthy)).toBe("正常 · 818 ms · 30 条");
+    expect(describeHealth()).toContain("待检测");
+  });
+
+  it("condenses repeated channel failures and preserves successful fallback information", () => {
+    const warning = "JSON: HTTP 429 (RSS fallback); JSON: HTTP 429; RSS: Request timed out";
+    expect(describeHealth({ ...healthy, status: "degraded", error: warning }))
+      .toBe("部分可用 · 请求被限流（429） · 请求超时 · 已使用备用 RSS · 818 ms · 30 条");
+  });
+
+  it.each([
+    ["hot.json: HTTP 403", "信源拒绝访问"], ["HTTP 500", "信源服务异常"],
+    ["fetch failed (ENOTFOUND)", "域名解析失败"], ["Invalid RSS/Atom feed", "返回内容无法解析"],
+    ["HTTP 410", "信源返回 HTTP 410"], ["fetch failed", "请求信源失败"],
+  ])("explains %s without exposing raw channel messages", (error, reason) => {
+    expect(describeHealth({ ...healthy, error, status: "error", itemCount: 0 }))
+      .toBe(`抓取失败 · ${reason} · 818 ms · 0 条`);
+  });
+});

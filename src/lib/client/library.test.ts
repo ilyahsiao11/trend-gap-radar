@@ -45,11 +45,12 @@ describe("local idea library", () => {
 
   it("keeps the original saved snapshot and time through note edits and clears", () => {
     const first = changeEntry(undefined, live, undefined, time)!;
-    const updated = changeEntry(first, { ...live, title: "updated view" }, "灵感\n第二行")!;
-    expect(updated).toEqual({ ...first, note: "灵感\n第二行" });
+    const editTime = new Date(time.getTime() + 1000);
+    const updated = changeEntry(first, { ...live, title: "updated view" }, "灵感\n第二行", editTime)!;
+    expect(updated).toEqual({ ...first, note: "灵感\n第二行", updatedAt: editTime.toISOString() });
     writeEntry(storage, live.id, updated);
     const reopened = readLibrary(storage)[0];
-    expect(changeEntry(reopened, live, "")).toEqual(first);
+    expect(changeEntry(reopened, live, "", time)).toEqual({ ...first, updatedAt: new Date(editTime.getTime() + 1).toISOString() });
   });
 
   it("opens earlier records and unknown status values as planned without losing their notes", () => {
@@ -65,7 +66,8 @@ describe("local idea library", () => {
     expect(entry.status).toBe("planned");
     for (const status of ["drafting", "published", "planned"] as const) {
       const changed = changeEntry(entry, { ...live, title: "Different visible headline" }, { status })!;
-      expect(changed).toEqual({ ...entry, status });
+      expect(changed).toEqual({ ...entry, status, updatedAt: expect.any(String) });
+      expect(Date.parse(changed.updatedAt!)).toBeGreaterThan(Date.parse(entry.updatedAt ?? entry.savedAt));
       writeEntry(storage, live.id, changed);
       entry = readLibrary(storage)[0];
       expect(entry).toEqual(changed);

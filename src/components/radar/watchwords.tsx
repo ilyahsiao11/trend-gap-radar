@@ -50,7 +50,11 @@ export function useWatchwords() {
     }
     return result.error;
   }
-  return { words, selection, setSelection, sessionOnly, add: (word: string) => edit(word, "add"), remove: (word: string) => edit(word, "remove") };
+  function applyRestore(next: string[]) {
+    update(next);
+    setSessionOnly(false);
+  }
+  return { words, selection, setSelection, sessionOnly, applyRestore, add: (word: string) => edit(word, "add"), remove: (word: string) => edit(word, "remove") };
 }
 
 export function WatchwordPanel({ radar, matches, onSelect }: {

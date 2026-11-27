@@ -1,5 +1,5 @@
-export function downloadMarkdown(filename: string, markdown: string) {
-  const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+export function downloadTextFile(filename: string, content: string, mimeType: string) {
+  const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -11,4 +11,8 @@ export function downloadMarkdown(filename: string, markdown: string) {
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+}
+
+export function downloadMarkdown(filename: string, markdown: string) {
+  downloadTextFile(filename, markdown, "text/markdown;charset=utf-8");
 }

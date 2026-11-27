@@ -93,6 +93,21 @@ const forms: Record<string, string> = {
   programmers: 'programmer', plugins: 'plugin',
 };
 
+/** Visible spellings that the extractor maps to a selected canonical keyword. */
+export function* keywordAliasRanges(text: string, keyword: string): Generator<readonly [number, number]> {
+  const normalized = text.replace(/[‐‑‒–—]/gu, '-');
+  for (const [pattern, replacement] of phrases) {
+    const versioned = replacement === 'gpt-$1' && /^gpt-\d/u.test(keyword);
+    if (!versioned && !replacement.split(' ').includes(keyword)) continue;
+    for (const match of normalized.matchAll(pattern)) {
+      if (!versioned || 'gpt-' + match[1] === keyword) yield [match.index, match[0].length];
+    }
+  }
+  for (const match of normalized.matchAll(/\b[a-z]+\b/gu)) {
+    if (forms[match[0]] === keyword) yield [match.index, match[0].length];
+  }
+}
+
 const chineseSegments = new Intl.Segmenter('zh-CN', { granularity: 'word' });
 // Keep established compounds intact when ICU would split them into generic syllables.
 const compounds = new Set('固态电池 具身智能 编程语言 机器人 小红书 支付宝 路由器 自动驾驶 显卡 芯片 充电桩 大疆 鸿蒙 小米 微信 华为 飞书 服务器 阅读器 冷启动 获客 用户增长'.split(' '));

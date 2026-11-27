@@ -46,6 +46,11 @@
 .feed-title button, .feed-rank-row, .feed-top-list button { color: inherit; font: inherit; text-align: left; }
 .feed-title button { display: block; overflow-wrap: anywhere; width: 100%; }
 .feed-title button:hover, .feed-related a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.feed-card mark {
+  background-color: color-mix(in srgb, var(--warn) 28%, var(--card));
+  color: var(--text);
+  border-radius: 2px;
+}
 .feed-summary, .feed-opportunity p { overflow-wrap: anywhere; font-size: 13px; line-height: 1.65; }
 .feed-summary {
   display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;

@@ -12,6 +12,7 @@ export interface LibraryEntry {
   topic: IdeaTopic;
   note: string;
   savedAt: string;
+  updatedAt?: string;
   status: WritingStatus;
 }
 
@@ -25,7 +26,9 @@ export function parseEntry(raw: string | null, id: string): LibraryEntry | null 
     if (record(value) && validTopic(value.topic) && value.topic.id === id && typeof value.note === "string"
       && typeof value.savedAt === "string" && Number.isFinite(Date.parse(value.savedAt))) {
       const status = writingStatuses.find(status => status === value.status) ?? "planned";
-      return { topic: value.topic, savedAt: value.savedAt, note: value.note, status };
+      const updated = typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt))
+        ? { updatedAt: value.updatedAt } : {};
+      return { topic: value.topic, savedAt: value.savedAt, note: value.note, status, ...updated };
     }
   } catch {
     // Other selections remain usable if a stored record is incomplete.
@@ -51,10 +54,15 @@ export function writeEntry(storage: LibraryStorage, id: string, entry: LibraryEn
 }
 
 export function changeEntry(previous: LibraryEntry | undefined, topic: IdeaTopic, edit?: string | { status: WritingStatus }, now = new Date()): LibraryEntry | null {
-  if (typeof edit === "object") return previous ? { ...previous, status: edit.status } : null;
-  if (edit === undefined && previous) return null;
-  return { topic: previous?.topic ?? topic, savedAt: previous?.savedAt ?? now.toISOString(),
-    note: edit ?? "", status: previous?.status ?? "planned" };
+  if (!previous) return typeof edit === "object" ? null : { topic, savedAt: now.toISOString(), note: edit ?? "", status: "planned" };
+  if (edit === undefined) return null;
+  const note = typeof edit === "string" ? edit : previous.note;
+  const status = typeof edit === "object" ? edit.status : previous.status;
+  if (note === previous.note && status === previous.status) return previous;
+  // Keep successive edits ordered even when two devices' clocks differ.
+  const lastEdit = Date.parse(previous.updatedAt ?? previous.savedAt);
+  const updatedAt = new Date(Math.max(now.getTime(), lastEdit + 1)).toISOString();
+  return { ...previous, note, status, updatedAt };
 }
 
 export function filterLibrary(entries: LibraryEntry[], type: GapType | "all", status: WritingStatus | "all") {

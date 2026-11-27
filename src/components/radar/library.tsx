@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Bookmark, Check, Copy, Download, PencilLine, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { Bookmark, Check, CircleAlert, Copy, Download, FileDown, PencilLine, Trash2, Upload } from "lucide-react";
+import { exportBackup, restoreBackup } from "@/lib/client/backup";
 import { copyText } from "@/lib/client/clipboard";
-import { downloadMarkdown } from "@/lib/client/download";
+import { downloadMarkdown, downloadTextFile } from "@/lib/client/download";
 import { changeEntry, filterLibrary, libraryMarkdown, libraryPrefix, parseEntry, readLibrary,
   statusLabels, writeEntry, writingStatuses, type LibraryEntry, type WritingStatus } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
@@ -67,7 +68,22 @@ export function useLibrary() {
       setError("本次更改仅保存在当前页面。浏览器存储不可用，可导出简报留存。");
     }
   }, [update]);
-  return { entries, toggle: (topic: IdeaTopic) => edit(topic),
+  const restore = useCallback((raw: string, words?: string[]) => {
+    let storage: Storage;
+    try {
+      storage = window.localStorage;
+    } catch {
+      throw new Error("浏览器存储不可用，请允许本地存储后再导入。");
+    }
+    const entries = latest.current.filter(entry => unsaved.current.has(entry.topic.id));
+    const removedIds = [...unsaved.current].filter(id => !entries.some(entry => entry.topic.id === id));
+    const result = restoreBackup(raw, storage, { entries, words, removedIds });
+    unsaved.current.clear();
+    update(result.savedTopics);
+    setError("");
+    return result;
+  }, [update]);
+  return { entries, restore, toggle: (topic: IdeaTopic) => edit(topic),
     setNote: (topic: IdeaTopic, note: string) => edit(topic, note),
     setStatus: (topic: IdeaTopic, status: WritingStatus) => edit(topic, { status }), error };
 }
@@ -75,6 +91,8 @@ export function useLibrary() {
 interface LibraryProps {
   entries: LibraryEntry[];
   allEntries: LibraryEntry[];
+  watchwords: string[];
+  onRestore: (raw: string) => ReturnType<typeof restoreBackup>;
   onOpen: (topic: IdeaTopic) => void;
   onSave: (topic: IdeaTopic) => void;
   onNote: (topic: IdeaTopic, note: string) => void;
@@ -91,10 +109,13 @@ function downloadBrief(entries: LibraryEntry[]) {
   downloadMarkdown(`trend-gap-brief-${date}.md`, libraryMarkdown(entries, date));
 }
 
-export function Library({ entries, allEntries, onOpen, onSave, onNote, onStatus, onReset, filtered }: LibraryProps) {
+export function Library({ entries, allEntries, watchwords, onRestore, onOpen, onSave, onNote, onStatus, onReset, filtered }: LibraryProps) {
   const [type, setType] = useState<GapType | "all">("all");
   const [status, setStatus] = useState<WritingStatus | "all">("all");
   const [copyState, setCopyState] = useState<"ready" | "copied" | "error">("ready");
+  const [importing, setImporting] = useState(false);
+  const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const visible = filterLibrary(entries, type, status);
   const hasFilter = filtered || type !== "all" || status !== "all";
 
@@ -110,6 +131,36 @@ export function Library({ entries, allEntries, onOpen, onSave, onNote, onStatus,
       setCopyState("copied");
     } catch {
       setCopyState("error");
+    }
+  }
+
+  function backup() {
+    try {
+      const { filename, json } = exportBackup(allEntries, watchwords, exportDate.format(new Date()));
+      downloadTextFile(filename, json, "application/json;charset=utf-8");
+      setFeedback(null);
+    } catch {
+      setFeedback({ message: "无法生成备份文件，请重试。", error: true });
+    }
+  }
+
+  async function importFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    setImporting(true);
+    setFeedback(null);
+    try {
+      const raw = await file.text();
+      const { topicCount, wordCount, skippedWords } = onRestore(raw);
+      const more = skippedWords ? ` 关注词已达上限，另有 ${skippedWords} 个词未导入。` : "";
+      setFeedback({ message: `已合并 ${topicCount} 条选题、${wordCount} 个关注词。${more}` });
+    } catch (error) {
+      const message = error instanceof Error && !(error instanceof DOMException)
+        ? error.message : "无法读取备份，请重新选择 JSON 文件。";
+      setFeedback({ message, error: true });
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -139,8 +190,22 @@ export function Library({ entries, allEntries, onOpen, onSave, onNote, onStatus,
           title={`导出当前列表中的 ${visible.length} 条收藏`}>
           <Download size={15} aria-hidden="true" />导出 .md 简报
         </button>
+        <div className="idea-backup-actions" role="group" aria-label="本地数据备份">
+          <button type="button" className="idea-action" aria-label="备份 JSON" title="备份全部收藏和关注词" onClick={backup}>
+            <FileDown size={15} aria-hidden="true" />备份 JSON
+          </button>
+          <button type="button" className="idea-action" aria-label="导入" title="从 JSON 备份合并收藏和关注词"
+            onClick={() => fileInput.current?.click()} disabled={importing}>
+            <Upload size={15} aria-hidden="true" />{importing ? "导入中…" : "导入"}
+          </button>
+          <input type="file" ref={fileInput} aria-label="导入备份文件" accept=".json,application/json" hidden onChange={importFile} />
+        </div>
       </div>
     </div>
+    {feedback && <p className="idea-backup-feedback" role={feedback.error ? "alert" : "status"}>
+      {feedback.error ? <CircleAlert size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+      {feedback.message}
+    </p>}
     {visible.length ? <div className="idea-records">
       {visible.map(({ topic, note, savedAt, status: currentStatus }) => <article className="idea-record" key={topic.id} onClick={event => {
         if (event.target instanceof Element && !event.target.closest("button, a, label, textarea, select")

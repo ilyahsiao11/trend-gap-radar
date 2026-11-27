@@ -10,6 +10,7 @@ import { sources } from "@/config/sources";
 import type { SurgingKeyword } from "@/lib/engine/reports";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import { discussionLabel, discussionUrl, gapLabels, trendLabels } from "@/lib/client/model";
+import { splitHighlights, type HighlightTerms } from "@/lib/client/highlight";
 import { CopyTopic } from "./copy-topic";
 import "./feed.css";
 
@@ -114,8 +115,13 @@ function compactSummary(topic: TopicCluster) {
   } catch { return ""; }
 }
 
-function TopicCard({ topic, saved, onOpen, onSave }: {
-  topic: TopicCluster; saved: boolean; onOpen: TopicAction; onSave: TopicAction;
+function HighlightedText({ text, terms }: { text: string; terms: HighlightTerms }) {
+  return splitHighlights(text, terms).map((part, index) =>
+    part.matched ? <mark key={index}>{part.text}</mark> : part.text);
+}
+
+function TopicCard({ topic, saved, highlights, onOpen, onSave }: {
+  topic: TopicCluster; saved: boolean; highlights: HighlightTerms; onOpen: TopicAction; onSave: TopicAction;
 }) {
   const primary = topic.primaryItem;
   const summary = compactSummary(topic);
@@ -134,8 +140,8 @@ function TopicCard({ topic, saved, onOpen, onSave }: {
       <time dateTime={primary.publishedAt ?? undefined} title={primary.publishedAt ?? undefined}>{timeLabel(primary.publishedAt)}</time>
       <span className="feed-domain">{categoryLabels[topic.category] ?? topic.category}</span>
     </div>
-    <h2 className="feed-title"><button type="button" onClick={() => onOpen(topic)}>{topic.title}</button></h2>
-    {summary && <p className="feed-summary">{summary}</p>}
+    <h2 className="feed-title"><button type="button" onClick={() => onOpen(topic)}><HighlightedText text={topic.title} terms={highlights} /></button></h2>
+    {summary && <p className="feed-summary"><HighlightedText text={summary} terms={highlights} /></p>}
     {topic.gapType && <div className="feed-opportunity" data-priority={topic.gapScore >= 80 ? "high" : undefined}>
       <div className="feed-opportunity-head"><Lightbulb size={14} aria-hidden="true" />
         <strong>选题切入点</strong><GapBadge type={topic.gapType} />
@@ -162,10 +168,10 @@ function More({ remaining, onClick }: { remaining: number; onClick: () => void }
     加载更多（{remaining}）<ChevronDown size={14} /></button>;
 }
 
-export function Feed({ topics, savedIds, onOpen, onSave }: TopicList & { savedIds: Set<string>; onSave: TopicAction }) {
+export function Feed({ topics, savedIds, highlights, onOpen, onSave }: TopicList & { savedIds: Set<string>; highlights: HighlightTerms; onSave: TopicAction }) {
   const [limit, setLimit] = useState(pageSize);
   return <div className="feed-stream">
-    {topics.slice(0, limit).map(topic => <TopicCard key={topic.id} topic={topic} saved={savedIds.has(topic.id)} onOpen={onOpen} onSave={onSave} />)}
+    {topics.slice(0, limit).map(topic => <TopicCard key={topic.id} topic={topic} saved={savedIds.has(topic.id)} highlights={highlights} onOpen={onOpen} onSave={onSave} />)}
     <More remaining={topics.length - limit} onClick={() => setLimit(size => size + pageSize)} />
   </div>;
 }
