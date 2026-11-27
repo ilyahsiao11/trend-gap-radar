@@ -121,6 +121,68 @@ describe('velocity', () => {
   });
 });
 
+describe('velocity of feeds without interaction counts', () => {
+  function metrics(age: number, feedRank?: number, overrides: Partial<SourceItem> = {}) {
+    return calculateVelocity([item({
+      source: 'sspai', points: 0, comments: 0, publishedAt: hoursAgo(age), feedRank, ...overrides,
+    })], now);
+  }
+
+  it.each(['sspai', 'producthunt'] as const)('calibrates first-day editorial placement and decays older %s stories', source => {
+    const fresh = metrics(0, 1, { source });
+    const halfDay = metrics(12, 1, { source });
+    const day = metrics(24, 1, { source });
+    const old = metrics(72, 1, { source });
+    expect(fresh.velocityScore).toBeLessThanOrEqual(62);
+    expect(fresh.velocityScore).toBeGreaterThan(halfDay.velocityScore);
+    expect(halfDay.velocityScore).toBeGreaterThan(day.velocityScore);
+    expect(day.velocityScore).toBeGreaterThanOrEqual(28);
+    expect(day.velocityScore).toBeGreaterThan(old.velocityScore);
+    expect(day.heatIndex).toBeGreaterThan(old.heatIndex);
+
+    const fifth = metrics(24, 5, { source });
+    expect(fifth.velocityScore).toBeGreaterThanOrEqual(28);
+    expect(day.velocityScore).toBeGreaterThan(fifth.velocityScore);
+    expect(day.heatIndex).toBeGreaterThan(fifth.heatIndex);
+    expect(fresh.sparkline.slice(0, -1)).toEqual(Array(8).fill(0));
+    expect(halfDay.sparkline.at(-1)).toBe(halfDay.velocityScore);
+  });
+
+  it('uses freshness alone when an older snapshot has no usable feed rank', () => {
+    const unranked = metrics(3);
+    expect(unranked.velocityScore).toBeGreaterThan(4);
+    expect(unranked.velocityScore).toBeLessThan(metrics(3, 1).velocityScore);
+    expect(unranked.velocityScore).toBeGreaterThan(metrics(48).velocityScore);
+    for (const invalid of [0, -1, 1.5, NaN, Infinity]) {
+      expect(metrics(3, invalid)).toEqual(unranked);
+    }
+  });
+
+  it('does not promote undated, malformed or future-dated RSS entries based on feed position', () => {
+    for (const publishedAt of [null, 'invalid', hoursAgo(-1)]) {
+      const result = metrics(0, 1, { publishedAt });
+      expect(result.velocityScore).toBeLessThan(10);
+      expect(result.trendStatus).toBe('steady');
+      expect(new Set(result.sparkline).size).toBe(1);
+    }
+  });
+
+  it('uses observed engagement for measured feeds and keeps quiet interactive sources quiet', () => {
+    for (const source of ['sspai', 'producthunt'] as const) {
+      for (const counts of [{ points: 1, comments: 0 }, { points: 0, comments: 1 }]) {
+        expect(metrics(6, 1, { source, ...counts })).toEqual(metrics(6, 20, { source, ...counts }));
+        expect(metrics(6, 1, { source, ...counts }).velocityScore).toBeLessThan(metrics(6, 1, { source }).velocityScore);
+      }
+    }
+    for (const source of ['hackernews', 'v2ex', 'devto', 'reddit'] as const) {
+      expect(metrics(2, 1, { source }).velocityScore).toBeLessThan(10);
+    }
+    const topRss = metrics(0, 1).velocityScore;
+    expect(metrics(8, undefined, { source: 'hackernews', points: 500, comments: 200 }).velocityScore).toBeGreaterThan(topRss);
+    expect(metrics(8, undefined, { source: 'v2ex', comments: 88 }).velocityScore).toBeGreaterThan(topRss);
+  });
+});
+
 describe('bilingual gap classification', () => {
   it.each([
     ['How to index PostgreSQL tables?', 'tutorial', 'PostgreSQL tables'], ['怎么用 Obsidian 整理读书笔记？', 'tutorial', '读书笔记'],

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { projectTopics } from "../client/filters";
+import { clusterTopics } from "../engine/topics";
 import { fetchAllSources } from "./index";
 
 const atomFeed = (id: string) => `<feed><entry><id>${id}</id><title>Feed entry</title><link href="/posts/${id}"/></entry></feed>`;
@@ -49,6 +51,46 @@ describe("V2EX hot and latest listings", () => {
 });
 
 describe("multi-source fetch", () => {
+  it("preserves each RSS feed's own order through clustering and source filtering", async () => {
+    const date = "2026-11-27T06:00:00Z";
+    const now = Date.parse(date) + 6 * 3_600_000;
+    const feature = "https://sspai.com/post/900";
+    const { items } = await fetchAllSources(async input => {
+      const { host } = new URL(String(input));
+      if (host === "sspai.com") {
+        return new Response(`<rss version="2.0"><channel>
+          <item><title>手工印刷字体</title><link>${feature}</link><pubDate>${date}</pubDate></item>
+          <item><title>野外录音笔记</title><link>https://sspai.com/post/100</link><pubDate>${date}</pubDate></item>
+        </channel></rss>`);
+      }
+      if (host === "www.producthunt.com") {
+        return new Response(`<feed>
+          <entry><title>Pocket sundial</title><link href="/posts/sundial"/><published>${date}</published></entry>
+          <entry><title>Pottery studio</title><link href="/posts/clay"/><published>${date}</published></entry>
+        </feed>`);
+      }
+      if (host === "hn.algolia.com") {
+        return Response.json({ hits: [{ objectID: "900", title: "Letterpress type",
+          url: feature, created_at: date, points: 400, num_comments: 100 }] });
+      }
+      return new Response(null, { status: 503 });
+    });
+
+    // Reverse ingestion before clustering: the score must use the upstream rank.
+    const topics = clusterTopics([...items].reverse(), now);
+    expect(topics.find(topic => topic.primaryItem.url === feature)?.sourceIds)
+      .toEqual(expect.arrayContaining(["hackernews", "sspai"]));
+    for (const source of ["sspai", "producthunt"] as const) {
+      const entries = items.filter(item => item.source === source);
+      expect(entries.map(item => item.feedRank)).toEqual([1, 2]);
+      expect(entries.every(item => item.points === 0 && item.comments === 0)).toBe(true);
+      const visible = projectTopics(topics, [source], now);
+      expect(visible.map(topic => topic.primaryItem.url)).toEqual(entries.map(item => item.url));
+      expect(visible[0].velocityScore).toBeGreaterThan(visible[1].velocityScore);
+      expect(visible[1].velocityScore).toBeGreaterThanOrEqual(28);
+    }
+  });
+
   it("runs both HN queries, de-duplicates IDs, and uses RSS per rate-limited subreddit", async () => {
     const fetcher = vi.fn<typeof fetch>(async (input) => {
       const url = new URL(String(input));

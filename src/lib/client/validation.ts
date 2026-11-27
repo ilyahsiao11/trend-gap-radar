@@ -28,6 +28,7 @@ function validItem(item: unknown) {
     && (item.region === "overseas" || item.region === "cn") && typeof item.title === "string"
     && typeof item.description === "string" && safeUrl(item.url)
     && (item.publishedAt === null || typeof item.publishedAt === "string")
+    && (item.feedRank === undefined || (typeof item.feedRank === "number" && Number.isSafeInteger(item.feedRank) && item.feedRank >= 1))
     && Number.isFinite(item.comments) && Number.isFinite(item.points) && stringList(item.tags);
 }
 

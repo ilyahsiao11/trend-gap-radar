@@ -10,6 +10,53 @@ function post(title: string, overrides: Partial<SourceItem> = {}): SourceItem {
   };
 }
 
+describe('SSPAI editorial headlines', () => {
+  function review(title: string, description = '') {
+    return classifyGap([post(title, { source: 'sspai', description })]);
+  }
+
+  it('keeps the Agora recommendation with negated disappointment neutral', () => {
+    const result = review('App+1｜Agora：开源、易用、好用，给 Android 用户的 LLM 聊天工具',
+      '如果你在通过 API 调用你喜欢的大模型，希望它们能像 Kimi 等商业 AI 客户端那样用着顺手，那 Agora 就是为你而来的。相信我，Agora 不会让你失望。查看全文');
+    expect(result).toEqual({ gapType: null, gapScore: 0, gapReason: '' });
+  });
+
+  it('identifies the illustrated paper workflow as a high-scoring tutorial', () => {
+    const result = review('论文作图不求人，用 ChatGPT 和 Keynote 免费搞定机理图',
+      '在 AI 工具玲琅满目的今天，用各种方法「写」出一篇论文已经不算难事。但有一个环节依然很让人头疼——论文里的机理图。查看全文');
+    expect(result.gapType).toBe('tutorial');
+    expect(result.gapScore).toBeGreaterThanOrEqual(HIGH_GAP_SCORE);
+    expect(result.gapReason).toContain('机理图');
+  });
+
+  it('suggests comparing replacements for Arc despite an incidental how-to in the Yab excerpt', () => {
+    const result = review('App+1｜Yab：开源、AI 友好的双内核浏览器，给舍不得 Arc 的你',
+      'Arc 花了很大力气重新设计「人该如何使用浏览器」，YAB 在继承这份交互遗产的同时，又顺手为 AI 打开了另一扇门。查看全文');
+    expect(result.gapType).toBe('alternative');
+    expect(result.gapScore).toBeGreaterThanOrEqual(HIGH_GAP_SCORE);
+    expect(result.gapReason).toContain('Arc 有哪些替代方案');
+  });
+
+  it.each(['作图不求人', '免费搞定论文插图', '轻松搞定本地备份', '手把手配置图床', '保姆级安装步骤', '一文搞懂键盘映射'])(
+    'recognizes the instructional headline %s', title => expect(review(title).gapType).toBe('tutorial'));
+
+  it.each(['告别 Arc：我换了一个浏览器', '用开源工具取代飞书', '这款笔记应用是 Notion 的替代品',
+    '给舍不得印象笔记的你：试试这款开源笔记应用', '告别印象笔记，迁移到思源'])(
+    'recognizes the product switch in %s', title => expect(review(title).gapType).toBe('alternative'));
+
+  it.each(['告别拖延，养成早睡习惯', '告别拖延：试试这款专注工具', '写给舍不得夏天的你', '无可取代的 Arc 回忆'])(
+    'does not infer product selection from %s', title => expect(review(title).gapType).not.toBe('alternative'));
+
+  it('distinguishes an incidental complaint in an endorsement from concrete failures or user requests', () => {
+    const title = '值得买的笔记工具推荐';
+    expect(review(title, '这款应用解决了我之前整理笔记的痛点。').gapType).toBeNull();
+    expect(review(title, '更新后同步总是报错。').gapType).toBe('pain_point');
+    expect(review('原本好用的客户端又崩了', '启动时仍会崩溃。').gapType).toBe('pain_point');
+    expect(review('求推荐一款替我记录笔记的软件', '现在的客户端难用。').gapType).toBe('pain_point');
+    expect(review('使用体验', '界面不会让你失望，但同步体验让我失望。').gapType).toBe('pain_point');
+  });
+});
+
 describe('comparison intent', () => {
   it('keeps an adverbial camera question neutral even with incidental choices in its excerpt', () => {
     const camera = post('2-3k 可以买到比较可以的相机吗', {

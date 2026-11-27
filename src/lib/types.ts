@@ -13,6 +13,8 @@ export interface SourceItem {
   publishedAt: string | null;
   points: number;
   comments: number;
+  /** One-based position in the source RSS feed, before aggregation or filtering. */
+  feedRank?: number;
   tags: string[];
 }
 

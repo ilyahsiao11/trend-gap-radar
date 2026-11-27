@@ -29,6 +29,22 @@ function storage() {
 }
 
 describe("local SWR snapshot", () => {
+  it("preserves RSS feed ranks across local restores and accepts snapshots predating the rank field", () => {
+    const rssItem: SourceItem = { ...source, source: "sspai", region: "cn", points: 0, comments: 0 };
+    const target = storage();
+    for (const feedRank of [undefined, 3]) {
+      const entry = summarizeTopic("rss-article", [{ ...rssItem, feedRank }], now);
+      const input = { ...snapshot, topics: [entry] };
+      expect(parseRadarResponse(input)).not.toBeNull();
+      expect(writeRadarSnapshot(input, target)).toBe(true);
+      expect(readRadarSnapshot(target)?.topics).toEqual([entry]);
+    }
+    const raw = JSON.parse(target.getItem(snapshotKey)!);
+    raw.data.topics[0].primaryItem.feedRank = "3";
+    target.setItem(snapshotKey, JSON.stringify(raw));
+    expect(readRadarSnapshot(target)).toBeNull();
+  });
+
   it("round-trips a partial feed with full history and a single copy of today's digest", () => {
     const target = storage();
     const payload = { ...snapshot, heatmapData: [], sources: [] };

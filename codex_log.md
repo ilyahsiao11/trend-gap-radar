@@ -290,3 +290,32 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (27/27 files, 329/329 tests passed in 753ms) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 11 and redeploying to Vercel to verify zero upload warnings and live Reddit cloud fetching.
+
+### Live Vercel Redeploy Audit (Post-Round 11)
+- **URL**: `https://rushing-zither-d73sin4.tmp.now` (5/6 live sources OK in ~1.27s; Reddit returns 403/429/404 across all 4 tiers from AWS/Vercel datacenter IPs and fails fast in 602ms — stop-loss applied per Rule 6).
+- **Live Cloud Data Quality Findings (Dispatched as Round 12)**:
+  1. `sspai` (少数派) RSS articles all scored `velocityScore = 1–4` because RSS feeds lack `points`/`comments` — need dedicated RSS freshness + feed-rank velocity curve for RSS-only sources (`sspai`, `producthunt`).
+  2. Real `sspai` gap misclassifications caught on live cloud data:
+     - `App+1｜Agora：开源、易用、好用...` falsely matched `pain_point (44)`
+     - `论文作图不求人，用 ChatGPT 和 Keynote 免费搞定机理图` missed `tutorial` (`0`)
+     - `App+1｜Yab：...给舍不得 Arc 的你` matched `tutorial` instead of `alternative`
+
+---
+
+## Round 12: RSS Editorial Velocity Calibration (`sspai`/`producthunt`) & Real `sspai` Gap Classifier Fixes
+
+- **Dispatched At**: 2026-11-27 22:29 CST
+- **Baseline Rollout Lines**: 4385
+- **Directive Summary**:
+  1. Calibrate velocity scoring for RSS-only sources without `points`/`comments` (`sspai`, `producthunt`) using feed rank & recency freshness (realistic 25–65 band for fresh top items instead of 1–4).
+  2. Fix the 3 real `sspai` cloud regression cases (`Agora` not `pain_point`, `论文作图不求人` -> `tutorial`, `给舍不得 Arc 的你` -> `alternative`).
+  3. Add Vitest regression tests; verify `npm test` and `npm run build`.
+
+### Round 12 Verification & Results
+- **Completed At**: 2026-11-27 22:34 CST (Rollout line 4621, `task_complete`)
+- **Highlights**:
+  - Calibrated RSS-only (`sspai`, `producthunt`) velocity & heatmap heat using original `feedRank` + recency decay (Rank 1: 62 -> 47 @ 12h -> 36 @ 24h -> 20 @ 48h).
+  - Fixed all 3 live `sspai` cloud regressions with zero unintended side effects across the other 152 topics (`Agora` -> None, `论文作图不求人` -> `tutorial 62`, `Yab 给舍不得 Arc 的你` -> `alternative 62`).
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (27/27 files, 356/356 tests passed in 578ms) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 12 and redeploying to Vercel to verify live `sspai` RSS velocity & classification.

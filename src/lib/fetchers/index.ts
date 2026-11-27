@@ -77,8 +77,9 @@ async function json(url: string, context: RequestContext): Promise<unknown> {
 
 async function feed(source: SourceId, url: string, context: RequestContext): Promise<SourceItem[]> {
   const response = await request(url, context, "xml");
-  return parseFeed(await readBody(response), response.url || url).slice(0, 40).map((entry) => ({
+  return parseFeed(await readBody(response), response.url || url).slice(0, 40).map((entry, index) => ({
     ...entry, id: `${source}:${entry.id}`, source, region: sources[source].region, points: 0, comments: 0,
+    ...(sources[source].type === "rss" ? { feedRank: index + 1 } : {}),
   }));
 }
 

@@ -8,6 +8,26 @@ type GapAssessment = { gapType: GapType | null; gapScore: number; gapReason: str
 const qualityLoss = /\b(?:nerf(?:s|ed|ing)?|degrad(?:e[sd]?|ing|ation)|downgrad(?:e[sd]?|ing)|regress(?:ed|ing|ions?))\b|降智|阉割|变慢/iu;
 const accessLimit = /\b(?:rate[ -]limit(?:s|ed|ing)?|throttl(?:e[sd]?|ing)|paywall(?:s|ed)?|restrict(?:ed|ing)|lock[ -]?outs?|locked out)\b|限流|付费墙/iu;
 const informationalFraming = /^(?:how[ -]to|how (?:do|can|should) (?:i|we|you)|how does|what (?:is|are)|understanding|introducing|announcing)\b|\b(?:guide|tutorial|overview|explained)\b|教程|原理|入门|如何(?:实现|设置|配置)|推出.{0,10}(?:限流|降级)功能/iu;
+const sentimentStrength = 15;
+const frustration = /\b(?:got(?:ten)? (?:so |really )?bad|(?<!or )worse|sucks|annoying|bloated|frustrat(?:ed|ing|ion)|hate|struggl(?:e[ds]?|ing)|unusable|dumbed down)\b|吐槽|难用|不好用|痛点|劝退|失望|越来越差/iu;
+const recommendation = /好用|易用|推荐|值得买/u;
+
+function sentiment(text: string) {
+  // “不会让你失望” is an endorsement. Keep any separate complaint in the same sentence.
+  return text.replace(/(?:不会|没有|从未|没|不)(?:让|令|使)?(?:读者|用户|大家|[人你我](?:们)?)?(?:感到)?失望/gu, '').match(frustration);
+}
+
+function switchingProduct(text: string) {
+  const match = text.match(/给舍不得\s*([^，。！？、：:,!?]{1,40}?)\s*的你|(?:告别|(?<!无可|不可|无法|不能)取代)\s*([^，。！？、：:,!?]{1,40})/u);
+  if (!match) return null;
+  const target = match[1] ?? match[2];
+  const tool = /软件|工具|客户端|浏览器|编辑器|平台|系统|应用|插件|工作流|网盘|输入法/u;
+  if (tool.test(target) || /[a-z]|微信|飞书|钉钉/iu.test(target)) return match;
+  // Migration or a proposed replacement can identify an unfamiliar Chinese product name.
+  // A benefit such as “告别拖延” alone does not imply switching products.
+  if (/(?:迁移|切换|转移)(?:到|至)|改用|换用|换成|转用/u.test(text)) return match;
+  return (match[1] || match[0].startsWith('取代')) && tool.test(text) ? match : null;
+}
 
 function productFriction(text: string) {
   // A mechanism can be taught, announced, or reported as an obstacle.
@@ -23,6 +43,7 @@ function productFriction(text: string) {
 const gapRules: Record<GapType, Rule[]> = {
   alternative: [
     [/\b(?:alternatives?|replacements?|instead of|switch(?:ing)? from)\b|平替|替代(?:品|方案)?/iu, 15],
+    [switchingProduct, 16, true],
     [/\b(?:vs\.?(?!\s*code\b)|versus|compar(?:e|ing|ison)|compared(?=\s*(?:$|[:：])))\b|对比|(?:和|与|跟)[^，。！？]{1,20}(?:的比较|做个比较)|从.{1,30}(?:换成|换到|转到)/iu, 14],
     [/(?:比较一下|帮我比较)\s*[^，。！？]{1,24}(?:和|与|跟)[^，。！？]{1,24}|比较\s*[a-z][\w .+-]{0,24}(?:和|与|跟)\s*[a-z]|比较(?:这|那)?两(?:款|种|个|台)/iu, 14],
     [/选(?:哪[个款种台]|型)/u, 13, true],
@@ -31,7 +52,7 @@ const gapRules: Record<GapType, Rule[]> = {
   pain_point: [
     [productFriction, 16],
     [/\b(?:too (?:expensive|costly)|overpriced|unaffordable|(?:pric(?:e|es|ing)|costs?) (?:hikes?|surges?|increases?|went up|keeps? (?:rising|going up)|(?:is |are )?(?:excessive|unreasonable|too high)|(?:has |have )?(?:doubled|skyrocketed)))\b|太贵|贵得离谱|涨价|买不起|用不起/iu, 17],
-    [/\b(?:got(?:ten)? (?:so |really )?bad|(?<!or )worse|sucks|annoying|bloated|frustrat(?:ed|ing|ion)|hate|struggl(?:e[ds]?|ing)|unusable|dumbed down)\b|吐槽|难用|痛点|劝退|失望|越来越差/iu, 15],
+    [sentiment, sentimentStrength],
     [/\b(?:broken|failed|fails? to|keeps? (?:crashing|failing)|doesn['’]?t work)\b|踩坑|崩(?:了|溃)|用不了|(?:一直|总是|反复)报错/iu, 16],
   ],
   deep_dive: [
@@ -40,6 +61,7 @@ const gapRules: Record<GapType, Rule[]> = {
     [/\b(?:architectur(?:e|al)|deep[ -]dive|internals|under the hood)\b|架构|深度(?:解析|解读|剖析|分析)|拆解/iu, 13],
   ],
   tutorial: [
+    [/不求人|(?:免费|轻松)搞定|手把手|保姆级|一文搞懂/u, 16],
     [/\b(?:how[ -]to|how (?:do|can|should) (?:i|we|you)|step[ -]by[ -]step)\b|怎么(?:用|做|学|写|装|修|调|改|搭建|配置|部署|解决|设置|实现|安装|使用|操作|处理)|如何/iu, 13],
     [/\b(?:guides?|tutorials?|walkthrough|getting started)\b|教程|实战|入门|指南/iu, 12],
     [/\bworkflows?\b|工作流/iu, 9],
@@ -105,6 +127,7 @@ function proposeTopic(type: GapType, item: SourceItem, clue: string): string {
     if (pair) return `可写《${pair}》。让两种方案完成同一个任务，列出各自的成本、限制和适合的人群。`;
     const target = title.match(/\b(?:alternatives?|replacements?) to (.+)$/iu)?.[1]
       ?? title.match(/^(?:best |top |\w+: )?([^:（(]{1,35}?)\s+(?:alternatives?|replacement)\b/iu)?.[1]
+      ?? switchingProduct(title)?.[1]
       ?? title.replace(/^(?:有(?:没有|什么)|求推荐|求)?\s*(?:自托管的?)?\s*/u, '')
         .match(/^(.+?)(?:\s*(?:有(?:没有|什么)|的))?\s*(?:自托管的?)?\s*(?:平替|替代品)$/u)?.[1];
     if (target && !/有没有|什么|怎么|是否|哪[个种款台]/u.test(target)) {
@@ -194,6 +217,9 @@ export function classifyGap(items: SourceItem[]): GapAssessment {
       const excerpt = item.description.slice(0, 500).replace(item.title, '');
       const body = evidence(rules, excerpt, false);
       if (!title.count && !body.count) continue;
+      // A recommendation may mention the frustration the tool solves in passing.
+      if (type === 'pain_point' && !title.count && body.count === 1 && body.strength === sentimentStrength
+        && recommendation.test(item.title) && !/[?？]|求推荐|不推荐|不值得买/u.test(item.title)) continue;
       platforms.add(item.source);
       const discussion = discussionBonus(item);
       const score = title.count

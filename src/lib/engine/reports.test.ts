@@ -170,4 +170,15 @@ describe("daily digest", () => {
     expect(merged.topGaps.pain_point[0].gapReason).toBe("更新价格痛点");
     expect(merged.topGaps.deep_dive).toEqual(previous.topGaps.deep_dive);
   });
+
+  it("replaces an observed peak from the scoring model prior to RSS calibration", () => {
+    const old = buildReports([gaps[0]], now).dailyDigest;
+    old.topTrend!.snapshot!.scoringVersion = 3;
+    old.topGaps.tutorial[0].snapshot!.scoringVersion = 3;
+    const revised = { ...gaps[0], gapScore: 66, velocityScore: 46 };
+    const current = buildReports([revised], now + 900_000).dailyDigest;
+    const merged = mergeDailyDigests(old, current, [revised]);
+    expect(merged.topTrend).toEqual(current.topTrend);
+    expect(merged.topGaps.tutorial).toEqual(current.topGaps.tutorial);
+  });
 });
