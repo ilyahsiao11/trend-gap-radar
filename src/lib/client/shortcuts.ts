@@ -1,3 +1,6 @@
+import { httpUrl } from "../http-url";
+import { discussionUrl, isArchived, type IdeaTopic } from "./model";
+
 export const shortcutViews = ["feed", "ranking", "digest", "library"] as const;
 
 type ShortcutEvent = Pick<KeyboardEvent,
@@ -13,6 +16,7 @@ export function workspaceShortcut(event: ShortcutEvent, scope: ShortcutScope, li
     if (listView && key === "]") return "detail-next";
     if (!event.repeat && key === "s") return "toggle-save";
     if (!event.repeat && key === "c") return "copy-topic";
+    if (!event.repeat && key === "o") return "open-original";
     return null;
   }
   if (event.repeat && key !== "j" && key !== "k") return null;
@@ -28,7 +32,20 @@ export function workspaceShortcut(event: ShortcutEvent, scope: ShortcutScope, li
   if (key === "Enter" && scope === "page") return "open-topic";
   if (key === "s") return "toggle-save";
   if (key === "c") return "copy-topic";
+  if (key === "o") return "open-original";
   return null;
+}
+
+export function openOriginalPost(topic: IdeaTopic) {
+  const href = httpUrl(isArchived(topic) ? topic.url : discussionUrl(topic.primaryItem));
+  if (!href) return "原帖链接无效，无法打开";
+  try {
+    // Browsers can return null for a successful open with noopener.
+    window.open(href, "_blank", "noopener,noreferrer");
+    return "已请求在新标签页打开原帖";
+  } catch {
+    return "无法打开原帖，请检查浏览器设置";
+  }
 }
 
 export function moveTopicCursor(topics: readonly { id: string }[], cursorId: string | null, direction: 1 | -1) {

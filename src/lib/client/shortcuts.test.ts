@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { detailNeighbors, moveTopicCursor, workspaceShortcut } from "./shortcuts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { summarizeTopic } from "../engine/summary";
+import type { SourceItem } from "../types";
+import type { ArchivedTopic } from "./model";
+import { detailNeighbors, moveTopicCursor, openOriginalPost, workspaceShortcut } from "./shortcuts";
 
 const plainKey = {
   altKey: false, ctrlKey: false, metaKey: false, shiftKey: false,
@@ -38,7 +41,7 @@ describe("workspace shortcuts", () => {
 
   it.each([
     ["j", "cursor-next"], ["k", "cursor-previous"], ["Enter", "open-topic"],
-    ["s", "toggle-save"], ["c", "copy-topic"],
+    ["s", "toggle-save"], ["c", "copy-topic"], ["o", "open-original"],
   ])("enables %s only in a list view with page shortcuts available", (key, action) => {
     const event = { ...plainKey, key };
     expect(workspaceShortcut(event, "page", true)).toBe(action);
@@ -69,7 +72,7 @@ describe("workspace shortcuts", () => {
     const held = { ...plainKey, repeat: true };
     expect(workspaceShortcut({ ...held, key: "j" }, "page", true)).toBe("cursor-next");
     expect(workspaceShortcut({ ...held, key: "k" }, "page", true)).toBe("cursor-previous");
-    for (const key of ["s", "c", "Enter", "?", "/"]) {
+    for (const key of ["s", "c", "o", "Enter", "?", "/"]) {
       expect(workspaceShortcut({ ...held, key }, "page", true)).toBeNull();
     }
   });
@@ -88,7 +91,7 @@ describe("workspace shortcuts", () => {
     }
   });
 
-  it.each([["s", "toggle-save"], ["c", "copy-topic"]])("runs %s in a drawer with or without a reading sequence", (key, action) => {
+  it.each([["s", "toggle-save"], ["c", "copy-topic"], ["o", "open-original"]])("runs %s in a drawer with or without a reading sequence", (key, action) => {
     const event = { ...plainKey, key };
     for (const hasSequence of [true, false]) {
       expect(workspaceShortcut(event, "detail", hasSequence)).toBe(action);
@@ -99,7 +102,7 @@ describe("workspace shortcuts", () => {
     }
   });
 
-  it.each(["s", "c", "[", "]"])("preserves %s as text when editing a drawer note", key => {
+  it.each(["s", "c", "o", "[", "]"])("preserves %s as text when editing a drawer note", key => {
     const event = { ...plainKey, key };
     expect(workspaceShortcut(event, "editor", true)).toBeNull();
     expect(workspaceShortcut(event, "dialog", true)).toBeNull();
@@ -122,6 +125,55 @@ describe("workspace shortcuts", () => {
       expect(workspaceShortcut({ ...plainKey, ...guard, key: "Escape" }, "search")).toBeNull();
     }
     expect(workspaceShortcut({ ...plainKey, key: "5" }, "page")).toBeNull();
+  });
+});
+
+describe("opening the current original post", () => {
+  const primary: SourceItem = {
+    id: "v2ex:42", source: "v2ex", region: "cn", title: "Editor notes", url: "https://www.v2ex.com/t/42",
+    description: "", publishedAt: null, points: 0, comments: 0, tags: [],
+  };
+  const hn: SourceItem = { ...primary, id: "hackernews:123", source: "hackernews", region: "overseas", url: "https://example.org/news" };
+  const cluster = summarizeTopic("news", [primary, hn], 0);
+  const archive: ArchivedTopic = { archived: true, date: "2026-11-27", id: "retained", title: "Archived notes",
+    sourceIds: ["v2ex"], velocityScore: 65, heatIndex: 55, gapScore: 0, gapType: null, gapReason: "", url: primary.url };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("opens the primary discussion with an isolated new tab even when the opener returns null", () => {
+    const open = vi.fn(() => null);
+    vi.stubGlobal("window", { open });
+    expect(openOriginalPost(cluster)).toBe("已请求在新标签页打开原帖");
+    expect(open).toHaveBeenCalledExactlyOnceWith(primary.url, "_blank", "noopener,noreferrer");
+  });
+
+  it("uses the same HN community thread as the drawer's discussion link", () => {
+    const open = vi.fn();
+    vi.stubGlobal("window", { open });
+    openOriginalPost({ ...cluster, primaryItem: hn, relatedItems: [primary] });
+    expect(open).toHaveBeenCalledExactlyOnceWith("https://news.ycombinator.com/item?id=123", "_blank", "noopener,noreferrer");
+  });
+
+  it("opens the archived link when there is no live topic snapshot", () => {
+    const open = vi.fn();
+    vi.stubGlobal("window", { open });
+    openOriginalPost({ ...archive, url: "http://example.org/old post" });
+    expect(open).toHaveBeenCalledExactlyOnceWith("http://example.org/old%20post", "_blank", "noopener,noreferrer");
+  });
+
+  it.each(["javascript:alert(1)", "data:text/html,test", "vbscript:msgbox(1)", "//example.org/path", "/relative", ""])(
+    "declines %j in a live or archived topic without opening a related post", url => {
+      const open = vi.fn();
+      vi.stubGlobal("window", { open });
+      for (const entry of [{ ...cluster, primaryItem: { ...primary, url } }, { ...archive, url }]) {
+        expect(openOriginalPost(entry)).toBe("原帖链接无效，无法打开");
+      }
+      expect(open).not.toHaveBeenCalled();
+    },
+  );
+
+  it("provides feedback if the browser throws while opening a safe link", () => {
+    vi.stubGlobal("window", { open() { throw new Error("Not allowed"); } });
+    expect(openOriginalPost(cluster)).toBe("无法打开原帖，请检查浏览器设置");
   });
 });
 

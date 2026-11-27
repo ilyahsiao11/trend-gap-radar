@@ -1,6 +1,6 @@
 import type { GapType, Region, SourceId, TopicCluster } from "../types";
 import { isGoldenTopic } from "../client/opportunity";
-import { HIGH_GAP_SCORE } from "./gaps";
+import { HIGH_GAP_SCORE, refreshComparisonGap } from "./gaps";
 import { itemKeywords } from "./keywords";
 
 export interface HeatmapRow {
@@ -223,6 +223,35 @@ export function digestMarkdown(
 
 export function renderDigest(date: string, topTrend: DigestTopic | null, topGaps: DailyDigest["topGaps"]): DailyDigest {
   return { date, timeZone, topTrend, topGaps, markdown: digestMarkdown(date, topTrend, topGaps) };
+}
+
+// A misclassified matchup may already have left the live feeds. Use its saved
+// discussions to correct the archived pick while retaining historical velocity.
+export function restoreDigest(report: DailyDigest): DailyDigest {
+  function restore(entry: DigestTopic) {
+    const snapshot = entry.snapshot;
+    if (!snapshot) return entry;
+    const topic = refreshComparisonGap(snapshot.topic);
+    return topic === snapshot.topic ? entry : { ...entry, gapScore: topic.gapScore, gapReason: topic.gapReason,
+      snapshot: { ...snapshot, topic } };
+  }
+  const topTrend = report.topTrend && restore(report.topTrend);
+  let changed = topTrend !== report.topTrend;
+  const groups = emptyGaps();
+  for (const type of Object.keys(gapLabels) as GapType[]) {
+    for (const entry of report.topGaps[type]) {
+      const next = restore(entry);
+      if (next === entry) groups[type].push(entry);
+      else {
+        changed = true;
+        const target = next.snapshot?.topic.gapType;
+        if (target && next.gapScore >= HIGH_GAP_SCORE) groups[target].push(next);
+      }
+    }
+  }
+  if (!changed) return report;
+  for (const type of Object.keys(gapLabels) as GapType[]) groups[type] = rankGaps(groups[type]);
+  return renderDigest(report.date, topTrend, groups);
 }
 
 export function buildDigest(clusters: TopicCluster[], now: number): DailyDigest {

@@ -9,10 +9,11 @@ import { downloadMarkdown } from "@/lib/client/download";
 import { projectDigest } from "@/lib/client/filters";
 import { sources } from "@/config/sources";
 import { gapTypes } from "@/lib/client/gap-distribution";
-import { statusLabels, type SavedStatuses, type WritingStatus } from "@/lib/client/library";
+import { statusLabels, type LibraryEntry } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import { GapBadge, ResonanceBadge, Score, SourceDots } from "./feed";
+import { CopyTopic } from "./copy-topic";
 import { GapDistribution } from "./charts/distribution";
 import { RssSubscription } from "./rss-subscription";
 import "./digest.css";
@@ -25,7 +26,7 @@ interface DigestProps {
   visibleTopics?: TopicCluster[];
   fetchedAt?: string;
   enabled: SourceId[];
-  savedStatuses: SavedStatuses;
+  savedEntries: readonly LibraryEntry[];
   onOpen: (topic: IdeaTopic) => void;
   onSave: (topic: IdeaTopic) => void;
   onReset: () => void;
@@ -38,20 +39,26 @@ function archiveDetail(entry: DigestTopic, date: string, gapType: GapType | null
   return { ...entry, archived: true, date, gapType };
 }
 
-function DigestCard({ entry, date, gapType, lead = false, status, onOpen, onSave }: {
-  entry: DigestTopic; date: string; gapType: GapType | null; lead?: boolean; status?: WritingStatus;
+function DigestCard({ entry, date, gapType, lead = false, saved, onOpen, onSave }: {
+  entry: DigestTopic; date: string; gapType: GapType | null; lead?: boolean; saved?: LibraryEntry;
 } & Pick<DigestProps, "onOpen" | "onSave">) {
   const topic = archiveDetail(entry, date, gapType);
   // Summary-only archives preserve the primary source first in sourceIds.
   const primarySource = entry.snapshot?.topic.primaryItem.source ?? topic.sourceIds[0];
   const resonance = entry.snapshot?.topic.resonance;
+  const status = saved?.status;
   const SaveIcon = status ? BookmarkCheck : Bookmark;
   const saveLabel = status ? statusLabels[status] : "收藏";
-  return <article className="digest-entry" data-topic-id={entry.id}>
+  return <article className="digest-entry" data-topic-id={entry.id} data-lead={lead || undefined}
+    onClick={event => {
+      if (!(event.target as Element).closest("button") && !window.getSelection()?.toString()) onOpen(topic);
+    }}>
     <button type="button" className={lead ? "digest-lead" : "digest-pick"} onClick={() => onOpen(topic)}>
       {lead && <span className="digest-lead-label"><TrendingUp size={16} aria-hidden="true" />当日头号趋势</span>}
       <strong>{entry.title}</strong>
       {!lead && <span className="digest-pitch">{entry.gapReason}</span>}
+    </button>
+    <footer className="digest-entry-footer">
       <span className={lead ? "digest-lead-meta" : "digest-entry-meta"}>
         <span className="digest-sources">
           <SourceDots ids={topic.sourceIds} />
@@ -62,19 +69,23 @@ function DigestCard({ entry, date, gapType, lead = false, status, onOpen, onSave
           {lead ? <>流速 <Score value={entry.velocityScore} /></> : <>缺口分 <b>{entry.gapScore}</b></>}
         </span>
       </span>
-    </button>
-    <button type="button" className="digest-save" aria-pressed={Boolean(status)}
-      aria-label={status ? `取消收藏：${entry.title}（${saveLabel}）` : `收藏：${entry.title}`}
-      title={status ? `已收藏 · ${saveLabel}，点击取消收藏` : "收藏到选题库"}
-      onClick={() => onSave(topic)}><SaveIcon size={14} aria-hidden="true" />{saveLabel}</button>
+      <div className="digest-entry-actions" role="group" aria-label={entry.title}>
+        <CopyTopic topic={topic} writing={saved} />
+        <button type="button" className="digest-save" aria-pressed={Boolean(status)}
+          aria-label={status ? `取消收藏：${entry.title}（${saveLabel}）` : `收藏：${entry.title}`}
+          title={status ? `已收藏 · ${saveLabel}，点击取消收藏` : "收藏到选题库"}
+          onClick={() => onSave(topic)}><SaveIcon size={14} aria-hidden="true" />{saveLabel}</button>
+      </div>
+    </footer>
   </article>;
 }
 
 type CopyFormat = "brief" | "markdown";
 
-function DigestDay({ report, filtered, subscription, savedStatuses, onOpen, onSave, onReset, selectedGap, onGapChange }: {
+function DigestDay({ report, filtered, subscription, savedById, onOpen, onSave, onReset, selectedGap, onGapChange }: {
   report: DailyDigest; filtered: boolean; subscription: ReactNode;
-} & Pick<DigestProps, "savedStatuses" | "onOpen" | "onSave" | "onReset" | "selectedGap" | "onGapChange">) {
+  savedById: ReadonlyMap<string, LibraryEntry>;
+} & Pick<DigestProps, "onOpen" | "onSave" | "onReset" | "selectedGap" | "onGapChange">) {
   const [lastCopy, setLastCopy] = useState<{ format: CopyFormat; text: string; state: "copied" | "manual" } | null>(null);
   const copyAttempt = useRef(0);
   const [collapsed, setCollapsed] = useState<GapType[]>([]);
@@ -139,7 +150,7 @@ function DigestDay({ report, filtered, subscription, savedStatuses, onOpen, onSa
           }} />
       </div>
       {top ? (
-        <DigestCard entry={top} date={report.date} gapType={trendGap} lead status={savedStatuses.get(top.id)}
+        <DigestCard entry={top} date={report.date} gapType={trendGap} lead saved={savedById.get(top.id)}
           onOpen={onOpen} onSave={onSave} />
       ) : <p className="digest-unavailable">当前信源下没有当日头号趋势。</p>}
       {!top && !overview.gaps && filtered && <button className="digest-reset" onClick={onReset}>重置筛选</button>}
@@ -152,7 +163,7 @@ function DigestDay({ report, filtered, subscription, savedStatuses, onOpen, onSa
       <div className="digest-groups">
         {visibleTypes.map(type => {
           const entries = report.topGaps[type];
-          const savedCount = countSavedDigestTopics(entries, savedStatuses);
+          const savedCount = countSavedDigestTopics(entries, savedById);
           const expanded = !collapsed.includes(type);
           const panelId = `digest-group-${type}`;
           return <section key={type} className="digest-group" aria-label={gapLabels[type]}>
@@ -163,7 +174,7 @@ function DigestDay({ report, filtered, subscription, savedStatuses, onOpen, onSa
             </button></h3>
             <div id={panelId} hidden={!expanded}>
               {entries.length ? entries.map(entry => (
-                <DigestCard key={entry.id} entry={entry} date={report.date} gapType={type} status={savedStatuses.get(entry.id)}
+                <DigestCard key={entry.id} entry={entry} date={report.date} gapType={type} saved={savedById.get(entry.id)}
                   onOpen={onOpen} onSave={onSave} />
               )) : <p className="digest-group-empty">当日暂无此类选题。</p>}
             </div>
@@ -174,8 +185,9 @@ function DigestDay({ report, filtered, subscription, savedStatuses, onOpen, onSa
   );
 }
 
-export function Digest({ digests, visibleTopics, fetchedAt, enabled, savedStatuses, onOpen, onSave, onReset, selectedGap, onGapChange }: DigestProps) {
+export function Digest({ digests, visibleTopics, fetchedAt, enabled, savedEntries, onOpen, onSave, onReset, selectedGap, onGapChange }: DigestProps) {
   const [selectedDate, setSelectedDate] = useState("");
+  const savedById = useMemo(() => new Map(savedEntries.map(entry => [entry.topic.id, entry])), [savedEntries]);
   const days = useMemo(() => [...digests].sort((a, b) => b.date.localeCompare(a.date)), [digests]);
   const selected = days.find(day => day.date === selectedDate) ?? days[0];
   const filtered = enabled.length < Object.keys(sources).length;
@@ -202,7 +214,7 @@ export function Digest({ digests, visibleTopics, fetchedAt, enabled, savedStatus
           </button>;
         })}
       </nav>
-      <DigestDay key={report.date} report={report} subscription={subscription} savedStatuses={savedStatuses}
+      <DigestDay key={report.date} report={report} subscription={subscription} savedById={savedById}
         filtered={filtered} onOpen={onOpen} onSave={onSave} onReset={onReset}
         selectedGap={selectedGap} onGapChange={onGapChange} />
     </div>

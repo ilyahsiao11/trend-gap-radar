@@ -2,14 +2,13 @@ import { sources } from "../../config/sources";
 import { digestMarkdown, rankGaps, type DailyDigest, type DigestTopic } from "../engine/reports";
 import type { GapType } from "../types";
 import { gapTypes } from "./gap-distribution";
-import type { SavedStatuses } from "./library";
 import { gapLabels } from "./model";
 export { digestOverview } from "../engine/reports";
 
-export function countSavedDigestTopics(group: readonly DigestTopic[], savedStatuses: SavedStatuses) {
+export function countSavedDigestTopics(group: readonly DigestTopic[], saved: Pick<ReadonlySet<string>, "has">) {
   const savedIds = new Set<string>();
   for (const { id } of group) {
-    if (savedStatuses.has(id)) savedIds.add(id);
+    if (saved.has(id)) savedIds.add(id);
   }
   return savedIds.size;
 }

@@ -931,3 +931,27 @@
   1. In `mobile-dark-digest-resonance.png`, `把《死神 vs 火影 2.6》搬进浏览器，支持在线联机，欢迎试玩` was misclassified as `求平替对比` (`alternative`) because of `vs` inside a game title `《... vs ...》` — exclude `vs` inside `《...》` title quotes and sports matchup contexts from `alternative`.
   2. Add compact 1-click `复制` single-topic brief button right beside `收藏` on `缺口日报` cards, and add keyboard shortcut `o` to open the active/cursor topic's validated primary source URL in a new tab (`noopener,noreferrer`).
 - **Git Commit**: Committing Round 39 and restarting local preview server before dispatching Round 40.
+
+---
+
+## Round 40 (1,000+ Tests Milestone): Fix `《... vs ...》` & Sports Matchup False-Positive `alternative`, Digest Single-Item Copy & Keyboard `o` Open Original Link
+
+- **Dispatched At**: 2026-11-28 04:05 CST
+- **Queued Message ID**: `01a21e9d-5f21-7b50-b1d9-4b698de2c295`
+- **Baseline Rollout Lines**: 13185
+- **Directive Summary** (dispatched in Chinese):
+  1. Exclude `vs` inside `《...》` game/book/movie title quotes and sports matchup contexts from `alternative` (`求平替对比`) in `src/lib/engine/gaps.ts` while preserving genuine tech/product comparisons.
+  2. Add compact 1-click `复制` single-topic brief button (via `CopyTopic`, carrying saved status & notes if bookmarked) next to `收藏` on `缺口日报` cards.
+  3. Add keyboard shortcut `o` to safely open the active/cursor topic's validated primary source URL in a new tab (`safeHttpUrl` + `noopener,noreferrer`), documented in `?` shortcut help modal and `README.md`.
+  4. Add Vitest unit tests pushing total suite past **1,000+ tests** with **0 bytes stderr**, verify `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 40 Verification & Visual Review (1,000+ Tests Milestone!)
+- **Completed At**: 2026-11-28 04:18 CST (Rollout line 13692, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (47/47 files, **1,034/1,034 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round40-qa/mobile-dark-digest-copy.png` and `mobile-light-shortcuts.png`:
+    - `《死神 vs 火影 2.6》` is no longer misclassified as `求平替对比` (replaced by genuine `RAG / MD+grep / LLM Wiki` comparison from 稀土掘金).
+    - `缺口日报` single-item `复制` button sits cleanly beside `收藏`/`起稿中`, carrying status & notes when bookmarked.
+    - Keyboard shortcut `o` safely opens validated primary links (`noopener,noreferrer`) from `精选`, `飙升榜`, and Detail Drawer, documented cleanly in `?` shortcut modal.
+- **Git Commit**: Committing Round 40 and restarting local preview server before dispatching Round 41.

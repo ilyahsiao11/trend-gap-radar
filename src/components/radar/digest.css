@@ -18,18 +18,21 @@
 .digest-copy, .digest-reset { padding: 7px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--card); color: var(--text); font-size: 12px; cursor: pointer; }
 .digest-copy:enabled:hover, .digest-reset:hover { background: var(--soft); }
 .digest-copy:disabled { cursor: default; }
-.digest-entry { position: relative; }
-.digest-lead, .digest-pick { display: grid; width: 100%; background: var(--card); text-align: left; cursor: pointer; color: var(--text); font: inherit; }
-.digest-lead { gap: 12px; padding: 20px 22px; border: 1px solid var(--line); border-radius: 8px; }
-.digest-lead:hover, .digest-pick:hover { background: var(--soft); }
+.digest-entry { display: grid; gap: 7px; min-width: 0; padding: 14px 16px; border-top: 1px solid var(--line); background: var(--card); cursor: pointer; }
+.digest-entry[data-lead] { gap: 12px; padding: 20px 22px; border: 1px solid var(--line); border-radius: 8px; }
+.digest-entry:hover { background: var(--soft); }
+.digest-lead, .digest-pick { display: grid; width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--text); font: inherit; }
+.digest-lead { gap: 12px; }
 .digest-lead-label { font-size: 12px; font-weight: 650; color: var(--muted); }
 .digest-lead strong { font-size: clamp(19px, 2.2vw, 27px); line-height: 1.35; letter-spacing: -.025em; overflow-wrap: anywhere; }
-.digest-lead-meta, .digest-entry-meta { flex-wrap: wrap; gap: 4px 8px; min-height: 26px; padding-inline-end: 6em; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.digest-entry-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.digest-lead-meta, .digest-entry-meta { flex-wrap: wrap; min-width: 0; gap: 4px 8px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .digest-sources, .digest-metric { display: inline-flex; align-items: center; gap: 5px; }
 .digest-sources { flex-wrap: wrap; }
 .digest-sources > span, .digest-metric { white-space: nowrap; }
-.digest-save { position: absolute; inset-inline-end: 12px; bottom: 14px; display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 1px 5px; background: transparent; border-radius: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.digest-lead + .digest-save { inset-inline-end: 18px; bottom: 20px; }
+.digest-entry-actions { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+.digest-entry-actions .topic-copy, .digest-save { min-height: 28px; padding: 1px 3px; }
+.digest-save { display: inline-flex; align-items: center; gap: 4px; background: transparent; border-radius: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .digest-save:hover, .digest-save[aria-pressed="true"] { color: var(--text); background: var(--soft); }
 .digest-groups-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0 8px; }
 .digest-groups-head h2 { margin: 0; color: var(--text); font-size: 14px; font-weight: 650; }
@@ -43,8 +46,7 @@
 .digest-group-toggle:hover, .digest-group-toggle:focus-visible { color: var(--text); }
 .digest-group-toggle[aria-expanded="true"] > svg { transform: rotate(90deg); }
 .digest-group-count { margin-inline-start: auto; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.digest-pick { gap: 7px; padding: 14px 16px; border: 0; border-top: 1px solid var(--line); }
-.digest-pick:focus-visible { outline-offset: -3px; }
+.digest-pick { gap: 7px; }
 .digest-pick strong { font-size: 15px; line-height: 1.48; overflow-wrap: anywhere; }
 .digest-pitch { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .digest-entry-meta b { color: var(--text); font-weight: 600; }
@@ -59,7 +61,6 @@
   .digest-actions .rss-manual { grid-column: 1 / -1; }
   .digest-groups-head { margin-top: 16px; }
   .digest-groups { gap: 14px; }
-  .digest-lead { padding: 16px; }
-  .digest-lead + .digest-save { inset-inline-end: 12px; bottom: 16px; }
+  .digest-entry[data-lead] { padding: 16px; }
 }
 .digest-distribution { padding: 13px 16px; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }

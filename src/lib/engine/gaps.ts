@@ -1,9 +1,9 @@
-import type { GapType, SourceItem } from '../types';
+import type { GapType, SourceItem, TopicCluster } from '../types';
 import { discussionPrompt, discussionQuestion, discussionSubject } from './discussion-question';
 
 export const HIGH_GAP_SCORE = 60;
 
-type Rule = readonly [pattern: RegExp | ((text: string) => RegExpMatchArray | null), strength: number, titleOnly?: boolean];
+type Rule = readonly [pattern: RegExp | ((text: string, headline: string) => RegExpMatchArray | null), strength: number, titleOnly?: boolean];
 type GapAssessment = { gapType: GapType | null; gapScore: number; gapReason: string };
 
 const qualityLoss = /\b(?:nerf(?:s|ed|ing)?|degrad(?:e[sd]?|ing|ation)|downgrad(?:e[sd]?|ing)|regress(?:ed|ing|ions?))\b|降智|阉割|变慢/iu;
@@ -46,11 +46,37 @@ function productFriction(text: string) {
   return candidate.match(qualityLoss) ?? candidate.match(accessLimit);
 }
 
+const versus = /\b(?:vs|versus)\b(?!\.?\s+code\b)\.?/iu;
+const quotedWork = /《[^《》]*》|〈[^〈〉]*〉|<[^<>]*>|＜[^＜＞]*＞|«[^«»]*»|‹[^‹›]*›|「[^「」]*」|『[^『』]*』|“[^“”]*”|‘[^‘’]*’|"[^"\n]*"|(?<![a-z0-9])'[^'\n]+'(?![a-z0-9])/giu;
+const sportingEvent = /\b(?:nba|wnba|cba|lpl|lck|fifa|uefa|playoffs?|semifinals?|quarterfinals?|regular season|world cup|champions league|esports|basketball|football|soccer|overtime)\b|总决赛|半决赛|季后赛|常规赛|世界杯|欧冠|中超|英超|战队|球队|足球|篮球|比分(?!析)|(?<!添|增|追|叠)加时(?!间|长|区)|晋级|电竞|(?:强强|焦点|巅峰|赛场)对决|(?:今[晚夜晨日天]|明[晚日天]|周末|两队|双方)(?:将|的)?(?:上演|迎来|展开)?(?:一场)?对决|对决(?:前瞻|战报|赛果|赛程|实况|直播)/iu;
+
+function withoutQuotedNames(text: string) {
+  // Remove innermost pairs first, keeping offsets into the original headline.
+  let previous: string;
+  do {
+    previous = text;
+    text = text.replace(quotedWork, name => ' '.repeat(name.length));
+  } while (text !== previous);
+  return text;
+}
+
+function productVersus(text: string, headline = text) {
+  if (!versus.test(text)) return null;
+  const unquoted = withoutQuotedNames(text);
+  if (sportingEvent.test(unquoted) || (text !== headline && sportingEvent.test(withoutQuotedNames(headline)))) return null;
+  return unquoted.match(versus);
+}
+
+function comparisonCue(text: string, headline: string) {
+  return text.match(/\b(?:compar(?:e|ing|ison)|compared(?=\s*(?:$|[:：])))\b|对比|(?:和|与|跟)[^，。！？]{1,20}(?:的比较|做个比较)|从.{1,30}(?:换成|换到|转到)/iu)
+    ?? productVersus(text, headline);
+}
+
 const gapRules: Record<GapType, Rule[]> = {
   alternative: [
     [/\b(?:alternatives?|replacements?|instead of|switch(?:ing)? from)\b|平替|替代(?:品|方案)?/iu, 15],
     [switchingProduct, 16, true],
-    [/\b(?:vs\.?(?!\s*code\b)|versus|compar(?:e|ing|ison)|compared(?=\s*(?:$|[:：])))\b|对比|(?:和|与|跟)[^，。！？]{1,20}(?:的比较|做个比较)|从.{1,30}(?:换成|换到|转到)/iu, 14],
+    [comparisonCue, 14],
     [/(?:比较一下|帮我比较)\s*[^，。！？]{1,24}(?:和|与|跟)[^，。！？]{1,24}|比较\s*[a-z][\w .+-]{0,24}(?:和|与|跟)\s*[a-z]|比较(?:这|那)?两(?:款|种|个|台)/iu, 14],
     [/选(?:哪[个款种台]|型)/u, 13, true],
     [eitherOr, 12, true],
@@ -109,7 +135,12 @@ function eitherOr(title: string): RegExpMatchArray | null {
 
 function comparisonHeadline(title: string): string | undefined {
   const text = comparisonText(title);
-  const pair = text.match(/^(.{1,45}?)\s+(?:vs\.?|versus)\s+(.{1,45}?)(?:\s+for\s+(.{1,45}))?(?:$|[:：])/iu)
+  const separator = productVersus(text);
+  const start = separator?.index;
+  const left = start === undefined ? '' : text.slice(0, start).trim();
+  const right = separator && start !== undefined && left.length > 0 && left.length <= 45
+    ? text.slice(start + separator[0].length).trim().match(/^(.{1,45}?)(?:\s+for\s+(.{1,45}))?(?:$|[:：])/iu) : null;
+  const pair = (right ? [text, left, right[1], right[2]] : null)
     ?? text.match(/^(.{1,45}?)(?:和|与|跟)(.{1,45}?)(?:的?(?:对比|比较)|做个比较|(?:该|应该)?选哪[个种款台](?:比较好|好)?)$/u)
     ?? eitherOr(text)
     ?? text.match(/^compar(?:e|ing)\s+(.{1,45}?)\s+(?:and|with)\s+(.{1,45}?)$/iu);
@@ -187,13 +218,13 @@ function proposeTopic(type: GapType, item: SourceItem, clue: string): string {
   return `把「${subject}」整理成上手教程。${action}。`;
 }
 
-function evidence(rules: Rule[], text: string, inTitle: boolean) {
+function evidence(rules: Rule[], text: string, headline: string, inTitle: boolean) {
   let strongest = 0;
   let count = 0;
   let clue = '';
   for (const [pattern, strength, titleOnly] of rules) {
     if (titleOnly && !inTitle) continue;
-    const match = typeof pattern === 'function' ? pattern(text) : text.match(pattern);
+    const match = typeof pattern === 'function' ? pattern(text, headline) : text.match(pattern);
     if (!match) continue;
     count++;
     if (strength <= strongest) continue;
@@ -229,9 +260,9 @@ export function classifyGap(items: SourceItem[]): GapAssessment {
     for (const item of items) {
       if ((type === 'tutorial' || type === 'alternative') && discussionQuestion(item.title)) continue;
       const rules = gapRules[type];
-      const title = evidence(rules, item.title, true);
+      const title = evidence(rules, item.title, item.title, true);
       const excerpt = item.description.slice(0, 500).replace(item.title, '');
-      const body = evidence(rules, excerpt, false);
+      const body = evidence(rules, excerpt, item.title, false);
       if (!title.count && !body.count) continue;
       // A recommendation may mention the frustration the tool solves in passing.
       if (type === 'pain_point' && !title.count && body.count === 1 && body.strength === sentimentStrength
@@ -255,4 +286,15 @@ export function classifyGap(items: SourceItem[]): GapAssessment {
     result = { gapType: type, gapScore: Math.min(92, Math.round(score)), gapReason: proposeTopic(type, bestItem, clue) + support };
   }
   return result;
+}
+
+/** Reassess only saved comparison claims affected by an excluded versus marker. */
+export function refreshComparisonGap(topic: TopicCluster): TopicCluster {
+  if (topic.gapType !== 'alternative') return topic;
+  const items = topic.resonance ? [topic.primaryItem] : [topic.primaryItem, ...topic.relatedItems];
+  if (!items.some(item => [item.title, item.description.slice(0, 500)].some(text =>
+    versus.test(text) && !productVersus(text, item.title)))) return topic;
+  const gap = classifyGap(items);
+  return gap.gapType === topic.gapType && gap.gapScore === topic.gapScore && gap.gapReason === topic.gapReason
+    ? topic : { ...topic, ...gap };
 }

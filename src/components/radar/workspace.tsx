@@ -10,7 +10,7 @@ import {
 import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { insightSlices } from "@/lib/client/insights";
 import { isGoldenTopic } from "@/lib/client/opportunity";
-import { detailNeighbors, moveTopicCursor, workspaceShortcut } from "@/lib/client/shortcuts";
+import { detailNeighbors, moveTopicCursor, openOriginalPost, workspaceShortcut } from "@/lib/client/shortcuts";
 import { copyText } from "@/lib/client/clipboard";
 import { savedStatusesById, topicBriefMarkdown } from "@/lib/client/library";
 import { hidePublishedKey, readHidePublished, writeHidePublished } from "@/lib/client/preferences";
@@ -349,6 +349,10 @@ export function RadarWorkspace() {
         if (!cursorTopic) return;
         openListTopic(cursorTopic);
         break;
+      case "open-original":
+        if (!activeTopic || editing) return;
+        setShortcutNotice({ detailId, text: openOriginalPost(activeTopic) });
+        break;
       case "toggle-save":
         if (!activeTopic) return;
         setShortcutNotice({ detailId, text: save(activeTopic) ? "已收藏到选题库" : "已从选题库移除" });
@@ -421,7 +425,7 @@ export function RadarWorkspace() {
               return result;
             }}
             onReset={resetLibraryFilters} onOpen={setDetail} onSave={save} onNote={note} onStatus={library.setStatus}/> :
-            !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled} savedStatuses={savedStatuses} onSave={save}
+            !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled} savedEntries={library.entries} onSave={save}
               visibleTopics={topics} fetchedAt={data?.fetchedAt} selectedGap={digestGap} onGapChange={setDigestGap} onOpen={setDetail} onReset={reset}/> :
             shown.length===0 ? <section className="empty-stream"><Search size={26}/><h2>{filtered ? "没有符合筛选条件的话题" : "暂无可用话题"}</h2><button onClick={filtered ? reset : refresh}>{filtered ? "重置筛选" : "重新抓取"}</button>
               {!filtered && days.length > 0 && <a className="archive-link" href={tabLink("digest")} onClick={event => {

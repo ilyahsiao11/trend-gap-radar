@@ -104,6 +104,61 @@ describe('SSPAI editorial headlines', () => {
 });
 
 describe('comparison intent', () => {
+  it('keeps the real V2EX browser game out of comparison picks, including the repeated name in the excerpt', () => {
+    const item = post('把《死神 vs 火影 2.6》搬进浏览器，支持在线联机，欢迎试玩', {
+      description: '小时候在网页上玩的《死神 vs 火影》，现在想和朋友来一局，还能方便地打开吗？做了一个《死神 vs 火影 2.6》的重制版。',
+      comments: 4,
+    });
+    expect(classifyGap([item])).toEqual({ gapType: null, gapReason: '', gapScore: 0 });
+  });
+
+  it.each([
+    '新游戏〈植物 vs 僵尸〉开启内测', 'Porting <Robots versus Dinosaurs> to the browser',
+    '上线＜猫 vs 狗＞', '“Robots vs Dinosaurs” is coming to consoles',
+    'I remastered "Wizards vs Knights" today', "Playing 'Dragons vs Knights' this weekend",
+    '体验「植物 vs 僵尸」新版', '观看『骑士 vs 龙』预告片', '正在连载‘英雄 vs 怪兽’',
+    '《第一部《序章》vs 最终章》上线', '《“序章” vs “终章”》搬进浏览器',
+  ])('does not infer a choice from the work named in %s', title => {
+    expect(classifyGap([post(title)]).gapType).not.toBe('alternative');
+  });
+
+  it.each([
+    '湖人 vs 勇士：季后赛加时险胜', 'LPL 春季总决赛：BLG vs TES', 'CBA 常规赛 上海 vs 广东',
+    '世界杯：阿根廷 vs 法国', '皇马 vs 拜仁，欧冠焦点战', 'T1 vs WBG，哪支战队能晋级？',
+    'T1 vs GEN 最终比分出炉', 'NBA Lakers vs. Celtics', 'Knicks versus Heat in overtime',
+    '广东 vs 辽宁，双方进入加时', '阿根廷 vs 巴西：今晚赛场对决',
+    '湖人 vs 勇士，今晚对决', 'BLG vs TES 对决前瞻', 'BLG vs TES，双方将展开一场对决',
+  ])('keeps the sporting fixture %s out of product comparisons', title => {
+    expect(classifyGap([post(title)]).gapType).not.toBe('alternative');
+  });
+
+  it('reads the event context in the headline when the excerpt only names the two opponents', () => {
+    expect(classifyGap([post('世界杯赛程公布', { description: 'France vs Argentina tonight.' })]).gapType).toBeNull();
+  });
+
+  it.each([
+    'Spring AI vs LangChain4j', 'Cursor vs Codex', 'Next.js vs Remix', 'A vs B 怎么选',
+    '“Cursor” vs “Codex”', '<Vim> versus <Emacs>', 'VS Code vs. Cursor',
+    "What's new in Redis vs Valkey for our team's deployment?",
+    'Cursor vs Codex：两款编辑器的对决', 'Postgres vs Redis：添加时间戳的开销',
+    'WebM vs MP4：增加时长后的文件大小',
+  ])('preserves real tool comparisons in %s', title => {
+    expect(classifyGap([post(title)]).gapType).toBe('alternative');
+  });
+
+  it('uses the outer comparison operator when one of the compared names contains vs', () => {
+    const { gapType, gapReason } = classifyGap([post('《Robots vs Dinosaurs》 vs 《Dinosaurs 2》')]);
+    expect(gapType).toBe('alternative');
+    expect(gapReason).toContain('《Robots vs Dinosaurs》 和 《Dinosaurs 2》');
+  });
+
+  it('keeps independent, explicit selection evidence outside a match name', () => {
+    expect(classifyGap([post('NBA 总决赛直播平台对比：延迟与资费')]).gapType).toBe('alternative');
+    const game = classifyGap([post('有没有《死神 vs 火影》的平替？')]);
+    expect(game.gapType).toBe('alternative');
+    expect(game.gapReason).not.toContain('死神和火影');
+  });
+
   it('keeps an adverbial camera question neutral even with incidental choices in its excerpt', () => {
     const camera = post('2-3k 可以买到比较可以的相机吗', {
       description: '怎么说呢，还是倾向相机那种造型。这个价位，选哪个比较好，还是说直接搜购买多的就可以？',

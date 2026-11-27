@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { digestTopic, renderDigest, type DigestTopic } from "@/lib/engine/reports";
 import { summarizeTopic } from "@/lib/engine/summary";
-import type { SavedStatuses } from "@/lib/client/library";
+import { topicBriefMarkdown, type LibraryEntry } from "@/lib/client/library";
+import * as copyTopic from "./copy-topic";
 import { sourcesForPreset } from "@/lib/client/source-presets";
 import type { GapType, SourceId, SourceItem } from "@/lib/types";
 import { Digest } from "./digest";
@@ -16,9 +17,14 @@ const report = renderDigest("2026-11-27", guide, {
   tutorial: [guide, { ...guide, id: "another", title: "SQLite transactions" }],
   alternative: [], pain_point: [], deep_dive: [],
 });
-function renderEdition(savedStatuses: SavedStatuses, selectedGap: GapType | null = null, enabled: SourceId[] = ["devto"], digests = [report]) {
+const savedGuide: LibraryEntry = {
+  topic: { ...guide, archived: true, title: "Stale saved title", url: "https://example.org/old", date: "2026-11-24", gapType: "tutorial" },
+  status: "drafting", note: "实测多列索引", savedAt: "2026-11-24T10:00:00.000Z",
+};
+
+function renderEdition(savedEntries: readonly LibraryEntry[], selectedGap: GapType | null = null, enabled: SourceId[] = ["devto"], digests = [report]) {
   return renderToStaticMarkup(createElement(Digest, {
-    digests, enabled, selectedGap, savedStatuses,
+    digests, enabled, selectedGap, savedEntries,
     onOpen: vi.fn(), onSave: vi.fn(), onReset: vi.fn(), onGapChange: vi.fn(),
   }));
 }
@@ -29,14 +35,14 @@ describe("digest source names and entity resonance", () => {
     source: "juejin", id: "post", region: "cn", title: "Codex 工作流教程", description: "", tags: [],
     url: "https://example.org/post", publishedAt: new Date(now).toISOString(), points: 120, comments: 35,
   };
-  const related: SourceItem = { ...primary, source: "devto", region: "overseas", id: "related", title: "How to use Codex?" };
+  const related: SourceItem = { ...primary, source: "devto", region: "overseas", id: "related", title: "How to use Codex?", url: "https://example.org/related" };
   const cluster = summarizeTopic("codex", [primary, related], now);
   const resonance = { entity: "Codex", sourceGroups: [[primary.source], [related.source]] };
   const allSources = sourcesForPreset("all");
   function renderCards(entry: DigestTopic, enabled = allSources) {
     const edition = renderDigest(report.date, entry, { ...report.topGaps, tutorial: [entry] });
-    const html = renderEdition(new Map(), null, enabled, [edition]);
-    return [...html.matchAll(/<button type="button" class="digest-(?:lead|pick)">([\s\S]*?)<\/button>/g)].map(match => match[1]);
+    const html = renderEdition([], null, enabled, [edition]);
+    return [...html.matchAll(/<article class="digest-entry"[^>]*>([\s\S]*?)<\/article>/g)].map(match => match[1]);
   }
 
   it("shows the snapshot's primary source, platform count and entity tooltip on both cards", () => {
@@ -66,6 +72,26 @@ describe("digest source names and entity resonance", () => {
     }
   });
 
+  it("keeps saved writing in a filtered brief without restoring the hidden primary discussion", () => {
+    const entry = digestTopic({ ...cluster, resonance }, now);
+    const edition = renderDigest(report.date, entry, { ...report.topGaps, tutorial: [entry] });
+    const copy = vi.spyOn(copyTopic, "CopyTopic");
+    try {
+      renderEdition([{ ...savedGuide, topic: cluster }], null, ["devto"], [edition]);
+      expect(copy).toHaveBeenCalled();
+      for (const [props] of copy.mock.calls) {
+        if (!("topic" in props)) throw new Error("Expected the source-filtered digest topic");
+        const brief = topicBriefMarkdown(props.topic, props.writing);
+        expect(brief).toContain(related.url);
+        expect(brief).not.toContain(primary.url);
+        expect(brief).not.toContain("关联讨论");
+        expect(brief).toContain(savedGuide.note);
+      }
+    } finally {
+      copy.mockRestore();
+    }
+  });
+
   it.each([
     ["baidu", "百度热搜"], ["douyin", "抖音热榜"], ["ithome", "IT之家"], ["bilibili", "B站热门"], ["hackernews", "Hacker News"],
   ] as const)("labels a summary-only %s archive on the lead and category cards", (source, name) => {
@@ -88,8 +114,54 @@ describe("digest source names and entity resonance", () => {
 });
 
 describe("digest reading and saving controls", () => {
+  it("places copy and save together after the detail button on every lead and category card", () => {
+    const html = renderEdition([savedGuide]);
+    const cards = [...html.matchAll(/<article class="digest-entry"[^>]*>([\s\S]*?)<\/article>/g)];
+    expect(cards).toHaveLength(3);
+    for (const [, card] of cards) {
+      expect(card).toMatch(/<\/button><footer class="digest-entry-footer">[\s\S]*?class="topic-copy"[\s\S]*?<\/button><button type="button" class="digest-save"/);
+    }
+  });
+
+  it("copies the displayed edition with the latest saved note and status on either appearance of a topic", () => {
+    const copy = vi.spyOn(copyTopic, "CopyTopic");
+    try {
+      renderEdition([savedGuide]);
+      const briefs = copy.mock.calls.map(([props]) => {
+        if (!("topic" in props)) throw new Error("Expected a brief for the displayed digest topic");
+        return topicBriefMarkdown(props.topic, props.writing);
+      });
+      expect(briefs).toHaveLength(3);
+      const saved = briefs.filter(brief => brief.startsWith("# SQLite indexes\n"));
+      expect(saved).toHaveLength(2);
+      for (const brief of saved) {
+        expect(brief).toContain(guide.url);
+        expect(brief).toContain("起稿中");
+        expect(brief).toContain(savedGuide.note);
+        expect(brief).not.toContain("Stale saved title");
+        expect(brief).not.toContain("https://example.org/old");
+      }
+      const unsaved = briefs.find(brief => brief.startsWith("# SQLite transactions\n"));
+      expect(unsaved).toBeDefined();
+      expect(unsaved).not.toContain("创作状态");
+      expect(unsaved).not.toContain(savedGuide.note);
+    } finally {
+      copy.mockRestore();
+    }
+  });
+
+  it("offers a plain brief for an unsaved lead with no content gap", () => {
+    const edition = renderDigest(report.date, { ...guide, gapReason: "", gapScore: 0 }, {
+      tutorial: [], alternative: [], pain_point: [], deep_dive: [],
+    });
+    const html = renderEdition([], null, ["devto"], [edition]);
+    expect(html.match(/class="topic-copy"/g)).toHaveLength(1);
+    expect(html).toContain('title="复制 Markdown 选题简报"');
+    expect(html).not.toContain("创作状态与备注");
+  });
+
   it("offers the short brief alongside the full edition for a filtered date", () => {
-    const html = renderEdition(new Map(), "tutorial");
+    const html = renderEdition([], "tutorial");
     const toolbar = html.match(/<div class="digest-actions">([\s\S]*?)<\/div>/)?.[1] ?? "";
     expect(toolbar.match(/<button /g)).toHaveLength(4);
     expect(toolbar).toContain('aria-label="复制速报"');
@@ -101,51 +173,51 @@ describe("digest reading and saving controls", () => {
 
   it("keeps all-source RSS addresses concise, including when a gap is selected", () => {
     const all = sourcesForPreset("all");
-    expect(renderEdition(new Map(), null, all)).toContain('value="/api/rss"');
-    expect(renderEdition(new Map(), "tutorial", all)).toContain('value="/api/rss?gap=tutorial"');
+    expect(renderEdition([], null, all)).toContain('value="/api/rss"');
+    expect(renderEdition([], "tutorial", all)).toContain('value="/api/rss?gap=tutorial"');
   });
 
   it("offers a single-source RSS subscription even when there are no matching picks", () => {
-    expect(renderEdition(new Map(), null, ["douyin"])).toContain('value="/api/rss?source=douyin"');
+    expect(renderEdition([], null, ["douyin"])).toContain('value="/api/rss?source=douyin"');
   });
 
   it("combines the selected gap and sidebar subset in the RSS button", () => {
-    expect(renderEdition(new Map(), "pain_point", ["zhihu", "douyin"]))
+    expect(renderEdition([], "pain_point", ["zhihu", "douyin"]))
       .toContain('value="/api/rss?gap=pain_point&amp;source=douyin%2Czhihu"');
   });
 
   it("also reflects the subscription scope before a digest has been archived", () => {
-    expect(renderEdition(new Map(), "tutorial", ["zhihu"], []))
+    expect(renderEdition([], "tutorial", ["zhihu"], []))
       .toContain('value="/api/rss?gap=tutorial&amp;source=zhihu"');
   });
 
   it.each([true, false])("disables subscribing when no sources are enabled (archived: %s)", archived => {
-    const html = renderEdition(new Map(), null, [], archived ? [report] : []);
+    const html = renderEdition([], null, [], archived ? [report] : []);
     expect(html).toMatch(/<button[^>]*title="请先在侧栏选择信源"[^>]*disabled=""/u);
     expect(html).toContain("先选择信源");
     expect(html).not.toContain('value="/api/rss');
   });
 
   it("starts with four expanded sections and omits a zero saved count", () => {
-    const html = renderEdition(new Map());
+    const html = renderEdition([]);
     expect(html.match(/class="digest-group-toggle" aria-expanded="true"/g)).toHaveLength(4);
     expect(html).not.toContain("条已收藏");
   });
 
   it("connects the bulk action to the rendered category panels and omits it when filtered to one", () => {
-    const html = renderEdition(new Map());
+    const html = renderEdition([]);
     const ids = [...html.matchAll(/class="digest-group-toggle" aria-expanded="true" aria-controls="([^"]+)"/g)]
       .map(match => match[1]);
     expect(ids).toHaveLength(4);
     expect(html).toContain(`class="digest-toggle-all" aria-controls="${ids.join(" ")}">全部收起</button>`);
-    const filtered = renderEdition(new Map(), "tutorial");
+    const filtered = renderEdition([], "tutorial");
     expect(filtered).not.toContain('class="digest-toggle-all"');
     expect(filtered.match(/class="digest-group-toggle"/g)).toHaveLength(1);
   });
 
   it("shows the same status on the lead and group card with separate detail and save buttons", () => {
-    const html = renderEdition(new Map([[guide.id, "drafting"]]));
-    expect(html.match(/<\/button><button type="button" class="digest-save" aria-pressed="true"/g)).toHaveLength(2);
+    const html = renderEdition([savedGuide]);
+    expect(html.match(/<button type="button" class="digest-save" aria-pressed="true"/g)).toHaveLength(2);
     expect(html.match(/起稿中<\/button>/g)).toHaveLength(2);
     expect(html).toContain('class="digest-save" aria-pressed="false"');
     expect(html).toContain("2 条 · 1 条已收藏");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GapType, SourceItem, TopicCluster } from "../types";
-import { buildKeywords, buildReports, mergeDailyDigests } from "./reports";
+import { buildKeywords, buildReports, mergeDailyDigests, restoreDigest } from "./reports";
 import { categorizeKeywords, extractKeywords } from "./keywords";
 import { summarizeTopic } from "./summary";
 
@@ -294,6 +294,31 @@ describe("daily digest", () => {
     const merged = mergeDailyDigests(old, current, [revised]);
     expect(merged.topTrend).toEqual(current.topTrend);
     expect(merged.topGaps.tutorial).toEqual(current.topGaps.tutorial);
+  });
+
+  it("moves an archived matchup with an independent tutorial signal to its proper group", () => {
+    const game = item("port", "v2ex", "《死神 vs 火影》移植教程");
+    const old = buildReports([cluster("port", game, { gapType: "alternative", gapScore: 72, gapReason: "旧的选型理由" }),
+      gaps[1]], now).dailyDigest;
+    const port = old.topGaps.alternative.find(pick => pick.id === "port")!;
+    port.snapshot!.scoringVersion = 5;
+    const corrected = restoreDigest(old);
+    expect(corrected.topGaps.alternative.map(pick => pick.id)).toEqual([gaps[1].id]);
+    expect(corrected.topGaps.tutorial[0]).toMatchObject({ id: "port", velocityScore: port.velocityScore,
+      snapshot: { topic: { gapType: "tutorial" } } });
+    expect(corrected.markdown).not.toContain("旧的选型理由");
+    expect(restoreDigest(corrected)).toEqual(corrected);
+  });
+
+  it("retains an unaffected round-39 peak when the same topic cools after the versus correction", () => {
+    const peak = gaps[0];
+    const earlier = buildReports([peak], now).dailyDigest;
+    earlier.topTrend!.snapshot!.scoringVersion = 5;
+    earlier.topGaps.tutorial[0].snapshot!.scoringVersion = 5;
+    const later = { ...peak, velocityScore: peak.velocityScore - 10, gapScore: peak.gapScore - 5 };
+    const report = mergeDailyDigests(restoreDigest(earlier), buildReports([later], now + 900_000).dailyDigest, [later]);
+    expect(report.topTrend?.velocityScore).toBe(peak.velocityScore);
+    expect(report.topGaps.tutorial[0].gapScore).toBe(peak.gapScore);
   });
 
   it("refreshes an observed editorial pitch from the previous Chinese discussion rules even if its category stays the same", () => {

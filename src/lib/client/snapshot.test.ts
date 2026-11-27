@@ -29,6 +29,22 @@ function storage() {
 }
 
 describe("local SWR snapshot", () => {
+  it("restores an old cached feed and digest without reviving the game as a product comparison", () => {
+    const game = { ...source, title: "把《死神 vs 火影 2.6》搬进浏览器，欢迎试玩", description: "" };
+    const oldTopic = { ...summarizeTopic("game", [game], now), gapType: "alternative" as const,
+      gapScore: 68, gapReason: "旧的产品选型理由" };
+    const oldDay = buildReports([oldTopic], now).dailyDigest;
+    oldDay.topTrend!.snapshot!.scoringVersion = 5;
+    oldDay.topGaps.alternative[0].snapshot!.scoringVersion = 5;
+    const target = storage();
+    expect(writeRadarSnapshot({ ...snapshot, topics: [oldTopic], dailyDigest: oldDay, dailyDigests: [oldDay] }, target)).toBe(true);
+    const next = readRadarSnapshot(target)!;
+    expect(next.topics[0]).toMatchObject({ id: "game", gapType: null, gapScore: 0 });
+    expect(next.dailyDigest.topGaps.alternative).toEqual([]);
+    expect(next.dailyDigest.topTrend).toMatchObject({ id: "game", gapScore: 0, velocityScore: oldTopic.velocityScore });
+    expect(next.dailyDigest.markdown).not.toContain(oldTopic.gapReason);
+  });
+
   it("rebuilds an older keywords list for both API and local snapshots using the original discussions", () => {
     const oldPost = { ...source, title: "A fun Postgres app" };
     const secondPost: SourceItem = { ...source, id: "v2ex:1", source: "v2ex", region: "cn", title: "免费 Postgres 应用" };
