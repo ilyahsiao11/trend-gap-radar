@@ -16,7 +16,7 @@ interface FilterSummaryProps {
 type CopyResult = { state: RadarUrlState; copied: true } | { state: RadarUrlState; copied: false; url: string };
 
 export async function copyFilterLink(current: URL, state: RadarUrlState): Promise<CopyResult> {
-  const url = urlForState(current, state).href;
+  const url = urlForState(current, state, "share").href;
   try {
     await copyText(url);
     return { state, copied: true };

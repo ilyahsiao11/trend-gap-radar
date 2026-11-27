@@ -814,3 +814,27 @@
     - CN `综合` share dropped **19.7 percentage points** (`74.0% → 54.3%`), with `科技` jumping `6.5% → 14.2%`, `商业创业` `1.5% → 8.2%`, and `科学` `1.0% → 4.0%`.
     - Baidu & Douyin excerpt-less hot-search cards now display clean editorial rank summaries (`百度实时热搜第 1 位，点击查看相关讨论与资讯。`) with zero raw `m.baidu.com` leaks.
 - **Git Commit**: Committing Round 34 and restarting local preview server before dispatching Round 35 (1-click Sidebar `只看` solo-source focus for the 12-source radar).
+
+---
+
+## Round 35: 1-Click Sidebar Solo Source Focus (`只看` / `全部`) & Single-Source URL Deep Link (`?source=<id>`)
+
+- **Dispatched At**: 2026-11-28 03:04 CST
+- **Queued Message ID**: `01a21e64-c357-7d11-90a4-bea790c11a52`
+- **Baseline Rollout Lines**: 11133
+- **Directive Summary** (dispatched in Chinese):
+  1. Add subtle 1-click `只看` (solo focus) micro-button per source row in left sidebar (`:hover`/`:focus-within` on desktop, compact always-accessible on touch/mobile drawer); when already solo-focused, toggle back to all 12 sources (`全部`).
+  2. Support `?source=<id>` URL deep-link sync for single-source views (with invalid-source tolerance and clean single-source name display in filter summary bar + `复制链接`).
+  3. Add Vitest unit tests (crossing **800+ total tests**!), verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile/short-viewport checks.
+
+
+### Round 35 Verification & Visual Critique
+- **Completed At**: 2026-11-28 03:27 CST (Rollout line 11613, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (46/46 files, **829/829 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round35-qa/desktop-light-zhihu.png` and `mobile-dark-douyin-copy.png`:
+    - 1-click `只看` / `全部` solo source focus works cleanly across all 12 sources, syncing `/?source=<id>` and displaying the platform name (`抖音热榜 25 条`) in the filter summary strip with working `复制链接`.
+- **Picky Frontend Critique (Dispatched as Round 36)**:
+  1. In `desktop-light-zhihu.png`, the `全部` pill's focus ring sits 1px away from the trailing item count `25` (`25[全部]`) — swap the count cleanly with `只看`/`全部` on desktop hover/solo-active (or give clean horizontal clearance) so text and focus rings never kiss.
+  2. Extend `GET /api/rss` with `?source=<id>` (supporting single or comma-separated valid source IDs) so creators can subscribe to any individual platform (e.g. `/api/rss?mode=all&source=douyin` or `zhihu`) in RSS readers, and sync the dynamic RSS button in `缺口日报`.
+- **Git Commit**: Committing Round 35 and restarting local preview server before dispatching Round 36.

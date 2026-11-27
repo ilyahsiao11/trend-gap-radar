@@ -25,6 +25,23 @@ describe("copying the active filter link", () => {
     vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("Permission denied")) } });
     expect(await copyFilterLink(current, shareState)).toEqual({ state: shareState, copied: false, url: expected });
   });
+
+  it("copies the current named platform in place of a stale source list", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const state = parseUrlState(new URL("/?source=zhihu&tab=ranking", site));
+    await copyFilterLink(new URL("/?sources=devto,reddit#review", site), state);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(site + "/?tab=ranking&source=zhihu#review");
+  });
+
+  it("copies enough information to reopen a multi-source view with different local preferences", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const state = parseUrlState(new URL("/?sources=v2ex,douyin", site));
+    await copyFilterLink(new URL("/", site), state);
+    const copied = new URL(writeText.mock.calls[0][0]);
+    expect(parseUrlState(copied).enabledSources).toEqual(["v2ex", "douyin"]);
+  });
 });
 
 describe("filter summary actions", () => {

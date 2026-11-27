@@ -91,13 +91,13 @@ describe("shareable radar views", () => {
 
   it("round-trips a heatmap category and source selection in registry order", () => {
     const state: RadarUrlState = { ...defaults, view: "ranking", category: "development", enabledSources: ["v2ex", "devto"] };
-    const link = urlForState(new URL(home), state);
+    const link = urlForState(new URL(home), state, "share");
     expect(link.searchParams.get("sources")).toBe("devto,v2ex");
     expect(parseUrlState(link)).toEqual({ ...state, enabledSources: ["devto", "v2ex"] });
   });
 
   it("distinguishes no enabled sources from missing or invalid filters", () => {
-    const empty = urlForState(new URL(home), { ...defaults, enabledSources: [] });
+    const empty = urlForState(new URL(home), { ...defaults, enabledSources: [] }, "share");
     expect(parseUrlState(empty).enabledSources).toEqual([]);
     expect(parseUrlState(new URL("?sources=unknown&category=__proto__&watchlist=maybe", home))).toEqual(defaults);
     expect(urlForState(empty, defaults).href).toBe(home);
@@ -107,7 +107,7 @@ describe("shareable radar views", () => {
     const all = sourcesForPreset("all");
     const state = parseUrlState(new URL("?sources=" + all.join(","), home));
     expect(state.enabledSources).toEqual(all);
-    const canonical = urlForState(new URL(home), state);
+    const canonical = urlForState(new URL(home), state, "share");
     expect(canonical.searchParams.get("sources")).toBe("all");
     expect(parseUrlState(canonical)).toEqual(state);
     expect(urlForState(canonical, defaults).href).toBe(home);
@@ -116,13 +116,53 @@ describe("shareable radar views", () => {
   it("retains explicit old and new source IDs in shared selections", () => {
     const state = parseUrlState(new URL("?sources=ithome,juejin,zhihu,baidu,v2ex,unknown", home));
     expect(state.enabledSources).toEqual(["v2ex", "zhihu", "juejin", "baidu", "ithome"]);
-    expect(parseUrlState(urlForState(new URL(home), state))).toEqual(state);
+    expect(parseUrlState(urlForState(new URL(home), state, "share"))).toEqual(state);
   });
 
   it("keeps a literal ten-source shared link scoped to its original IDs", () => {
     const ids = "hackernews,reddit,producthunt,devto,v2ex,sspai,douyin,zhihu,bilibili,juejin";
     const state = parseUrlState(new URL("?sources=" + ids, home));
     expect(state.enabledSources).toEqual(ids.split(","));
-    expect(urlForState(new URL(home), state).searchParams.get("sources")).toBe(ids);
+    expect(urlForState(new URL(home), state, "share").searchParams.get("sources")).toBe(ids);
+  });
+
+  it.each(sourcesForPreset("all"))("shares %s alone using the same single-source address on every device", source => {
+    const input = new URL("?source=" + source, home);
+    const state = parseUrlState(input);
+    expect(state).toEqual({ ...defaults, enabledSources: [source] });
+    expect(urlForState(new URL(home), state).href).toBe(input.href);
+    expect(urlForState(new URL(home), state, "share").href).toBe(input.href);
+  });
+
+  it("opens a focused ranking and respects a valid source over a legacy selection", () => {
+    const input = new URL("?tab=ranking&sources=zhihu,baidu&source=bilibili", home);
+    const state = parseUrlState(input);
+    expect(state).toEqual({ ...defaults, view: "ranking", enabledSources: ["bilibili"] });
+    expect(urlForState(input, state).search).toBe("?tab=ranking&source=bilibili");
+  });
+
+  it("canonicalizes an old single-source link including duplicate IDs", () => {
+    const input = new URL("?sources=douyin,douyin", home);
+    const state = parseUrlState(input);
+    expect(urlForState(input, state).search).toBe("?source=douyin");
+    expect(urlForState(input, state, "share").search).toBe("?source=douyin");
+  });
+
+  it.each(["", "all", "unknown", "__proto__", "douyin,zhihu"])("ignores an invalid single-source ID %j", source => {
+    const input = new URL("?source=" + source + "&ref=team#issues", home);
+    expect(parseUrlState(input)).toEqual(defaults);
+    expect(urlForState(input, defaults).href).toBe(home + "?ref=team#issues");
+  });
+
+  it("still reads valid legacy sources when the single-source parameter is invalid", () => {
+    const state = parseUrlState(new URL("?source=bogus&sources=zhihu,baidu", home));
+    expect(state.enabledSources).toEqual(["zhihu", "baidu"]);
+  });
+
+  it("removes source parameters from the address after multi-selection, clearing or disabling every source", () => {
+    const input = new URL("?source=douyin&sources=douyin&ref=a&ref=b#news", home);
+    for (const enabledSources of [sourcesForPreset("cn"), sourcesForPreset("all"), [], undefined]) {
+      expect(urlForState(input, { ...defaults, enabledSources }).href).toBe(home + "?ref=a&ref=b#news");
+    }
   });
 });

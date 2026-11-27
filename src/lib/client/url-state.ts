@@ -4,6 +4,7 @@ import { gapTypes } from "./gap-distribution";
 import { categoryLabels } from "./model";
 import { sourcesForPreset } from "./source-presets";
 import { urlForView, viewFromUrl, type WorkspaceView } from "./tabs";
+import { isSource } from "./validation";
 import { normalizeWatchword, type WatchFilter } from "./watchwords";
 
 const allSources = sourcesForPreset("all");
@@ -47,8 +48,10 @@ export function parseUrlState(url: URL): RadarUrlState {
   const category = params.get("category");
   if (list && category && Object.hasOwn(categoryLabels, category)) state.category = category;
   if (list && params.get("hidePublished") === "1") state.hidePublished = true;
+  const source = params.get("source");
   const sourceList = params.get("sources");
-  if (sourceList === "none") state.enabledSources = [];
+  if (isSource(source)) state.enabledSources = [source];
+  else if (sourceList === "none") state.enabledSources = [];
   else if (sourceList === "all") state.enabledSources = allSources;
   else if (sourceList) {
     const requested = sourceList.split(",");
@@ -63,10 +66,10 @@ export function parseUrlState(url: URL): RadarUrlState {
   return state;
 }
 
-export function urlForState(url: URL, state: RadarUrlState): URL {
+export function urlForState(url: URL, state: RadarUrlState, destination: "address" | "share" = "address"): URL {
   const next = urlForView(url, state.view);
   const params = next.searchParams;
-  for (const key of ["filter", "gap", "keyword", "q", "category", "sources", "watch", "watchlist", "hidePublished"]) params.delete(key);
+  for (const key of ["filter", "gap", "keyword", "q", "category", "source", "sources", "watch", "watchlist", "hidePublished"]) params.delete(key);
   // The quick filter and the featured pill can be active together in the feed.
   if (isListView(state.view) && state.mode !== "all") params.append("filter", state.mode);
   if (state.view === "feed" && state.featured) params.append("filter", state.featured);
@@ -79,7 +82,9 @@ export function urlForState(url: URL, state: RadarUrlState): URL {
   const requested = state.enabledSources;
   if (requested) {
     const enabled = allSources.filter(source => requested.includes(source));
-    params.set("sources", enabled.length === allSources.length ? "all" : enabled.join(",") || "none");
+    if (enabled.length === 1) params.set("source", enabled[0]);
+    // A copied multi-source selection must also work on a device with other preferences.
+    else if (destination === "share") params.set("sources", enabled.length === allSources.length ? "all" : enabled.join(",") || "none");
   }
   if (state.view === "feed" && state.watch) {
     if (state.watch === "any") params.set("watchlist", "1");

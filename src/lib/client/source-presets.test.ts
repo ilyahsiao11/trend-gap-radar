@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { sources } from "@/config/sources";
 import type { SourceId } from "../types";
-import { matchesSourcePreset, restoreSourceSelection, sourcePreferenceKey, sourcesForPreset, writeSourcePreference } from "./source-presets";
+import { matchesSourcePreset, restoreSourceSelection, sourcePreferenceKey, sourceSelectionLabel, sourcesForPreset,
+  toggleSoloSource, writeSourcePreference } from "./source-presets";
 
 describe("source region presets", () => {
   it("includes all registered sources and partitions them by their configured region", () => {
@@ -25,6 +26,38 @@ describe("source region presets", () => {
     expect(matchesSourcePreset(["v2ex"], cn)).toBe(false);
     expect(matchesSourcePreset(["v2ex", "devto"], cn)).toBe(false);
     expect(matchesSourcePreset([...cn, "devto"], cn)).toBe(false);
+  });
+});
+
+describe("single-source focus", () => {
+  it("can focus each registered platform and restore the entire catalog with the same action", () => {
+    const all = sourcesForPreset("all");
+    for (const id of all) {
+      const selected = toggleSoloSource(all, id);
+      expect(selected).toEqual([id]);
+      expect(sourceSelectionLabel(selected)).toBe(sources[id].name);
+      expect(toggleSoloSource(selected, id)).toEqual(all);
+    }
+  });
+
+  it("replaces a regional preset with the selected platform without changing the original selection", () => {
+    const original = sourcesForPreset("overseas");
+    expect(toggleSoloSource(original, "douyin")).toEqual(["douyin"]);
+    expect(original).toEqual(sourcesForPreset("overseas"));
+  });
+
+  it("switches directly from one focused platform to another", () => {
+    expect(toggleSoloSource(["zhihu"], "douyin")).toEqual(["douyin"]);
+  });
+
+  it("can focus a platform when all checkboxes are off", () => {
+    expect(toggleSoloSource([], "hackernews")).toEqual(["hackernews"]);
+  });
+
+  it("shows only a count for an empty or mixed set and omits the source label after a reset", () => {
+    expect(sourceSelectionLabel([])).toBe("0 个信源");
+    expect(sourceSelectionLabel(["baidu", "ithome"])).toBe("2 个信源");
+    expect(sourceSelectionLabel(toggleSoloSource(["zhihu"], "zhihu"))).toBe("");
   });
 });
 

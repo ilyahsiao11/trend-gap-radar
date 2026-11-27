@@ -4,7 +4,7 @@ import { Activity, ArrowUpRight, Bookmark, Check, CircleHelp, FileText, Menu, Mo
 import { sources } from "@/config/sources";
 import { describeHealth } from "@/lib/client/source-health";
 import { shortcutViews } from "@/lib/client/shortcuts";
-import { matchesSourcePreset, sourcesForPreset } from "@/lib/client/source-presets";
+import { matchesSourcePreset, sourcesForPreset, toggleSoloSource } from "@/lib/client/source-presets";
 import { tabLink } from "@/lib/client/tabs";
 import { readTheme, THEME_KEY, type Theme } from "@/lib/client/theme";
 import type { RadarSnapshot } from "@/lib/radar";
@@ -121,19 +121,30 @@ export function Navigation(props: NavProps) {
       {Object.values(sources).map(source => {
         const health = data?.sourceHealth.find(h=>h.source === source.id);
         const checked = enabled.includes(source.id);
+        const solo = enabled.length === 1 && checked;
         const tip = `health-${mobile ? "mobile" : "desktop"}-${source.id}`;
+        const inputId = `source-${mobile ? "mobile" : "desktop"}-${source.id}`;
         const dismiss = () => setActiveTip(current => current === tip ? "" : current);
-        return <div className="source-row" key={source.id} style={{ "--source-color": source.color } as CSSProperties}
+        return <div className="source-row" key={source.id} data-enabled={checked} style={{ "--source-color": source.color } as CSSProperties}
           onPointerEnter={e => { if (e.pointerType !== "touch") setActiveTip(tip); }}
           onPointerLeave={e => { if (!e.currentTarget.contains(document.activeElement)) dismiss(); }}
           onFocus={() => setActiveTip(tip)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) dismiss(); }}
           onKeyDown={e => { if (e.key === "Escape" && activeTip === tip) { e.preventDefault(); dismiss(); } }}>
           <button type="button" className="health-control" aria-label={source.name+" 抓取诊断"} aria-describedby={tip}
             onClick={() => setActiveTip(tip)}><span className={"health-dot "+(health?.status ?? "unknown")} /></button>
-          <label className="source-switch"><input type="checkbox" checked={checked} onChange={()=>onToggle(source.id)}
-            aria-label={source.name+" 信源"} aria-describedby={tip}/>
+          <label className="source-meta" htmlFor={inputId}>
             <span className="source-name">{source.name}</span>
-            <span className="source-count">{health?.itemCount ?? "—"}</span><span className="check-box">{checked && <Check size={10} strokeWidth={3}/>}</span>
+            <span className="source-count">{health?.itemCount ?? "—"}</span>
+          </label>
+          <button type="button" className="source-solo" data-solo={solo || undefined}
+            aria-label={solo ? "恢复全部信源" : `只看${source.name}`} onClick={() => {
+              props.onPreset(toggleSoloSource(enabled, source.id));
+              dismiss();
+              if (mobile) setOpen(false);
+            }}>{solo ? "全部" : "只看"}</button>
+          <label className="source-switch"><input id={inputId} type="checkbox" checked={checked} onChange={()=>onToggle(source.id)}
+            aria-label={source.name+" 信源"} aria-describedby={tip}/>
+            <span className="check-box" aria-hidden="true">{checked && <Check size={10} strokeWidth={3}/>}</span>
           </label>
           <span id={tip} role="tooltip" className="source-diagnostic" hidden={activeTip !== tip}>{describeHealth(health)}</span>
         </div>;

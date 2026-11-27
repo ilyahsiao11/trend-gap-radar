@@ -14,6 +14,15 @@ export function matchesSourcePreset(enabled: readonly SourceId[], preset: readon
   return selection.size === preset.length && preset.every(id => selection.has(id));
 }
 
+export function toggleSoloSource(enabled: readonly SourceId[], id: SourceId): SourceId[] {
+  return enabled.length === 1 && enabled[0] === id ? sourcesForPreset("all") : [id];
+}
+
+export function sourceSelectionLabel(enabled: readonly SourceId[]): string {
+  if (enabled.length === 1) return sources[enabled[0]].name;
+  return enabled.length === Object.keys(sources).length ? "" : `${enabled.length} 个信源`;
+}
+
 export const sourcePreferenceKey = "trendgap.sources";
 const preferenceVersion = 3;
 const sixSources: SourceId[] = ["hackernews", "reddit", "producthunt", "devto", "v2ex", "sspai"];

@@ -14,7 +14,8 @@ import { detailNeighbors, moveTopicCursor, workspaceShortcut } from "@/lib/clien
 import { copyText } from "@/lib/client/clipboard";
 import { savedStatusesById, topicBriefMarkdown } from "@/lib/client/library";
 import { hidePublishedKey, readHidePublished, writeHidePublished } from "@/lib/client/preferences";
-import { restoreSourceSelection, writeSourcePreference } from "@/lib/client/source-presets";
+import { historyWithSources, sourcesFromHistory } from "@/lib/client/source-history";
+import { restoreSourceSelection, sourceSelectionLabel, writeSourcePreference } from "@/lib/client/source-presets";
 import { tabLink } from "@/lib/client/tabs";
 import { parseUrlState, urlForState, type RadarUrlState } from "@/lib/client/url-state";
 import { highlightTerms } from "@/lib/client/highlight";
@@ -44,7 +45,8 @@ type CursorOrigin = "list" | "rail";
 function replaceViewUrl(state: RadarUrlState) {
   const current = new URL(window.location.href);
   const next = urlForState(current, state);
-  if (next.href !== current.href) window.history.replaceState(window.history.state, "", next);
+  const entry = historyWithSources(window.history.state, state.enabledSources);
+  if (next.href !== current.href || entry !== window.history.state) window.history.replaceState(entry, "", next);
 }
 
 function Loading() {
@@ -62,8 +64,8 @@ interface FeaturedControls {
   onSort: (sort: FeaturedSort) => void;
 }
 
-function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, featured, hidePublished, shareState, onHidePublished, onMode, onQuery, onClear }: {
-  mode: QuickFilter; query: string; chartFilters: {label: string; clear: () => void}[]; enabledCount: number; total?: number;
+function Toolbar({ mode, query, searchRef, chartFilters, enabled, total, featured, hidePublished, shareState, onHidePublished, onMode, onQuery, onClear }: {
+  mode: QuickFilter; query: string; chartFilters: {label: string; clear: () => void}[]; enabled: SourceId[]; total?: number;
   shareState: RadarUrlState;
   searchRef: RefObject<HTMLInputElement | null>;
   featured?: FeaturedControls;
@@ -74,7 +76,7 @@ function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, fe
   const active = [mode === "all" ? "" : quickLabels[mode], featured?.filter && featuredLabels[featured.filter],
     hidePublished && "隐藏已发布",
     query.trim() && "搜索「"+query.trim()+"」",
-    enabledCount < sourceIds.length ? `${enabledCount} 个信源` : ""].filter((label): label is string => Boolean(label));
+    sourceSelectionLabel(enabled)].filter((label): label is string => Boolean(label));
   return <div className="stream-toolbar">
     <div className="filter-row"><div className="quick-filters" role="group" aria-label="筛选话题">{(Object.keys(quickLabels) as QuickFilter[]).map(key=>
       <button type="button" key={key} aria-pressed={mode === key && (key !== "all" || !featured?.filter)}
@@ -160,7 +162,8 @@ export function RadarWorkspace() {
       const state = parseUrlState(new URL(window.location.href));
       navigate(state.view);
       setDetail(null);
-      setSourceSelection(restoreSourceSelection(state.enabledSources));
+      const restoredSources = restoreSourceSelection(state.enabledSources ?? sourcesFromHistory(window.history.state));
+      setSourceSelection(restoredSources);
       setHidePublished(state.hidePublished ?? readHidePublished());
       switch (state.view) {
         case "feed":
@@ -186,7 +189,7 @@ export function RadarWorkspace() {
           setLibraryQuery(state.q);
           break;
       }
-      replaceViewUrl(state);
+      replaceViewUrl({ ...state, enabledSources: restoredSources });
     }
     restore();
     setUrlReady(true);
@@ -298,6 +301,7 @@ export function RadarWorkspace() {
   function chooseSources(ids: SourceId[]) {
     setSourceSelection(ids.length === sourceIds.length ? undefined : ids);
     writeSourcePreference(ids);
+    setCursor(null);
     setDetail(null);
   }
   function toggleSource(id:SourceId) {
@@ -439,7 +443,7 @@ export function RadarWorkspace() {
       {library.error && <p className="source-notice" role="status"><CircleAlert size={14}/>{library.error}</p>}
       <div className={onFeed?"content-grid with-rail":"content-grid"}>
         <div className="content-body">
-          {listView && <Toolbar mode={mode} query={query} searchRef={searchRef} chartFilters={chartFilters} enabledCount={enabled.length} total={shown.length} shareState={shareState}
+          {listView && <Toolbar mode={mode} query={query} searchRef={searchRef} chartFilters={chartFilters} enabled={enabled} total={shown.length} shareState={shareState}
             hidePublished={hasPublished ? hidePublished : undefined} onHidePublished={changeHidePublished}
             featured={onFeed ? { filter, counts, hasNewTopics, sort: feedSort, onFilter: chooseFeaturedFilter, onSort: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
