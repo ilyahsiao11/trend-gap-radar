@@ -4,7 +4,10 @@ import type { TopicDeltas } from "./deltas";
 import type { SourceId, SourceItem } from "../types";
 import { buildReports } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
-import { featuredCounts, filterFeaturedTopics, filterTopics, projectDigest, projectTopics, sortFeaturedTopics, visibleKeywords } from "./filters";
+import {
+  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterTopics, nextRankingSort, projectDigest,
+  projectTopics, sortFeaturedTopics, sortRankingTopics, visibleKeywords,
+} from "./filters";
 
 const now = Date.parse("2026-11-27T04:00:00Z");
 function item(source: SourceId, title: string, description = ""): SourceItem {
@@ -155,5 +158,47 @@ describe("featured sorting", () => {
     const unknown = { ...gap, id: "unknown", primaryItem: { ...primary, publishedAt: "invalid" } };
     expect(sortFeaturedTopics([unknown, fast, gap], "latest").map(t => t.id)).toEqual(["fast", "gap", "unknown"]);
     expect(sortFeaturedTopics([unknown, gap], "gap").map(t => t.id)).toEqual(["gap", "unknown"]);
+  });
+});
+
+describe("ranking sorting", () => {
+  const broad = { ...shared, id: "broad", velocityScore: 50, heatIndex: 70 };
+  const fast = { ...solo, id: "fast", velocityScore: 95, heatIndex: 70 };
+  const hot = { ...solo, id: "hot", velocityScore: 50, heatIndex: 96 };
+  const alpha = { ...fast, id: "alpha" };
+  const topics = [broad, fast, hot, alpha] as const;
+
+  it("defaults to velocity, then heat, then a stable ID without mutating the source", () => {
+    expect(sortRankingTopics(topics)).toEqual([alpha, fast, hot, broad]);
+    expect(topics).toEqual([broad, fast, hot, alpha]);
+    expect(sortRankingTopics([])).toEqual([]);
+  });
+
+  it.each([
+    ["platforms", "desc", [broad, alpha, fast, hot]],
+    ["platforms", "asc", [alpha, fast, hot, broad]],
+    ["heat", "desc", [hot, alpha, fast, broad]],
+    ["heat", "asc", [alpha, fast, broad, hot]],
+    ["velocity", "desc", [alpha, fast, hot, broad]],
+    ["velocity", "asc", [hot, broad, alpha, fast]],
+  ] as const)("orders %s %s with deterministic ties after snapshot reorder", (key, direction, expected) => {
+    expect(sortRankingTopics(topics, { key, direction })).toEqual(expected);
+    expect(sortRankingTopics([...topics].reverse(), { key, direction })).toEqual(expected);
+  });
+
+  it("uses the projected visible platform count when a source is disabled", () => {
+    const projected = projectTopics([broad, fast], ["hackernews", "devto"], now);
+    const visible = projected.find(topic => topic.id === broad.id)!;
+    expect(visible.sourceIds).toEqual(["hackernews"]);
+    expect(sortRankingTopics(projected, { key: "platforms", direction: "desc" })).toEqual(sortRankingTopics(projected));
+  });
+
+  it("toggles the active column and starts each newly selected column descending", () => {
+    expect(defaultRankingSort).toEqual({ key: "velocity", direction: "desc" });
+    const ascending = nextRankingSort(defaultRankingSort, "velocity");
+    expect(ascending).toEqual({ key: "velocity", direction: "asc" });
+    expect(nextRankingSort(ascending, "velocity")).toEqual(defaultRankingSort);
+    expect(nextRankingSort(ascending, "heat")).toEqual({ key: "heat", direction: "desc" });
+    expect(nextRankingSort(defaultRankingSort, "platforms")).toEqual({ key: "platforms", direction: "desc" });
   });
 });

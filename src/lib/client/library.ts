@@ -70,6 +70,12 @@ export function filterLibrary(entries: LibraryEntry[], type: GapType | "all", st
     && (status === "all" || entry.status === status));
 }
 
+export function libraryStatusCounts(entries: readonly LibraryEntry[]): Record<WritingStatus, number> {
+  const counts = { planned: 0, drafting: 0, published: 0 };
+  for (const entry of entries) counts[entry.status]++;
+  return counts;
+}
+
 function literal(text: string) {
   return text.replace(/([\\`*_{}\[\]<>#!|~])/gu, "\\$1");
 }

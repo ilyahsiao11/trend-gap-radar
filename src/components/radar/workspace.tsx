@@ -4,8 +4,8 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type
 import { ArrowDownWideNarrow, CalendarDays, ChevronDown, CircleAlert, ListFilter, Search, TrendingUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
 import {
-  featuredCounts, filterFeaturedTopics, filterTopics, projectTopics, sortFeaturedTopics, visibleKeywords,
-  type FeaturedFilter, type FeaturedSort, type QuickFilter,
+  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterTopics, projectTopics, sortFeaturedTopics, sortRankingTopics,
+  visibleKeywords, type FeaturedFilter, type FeaturedSort, type QuickFilter, type RankingSort,
 } from "@/lib/client/filters";
 import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { insightSlices } from "@/lib/client/insights";
@@ -20,7 +20,7 @@ import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import { DetailDrawer } from "./detail";
 import { BackToTop } from "./back-to-top";
 import { Digest } from "./digest";
-import { categoryLabels, Feed, Ranking, RightRail } from "./feed";
+import { categoryLabels, Feed, Ranking, rankingSortLabels, RightRail } from "./feed";
 import { Insights } from "./charts/insights";
 import { Library, useLibrary } from "./library";
 import { Navigation, views, type View } from "./navigation";
@@ -121,6 +121,7 @@ export function RadarWorkspace() {
   const [feedFilter, setFeedFilter] = useState<FeaturedFilter | null>(null);
   const [feedSort, setFeedSort] = useState<FeaturedSort>("combined");
   const [rankMode, setRankMode] = useState<QuickFilter>("all");
+  const [rankSort, setRankSort] = useState<RankingSort>(defaultRankingSort);
   const [feedQuery, setFeedQuery] = useState("");
   const [rankQuery, setRankQuery] = useState("");
   const [keyword, setKeyword] = useState("");
@@ -158,7 +159,10 @@ export function RadarWorkspace() {
     if (!category && !gap && filteredBase === topics && enabled.length === sourceIds.length && data) return data.surgingKeywords;
     return visibleKeywords(slices.keywords);
   }, [category, gap, filteredBase, topics, enabled.length, data, slices.keywords]);
-  const orderedTopics = useMemo(() => onFeed ? sortFeaturedTopics(shown, feedSort) : shown, [shown, onFeed, feedSort]);
+  const orderedTopics = useMemo(() => {
+    if (view === "feed") return sortFeaturedTopics(shown, feedSort);
+    return view === "ranking" ? sortRankingTopics(shown, rankSort) : shown;
+  }, [shown, view, feedSort, rankSort]);
   const cursorTopic = listView && cursor ? orderedTopics.find(topic => topic.id === cursor.id) : undefined;
   useEffect(() => {
     if (cursor && !cursorTopic) setCursor(null);
@@ -200,10 +204,14 @@ export function RadarWorkspace() {
     setEnabled(list=>list.includes(id) ? list.filter(source=>source!==id) : [...list,id]);
     setDetail(null);
   }
+  function changeRankSort(next: RankingSort) {
+    setRankSort(next);
+    setCursor(null);
+  }
   const highGaps = shown.filter(topic=>topic.gapType && topic.gapScore>=HIGH_GAP_SCORE).length;
   const subtext = data ? ({
     feed: `${shown.length} 个热点 · ${highGaps} 个高分内容缺口`,
-    ranking: `${shown.length} 个话题，按当前流速排序`,
+    ranking: `${shown.length} 个话题，按${rankingSortLabels[rankSort.key]}${rankSort.direction === "desc" ? "降序" : "升序"}排列`,
     digest: `已归档 ${days.length} 天`,
     library: `已收藏 ${library.entries.length} 个选题`,
   })[view] : view === "library" ? `已收藏 ${library.entries.length} 个选题` : "";
@@ -322,7 +330,7 @@ export function RadarWorkspace() {
                 navigate("digest");
               }}>查看最近日报</a>}</section> :
             onFeed ? <Feed topics={orderedTopics} deltas={deltas} cursor={cursor} highlights={highlights} savedIds={savedIds} onOpen={setDetail} onSave={save}/> :
-              <Ranking topics={orderedTopics} deltas={deltas} cursor={cursor} onOpen={setDetail}/>}
+              <Ranking topics={orderedTopics} deltas={deltas} cursor={cursor} sort={rankSort} onSort={changeRankSort} onOpen={setDetail}/>}
         </div>
         {onFeed && <div className="right-column" data-expanded={railOpen}>
           <button type="button" className="mobile-rail-toggle" aria-expanded={railOpen} aria-controls="radar-insights" onClick={()=>setRailOpen(value=>!value)}>
@@ -340,7 +348,8 @@ export function RadarWorkspace() {
     <BackToTop />
     <div className="shortcut-notice" role="status">{shortcutNotice?.text}</div>
     {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
-    {detail && <DetailDrawer topic={detail} saved={!!selectedEntry} note={selectedEntry?.note ?? ""} onClose={()=>setDetail(null)} onSave={save} onNote={note}
+    {detail && <DetailDrawer topic={detail} status={selectedEntry?.status} note={selectedEntry?.note ?? ""} onClose={()=>setDetail(null)}
+      onSave={save} onNote={note} onStatus={library.setStatus}
       onCategory={listView ? value => { setCategory(value); setDetail(null); } : undefined}
       keywordChoices={listView && !isArchived(detail) ? words.map(word => word.term).filter(term => detail.keywords.includes(term)).slice(0, 3) : []}
       onKeyword={listView ? value => { setKeyword(value); setDetail(null); } : undefined}

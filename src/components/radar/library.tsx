@@ -5,7 +5,7 @@ import { Bookmark, Check, CircleAlert, Copy, Download, FileDown, PencilLine, Tra
 import { exportBackup, restoreBackup } from "@/lib/client/backup";
 import { copyText } from "@/lib/client/clipboard";
 import { downloadMarkdown, downloadTextFile } from "@/lib/client/download";
-import { changeEntry, filterLibrary, libraryMarkdown, libraryPrefix, parseEntry, readLibrary,
+import { changeEntry, filterLibrary, libraryMarkdown, libraryPrefix, libraryStatusCounts, parseEntry, readLibrary,
   statusLabels, writeEntry, writingStatuses, type LibraryEntry, type WritingStatus } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
 import type { GapType } from "@/lib/types";
@@ -116,7 +116,9 @@ export function Library({ entries, allEntries, watchwords, onRestore, onOpen, on
   const [importing, setImporting] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const visible = filterLibrary(entries, type, status);
+  const eligible = filterLibrary(entries, type, "all");
+  const counts = libraryStatusCounts(eligible);
+  const visible = status === "all" ? eligible : filterLibrary(eligible, "all", status);
   const hasFilter = filtered || type !== "all" || status !== "all";
 
   useEffect(() => {
@@ -175,8 +177,8 @@ export function Library({ entries, allEntries, watchwords, onRestore, onOpen, on
         </label>
         <label className="idea-filter">创作状态
           <select value={status} onChange={event => setStatus(event.target.value as typeof status)}>
-            <option value="all">全部状态</option>
-            {writingStatuses.map(key => <option key={key} value={key}>{statusLabels[key]}</option>)}
+            <option value="all">全部状态 ({eligible.length})</option>
+            {writingStatuses.map(key => <option key={key} value={key}>{statusLabels[key]} ({counts[key]})</option>)}
           </select>
         </label>
       </div>

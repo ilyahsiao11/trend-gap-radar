@@ -64,7 +64,7 @@
   letter-spacing: -.025em;
   font-weight: 690;
 }
-.feed-title button, .feed-rank-row, .feed-top-list button { color: inherit; font: inherit; text-align: left; }
+.feed-title button, .feed-rank-open, .feed-top-list button { color: inherit; font: inherit; text-align: left; }
 .feed-title button { display: block; overflow-wrap: anywhere; width: 100%; }
 .feed-title button:hover, .feed-related a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .feed-card mark {
@@ -138,7 +138,7 @@
 .feed-rank-bars i { width: 2px; border-radius: 1px 1px 0 0; background: var(--text); }
 .feed-hash { width: 16px; font-size: 19px; font-weight: 550; line-height: 1; text-align: center; }
 .feed-rail-link { display: grid; height: 26px; width: 26px; place-items: center; color: var(--muted); border-radius: 4px; }
-.feed-top-list, .feed-ranking ol { list-style: none; margin: 0; padding: 0; }
+.feed-top-list { list-style: none; margin: 0; padding: 0; }
 .feed-top-list li + li { border-top: 1px solid var(--line); }
 .feed-top-list button {
   display: grid; grid-template-columns: 19px minmax(0, 1fr) auto; align-items: baseline; gap: 6px;
@@ -168,11 +168,14 @@
 .feed-ranking { overflow: hidden; }
 .feed-ranking:has(.feed-increase) { --rank-score-width: 96px; }
 .feed-rank-columns {
-  display: grid; grid-template-columns: 38px minmax(0, 1fr) minmax(66px, auto) 89px 40px var(--rank-score-width, 45px);
+  display: grid; grid-template-columns: 38px minmax(0, 1fr) 105px 89px 40px var(--rank-score-width, 45px);
   gap: 15px; align-items: center; width: 100%; padding: 11px 17px;
 }
-.feed-rank-head { background: var(--soft); color: var(--muted); font-size: 11px; }
-.feed-rank-row { border-top: 1px solid var(--line); min-height: 63px; }
+.feed-rank-head { padding-block: 4px; background: var(--soft); color: var(--muted); font-size: 11px; }
+.feed-rank-sort { display: inline-flex; align-items: center; gap: 3px; min-height: 28px; white-space: nowrap; }
+.feed-rank-sort:hover, .feed-rank-head [aria-sort] button { color: var(--text); }
+.feed-rank-head [aria-sort] button { font-weight: 680; }
+.feed-rank-row { border-top: 1px solid var(--line); min-height: 63px; cursor: pointer; }
 .feed-rank-row:hover { background: var(--soft); }
 .feed-card, .feed-rank-row {
   --cursor-line: color-mix(in srgb, var(--accent) 48%, var(--line));
@@ -185,7 +188,7 @@
 .feed-rank-title .feed-new { margin-inline-end: 5px; }
 .feed-rank-sources, .feed-rank-trend, .feed-rank-heat { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .feed-rank-sources { flex-wrap: wrap; }
-.feed-rank-row .feed-score { justify-self: end; }
+.feed-rank-score { justify-self: end; }
 .feed-rank-head > :last-child { text-align: right; }
 .feed-rank-trend { display: flex; align-items: flex-start; flex-direction: column; }
 .feed-rank-trend span { gap: 2px; font-size: 11px; line-height: 16px; }
@@ -194,7 +197,7 @@
 .feed-rank-heat span { display: none; }
 .feed-ranking .feed-more { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
 @media (max-width: 1000px) {
-  .feed-rank-columns { grid-template-columns: 30px minmax(0, 1fr) 68px 67px 29px var(--rank-score-width, 40px); gap: 8px; }
+  .feed-rank-columns { grid-template-columns: 30px minmax(0, 1fr) 68px 67px 40px var(--rank-score-width, 40px); gap: 8px; }
 }
 @media (max-width: 820px) {
   .feed-card, .feed-rank-row { scroll-margin-block-start: 66px; }
@@ -205,12 +208,14 @@
   .feed-meta { gap: 5px; font-size: 11px; }
   .feed-title { margin-top: 9px; font-size: 17px; }
   .feed-card-foot { gap: 11px; min-height: 39px; }
-  .feed-rank-head { display: none; }
+  .feed-rank-head { display: flex; justify-content: flex-end; gap: 6px; padding: 5px 12px; }
+  .feed-rank-heading-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .feed-rank-sort { padding-inline: 8px; border: 1px solid transparent; border-radius: 5px; font-size: 12px; }
+  .feed-rank-head [aria-sort] button { background: var(--card); border-color: var(--line); }
   .feed-rank-row {
     grid-template-columns: 19px minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 6px 8px;
     padding: 11px 12px; position: relative;
   }
-  .feed-ranking li:first-child .feed-rank-row { border-top: 0; }
   .feed-rank-num { align-self: baseline; grid-row: 1; grid-column: 1; }
   .feed-rank-title { grid-row: 1; grid-column: 2 / 4; }
   .feed-rank-trend { grid-row: 2; grid-column: 2; display: flex; flex-direction: row; align-items: center; gap: 4px; }
@@ -218,16 +223,16 @@
   .feed-rank-sources { grid-column: 2; grid-row: 3; font-size: 11px; }
   .feed-rank-heat { grid-column: 3; grid-row: 3; font-size: 11px; text-align: right; }
   .feed-rank-heat span { display: inline; }
-  .feed-rank-row .feed-score { grid-column: 3; grid-row: 2; }
+  .feed-rank-score { grid-column: 3; grid-row: 2; }
 }
 .feed-stream :focus-visible, .feed-ranking :focus-visible, .radar-rail :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 /* The primary button borrows the card perimeter. Secondary actions keep their own focus rings. */
-.feed-stream .feed-open-topic:focus-visible { outline: none; }
+.feed-stream .feed-open-topic:focus-visible, .feed-ranking .feed-rank-open:focus-visible { outline: none; }
 .feed-card:has(.feed-open-topic:focus-visible),
-.feed-ranking .feed-rank-row:focus-visible,
+.feed-ranking .feed-rank-row:has(.feed-rank-open:focus-visible),
 .feed-stream:not(:focus-within) .feed-card[data-cursor],
 .feed-ranking:not(:focus-within) .feed-rank-row[data-cursor] {
   background-color: color-mix(in srgb, var(--accent) 4%, var(--card));

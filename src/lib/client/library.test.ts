@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { TopicCluster } from "../types";
 import type { ArchivedTopic } from "./model";
 import { contentOutline } from "./outline";
-import { changeEntry, filterLibrary, libraryMarkdown, libraryPrefix, parseEntry, readLibrary, topicBriefMarkdown, writeEntry } from "./library";
+import { changeEntry, filterLibrary, libraryMarkdown, libraryPrefix, libraryStatusCounts, parseEntry, readLibrary, topicBriefMarkdown, writeEntry } from "./library";
 
 const time = new Date("2026-11-27T08:00:00.000Z");
 const live: TopicCluster = {
@@ -84,6 +84,26 @@ describe("local idea library", () => {
     expect(filterLibrary(entries, "all", "published")).toEqual([published]);
     expect(filterLibrary(entries, "tutorial", "all")).toEqual([planned]);
     expect(filterLibrary(entries, "tutorial", "published")).toEqual([]);
+  });
+
+  it("moves a note-saved drawer topic between library counts and export groups after reopening", () => {
+    writeEntry(storage, archive.id, changeEntry(undefined, archive));
+    writeEntry(storage, live.id, changeEntry(undefined, live, "试用之后补图", time));
+    const firstRead = readLibrary(storage);
+    expect(libraryStatusCounts(firstRead)).toEqual({ planned: 2, drafting: 0, published: 0 });
+
+    for (const status of ["drafting", "published"] as const) {
+      const previous = parseEntry(storage.getItem(libraryPrefix + live.id), live.id)!;
+      writeEntry(storage, live.id, changeEntry(previous, live, { status }));
+      const reopened = readLibrary(storage);
+      const tutorials = filterLibrary(reopened, "tutorial", "all");
+      expect(reopened).toHaveLength(2);
+      expect(libraryStatusCounts(tutorials)).toEqual({ planned: 0, drafting: 0, published: 0, [status]: 1 });
+      expect(filterLibrary(tutorials, "all", status)).toMatchObject([{ note: "试用之后补图", status }]);
+      expect(libraryStatusCounts(filterLibrary(reopened, "deep_dive", "all")).planned).toBe(1);
+      const markdown = libraryMarkdown(tutorials, "2026-11-27");
+      expect(markdown.match(/^## .+$/gm)).toEqual([status === "drafting" ? "## 起稿中" : "## 已发布"]);
+    }
   });
 
   it("toggles off only the selected entry and leaves the other selection and unrelated keys intact", () => {

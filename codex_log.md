@@ -385,3 +385,23 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (29/29 files, 383/383 tests passed in 651ms) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 15 and refreshing Vercel public HTTPS preview.
+
+---
+
+## Round 16: Detail Drawer Workflow Status Control & Ranking Table Column Sorting
+
+- **Dispatched At**: 2026-11-27 23:32 CST
+- **Baseline Rollout Lines**: 5603
+- **Directive Summary**:
+  1. Add compact 3-state creator status selector (`待写` / `起稿中` / `已发布`) directly inside Detail Drawer's `我的选题` section (synced immediately with `localStorage` & `选题库`).
+  2. Add clickable column-header sorting on `飙升榜` (`覆盖平台` / `热度` / `流速`, default `流速` desc) with crisp sort indicator & keyboard accessibility, synced with `j`/`k` cursor order.
+  3. Add Vitest unit tests, verify `npm test`, `npm run build`, and Chrome light/dark/mobile checks.
+
+### Round 16 Verification & Results
+- **Completed At**: 2026-11-27 23:39 CST (Rollout line 5901, `task_complete`)
+- **Highlights**:
+  - Detail Drawer now includes 3-state creator status switcher (`待写` / `起稿中` / `已发布`) synced immediately with `localStorage` & `选题库`.
+  - `飙升榜` now supports 6-way column sorting (`覆盖平台` / `热度` / `流速`, asc/desc, deterministic tie-breakers, `aria-sort`, 390px mobile sort buttons) synced with `j`/`k` keyboard cursor.
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (30/30 files, 397/397 tests passed in 702ms) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 16 before dispatching Round 17.

@@ -9,6 +9,9 @@ export { buildKeywords as visibleKeywords } from "../engine/reports";
 export type QuickFilter = "all" | "gap" | "overseas" | "cn";
 export type FeaturedFilter = "golden" | "resonance" | "new";
 export type FeaturedSort = "combined" | "velocity" | "gap" | "latest";
+export type RankingSortKey = "platforms" | "heat" | "velocity";
+export type RankingSort = { key: RankingSortKey; direction: "asc" | "desc" };
+export const defaultRankingSort: RankingSort = { key: "velocity", direction: "desc" };
 
 const featuredPredicates = {
   golden: isGoldenTopic,
@@ -44,8 +47,27 @@ const sortValue = {
 
 export function sortFeaturedTopics(topics: TopicCluster[], sort: FeaturedSort) {
   const value = sortValue[sort];
-  return [...topics].sort((a, b) => value(b) - value(a) || b.velocityScore - a.velocityScore
-    || b.heatIndex - a.heatIndex || a.id.localeCompare(b.id, "en"));
+  return [...topics].sort((a, b) => value(b) - value(a) || compareDefaultRank(a, b));
+}
+
+const rankingValue = {
+  platforms: (topic: TopicCluster) => topic.sourceIds.length,
+  heat: (topic: TopicCluster) => topic.heatIndex,
+  velocity: sortValue.velocity,
+};
+
+function compareDefaultRank(a: TopicCluster, b: TopicCluster) {
+  return b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex || a.id.localeCompare(b.id, "en");
+}
+
+export function nextRankingSort(current: RankingSort, key: RankingSortKey): RankingSort {
+  return { key, direction: current.key === key && current.direction === "desc" ? "asc" : "desc" };
+}
+
+export function sortRankingTopics(topics: readonly TopicCluster[], sort = defaultRankingSort) {
+  const value = rankingValue[sort.key];
+  const direction = sort.direction === "desc" ? -1 : 1;
+  return [...topics].sort((a, b) => direction * (value(a) - value(b)) || compareDefaultRank(a, b));
 }
 
 function projectTopic(topic: TopicCluster, enabled: Set<SourceId>, now: number) {
@@ -65,7 +87,7 @@ export function projectTopics(topics: TopicCluster[], sources: SourceId[], now: 
   const enabled = new Set(sources);
   return topics.map(topic => projectTopic(topic, enabled, now))
     .filter(topic => topic !== null)
-    .sort((a, b) => b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex || a.id.localeCompare(b.id));
+    .sort(compareDefaultRank);
 }
 
 const normalize = (text: string) => text.normalize("NFKC").trim().toLowerCase();

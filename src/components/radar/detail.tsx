@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { Bookmark, BookmarkCheck, ExternalLink, Flame, MessageSquare, PencilLine, ThumbsUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
+import { statusLabels, writingStatuses, type WritingStatus } from "@/lib/client/library";
 import { discussionLabel, discussionUrl, gapLabels, isArchived, trendLabels, type IdeaTopic } from "@/lib/client/model";
 import { contentOutline } from "@/lib/client/outline";
 import type { GapType } from "@/lib/types";
@@ -12,11 +13,12 @@ import "./library.css";
 
 interface DetailProps {
   topic: IdeaTopic;
-  saved: boolean;
+  status?: WritingStatus;
   note: string;
   onClose: () => void;
   onSave: (topic: IdeaTopic) => void;
   onNote: (topic: IdeaTopic, note: string) => void;
+  onStatus: (topic: IdeaTopic, status: WritingStatus) => void;
   onGap?: (value: GapType) => void;
   onCategory?: (value: string) => void;
   onKeyword?: (value: string) => void;
@@ -25,7 +27,7 @@ interface DetailProps {
 
 const count = new Intl.NumberFormat("zh-CN");
 
-export function DetailDrawer({ topic, saved, note, onClose, onSave, onNote,
+export function DetailDrawer({ topic, status, note, onClose, onSave, onNote, onStatus,
   onGap, onCategory, onKeyword, keywordChoices = [] }: DetailProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -48,6 +50,7 @@ export function DetailDrawer({ topic, saved, note, onClose, onSave, onNote,
   const items = archived ? [] : [topic.primaryItem, ...topic.relatedItems];
   const points = items.reduce((total, item) => total + item.points, 0);
   const comments = items.reduce((total, item) => total + item.comments, 0);
+  const saved = status !== undefined;
   const SaveIcon = saved ? BookmarkCheck : Bookmark;
   const type = topic.gapType;
   const outline = contentOutline(topic);
@@ -116,6 +119,16 @@ export function DetailDrawer({ topic, saved, note, onClose, onSave, onNote,
             <textarea rows={3} value={note} onChange={event => onNote(topic, event.target.value)}
               placeholder={saved ? "记下切入角度或待核实的问题…" : "写下备注会同时收藏这条选题…"} />
           </label>
+          {saved && <div className="idea-writing-status" role="radiogroup" aria-labelledby="idea-status-label">
+            <span id="idea-status-label">创作状态</span>
+            <div className="idea-status-options">
+              {writingStatuses.map(value => <label key={value}>
+                <input type="radio" name="idea-writing-status" value={value} checked={value === status}
+                  onChange={() => onStatus(topic, value)} />
+                <span>{statusLabels[value]}</span>
+              </label>)}
+            </div>
+          </div>}
         </section>
       </div>
     </div>

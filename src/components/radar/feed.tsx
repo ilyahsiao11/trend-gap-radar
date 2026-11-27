@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import {
-  ArrowDownRight, ArrowRight, ArrowUpRight, BookOpen, Bookmark, Check,
+  ArrowDown, ArrowDownRight, ArrowRight, ArrowUp, ArrowUpDown, ArrowUpRight, BookOpen, Bookmark, Check,
   ChevronDown, ExternalLink, Flame, GitCompareArrows, Layers, Lightbulb,
   MessageSquare, Minus, ThumbsUp, TrendingUp, TriangleAlert,
 } from "lucide-react";
@@ -10,6 +10,7 @@ import { sources } from "@/config/sources";
 import type { SurgingKeyword } from "@/lib/engine/reports";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import type { TopicDelta, TopicDeltas } from "@/lib/client/deltas";
+import { nextRankingSort, type RankingSort, type RankingSortKey } from "@/lib/client/filters";
 import { discussionLabel, discussionUrl, gapLabels, trendLabels } from "@/lib/client/model";
 import { splitHighlights, type HighlightTerms } from "@/lib/client/highlight";
 import { CopyTopic } from "./copy-topic";
@@ -211,28 +212,61 @@ export function Feed({ topics, deltas, savedIds, highlights, onOpen, onSave, cur
   </div>;
 }
 
-export function Ranking({ topics, deltas, onOpen, cursor }: TopicList & CursorProps & { deltas: TopicDeltas }) {
+export const rankingSortLabels: Record<RankingSortKey, string> = {
+  platforms: "覆盖平台", heat: "热度", velocity: "流速",
+};
+type RankingControls = { sort: RankingSort; onSort: (next: RankingSort) => void };
+
+function SortHeading({ column, sort, onSort }: RankingControls & { column: RankingSortKey }) {
+  const active = sort.key === column;
+  const next = nextRankingSort(sort, column);
+  const Icon = !active ? ArrowUpDown : sort.direction === "desc" ? ArrowDown : ArrowUp;
+  return <span role="columnheader" aria-sort={active ? (sort.direction === "desc" ? "descending" : "ascending") : undefined}>
+    <button type="button" className="feed-rank-sort" onClick={() => onSort(next)}
+      title={`按${rankingSortLabels[column]}${next.direction === "desc" ? "降序" : "升序"}排列`}>
+      {rankingSortLabels[column]}<Icon size={12} aria-hidden="true" />
+    </button>
+  </span>;
+}
+
+export function Ranking({ topics, deltas, onOpen, cursor, sort, onSort }: TopicList & CursorProps & RankingControls & { deltas: TopicDeltas }) {
   const { limit, cursorRef, showMore } = useCursorPage(topics, cursor);
   return <div className="feed-ranking">
-    <div className="feed-rank-columns feed-rank-head" aria-hidden="true">
-      <span>排名</span><span>话题</span><span>覆盖平台</span><span>24h 估算走势</span><span>热度</span><span>流速</span>
+    <div role="table" aria-label="飙升榜">
+      <div className="feed-rank-columns feed-rank-head" role="row">
+        <span role="columnheader" className="feed-rank-heading-label">排名</span>
+        <span role="columnheader" className="feed-rank-heading-label">话题</span>
+        <SortHeading column="platforms" sort={sort} onSort={onSort} />
+        <span role="columnheader" className="feed-rank-heading-label">24h 估算走势</span>
+        <SortHeading column="heat" sort={sort} onSort={onSort} />
+        <SortHeading column="velocity" sort={sort} onSort={onSort} />
+      </div>
+      {topics.slice(0, limit).map((topic, index) => {
+        const TrendIcon = topic.trendStatus === "cooling" ? ArrowDownRight : topic.trendStatus === "steady" ? Minus : ArrowUpRight;
+        const current = topic.id === cursor?.id;
+        const delta = deltas.get(topic.id);
+        return <div key={topic.id} role="row" className="feed-rank-columns feed-rank-row"
+          data-topic-id={topic.id} data-cursor={current || undefined} onClick={event => {
+            event.currentTarget.querySelector("button")?.focus({ preventScroll: true });
+            onOpen(topic);
+          }}>
+          <span role="cell" className="feed-rank-num">{index + 1}</span>
+          <span role="cell" className="feed-rank-title">
+            <button type="button" className="feed-rank-open" ref={current ? cursorRef : undefined} aria-current={current || undefined}>
+              {delta?.kind === "new" && <NewBadge />}{topic.title}
+            </button>
+            {topic.gapType && <GapBadge type={topic.gapType} />}
+          </span>
+          <span role="cell" className="feed-rank-sources"><SourceDots ids={topic.sourceIds} />{topic.sourceIds.length} 个平台</span>
+          <span role="cell" className="feed-rank-trend" data-trend={topic.trendStatus}><Sparkline values={topic.sparkline} />
+            <span><TrendIcon size={12} aria-hidden="true" />{trendLabels[topic.trendStatus]}</span></span>
+          <span role="cell" className="feed-rank-heat" aria-label={`热度指数 ${topic.heatIndex}`}><span>热度 </span>{topic.heatIndex}</span>
+          <span role="cell" className="feed-rank-score">
+            <Score value={topic.velocityScore} increase={delta?.kind === "warming" ? delta.increase : undefined} />
+          </span>
+        </div>;
+      })}
     </div>
-    <ol>{topics.slice(0, limit).map((topic, index) => {
-      const TrendIcon = topic.trendStatus === "cooling" ? ArrowDownRight : topic.trendStatus === "steady" ? Minus : ArrowUpRight;
-      const current = topic.id === cursor?.id;
-      const delta = deltas.get(topic.id);
-      return <li key={topic.id}><button type="button" className="feed-rank-columns feed-rank-row" onClick={() => onOpen(topic)}
-        ref={current ? cursorRef : undefined} data-topic-id={topic.id} data-cursor={current || undefined} aria-current={current || undefined}>
-        <span className="feed-rank-num">{index + 1}</span>
-        <span className="feed-rank-title"><span>{delta?.kind === "new" && <NewBadge />}{topic.title}</span>
-          {topic.gapType && <GapBadge type={topic.gapType} />}</span>
-        <span className="feed-rank-sources"><SourceDots ids={topic.sourceIds} />{topic.sourceIds.length} 个平台</span>
-        <span className="feed-rank-trend" data-trend={topic.trendStatus}><Sparkline values={topic.sparkline} />
-          <span><TrendIcon size={12} />{trendLabels[topic.trendStatus]}</span></span>
-        <span className="feed-rank-heat" aria-label={`热度指数 ${topic.heatIndex}`}><span>热度 </span>{topic.heatIndex}</span>
-        <Score value={topic.velocityScore} increase={delta?.kind === "warming" ? delta.increase : undefined} />
-      </button></li>;
-    })}</ol>
     <More remaining={topics.length - limit} onClick={showMore} />
   </div>;
 }
