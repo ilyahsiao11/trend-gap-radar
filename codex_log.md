@@ -1022,3 +1022,25 @@
   1. In `desktop-light-watch-confirm.png`, `让 Claude Code 重构了一个 1500 多行的函数，测试全过了，但我还是不太放心` received a "使用限制实测" angle because `pain_point` sub-angle matching picked up `nerf`/limit signals from a clustered secondary item instead of the primary title's code-refactoring/reliability theme — prioritize primary-item signals and add an engineering reliability/refactoring sub-angle.
   2. Add a compact `原帖` external-link button in the sticky Detail Drawer header (beside `复制`) for 1-click access on desktop & mobile touch (matching the `o` shortcut, strictly `safeHttpUrl` + `noopener,noreferrer`).
 - **Git Commit**: Committing Round 43 and restarting local preview server before dispatching Round 44.
+
+---
+
+## Round 44: Primary-Item-First Gap Sub-Angle (Engineering Refactoring/Reliability) & Detail Drawer Header `原帖` Link
+
+- **Dispatched At**: 2026-11-28 04:59 CST
+- **Queued Message ID**: `01a21ece-9a19-7503-a91f-51d0746cb3d8`
+- **Baseline Rollout Lines**: 14690
+- **Directive Summary** (dispatched in Chinese):
+  1. Prioritize `primaryItem` signals when choosing `pain_point` editorial sub-angles and add an engineering refactoring/reliability sub-angle (`重构`/`测试`/`不放心`/`production`/`rollback`) so clustered secondary items never bleed irrelevant angles into the primary brief.
+  2. Add a compact `原帖` external-link button in the sticky Detail Drawer header beside `复制` (`safeHttpUrl` + `noopener,noreferrer`), maintaining clean single-line alignment with 3-digit steppers on 390px mobile.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 44 Verification & Visual Review
+- **Completed At**: 2026-11-28 05:18 CST (Rollout line 15061, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (47/47 files, **1,103/1,103 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round44-qa/desktop-light-refactor.png` and `mobile-dark-three-digits.png`:
+    - `让 Claude Code 重构了一个 1500 多行的函数，测试全过了，但我还是不太放心` now gets a spot-on engineering reliability & rollback verification editorial brief with zero cross-cluster bleed.
+    - Detail Drawer sticky header fits `话题详情 ‹ 304 / 304 › ↗ 原帖 📋 复制 ×` on a single crisp line even at 390px mobile with 3-digit counts.
+- **Git Commit**: Committing Round 44 and restarting local preview server before dispatching Round 45.

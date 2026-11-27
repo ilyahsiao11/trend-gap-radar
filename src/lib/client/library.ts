@@ -1,4 +1,5 @@
 import { sources } from "@/config/sources";
+import { restorePainPitch } from "../engine/gaps";
 import type { SourceItem } from "../types";
 import { discussionLabel, discussionUrl, gapLabels, isArchived, type IdeaTopic } from "./model";
 import { contentOutline } from "./outline";
@@ -30,6 +31,11 @@ export function saveButtonLabel(status: WritingStatus | undefined) {
   return status === "planned" ? "已收藏" : statusLabels[status];
 }
 
+export function restoreLibraryPitch(topic: IdeaTopic): IdeaTopic {
+  if (topic.gapType !== "pain_point") return topic;
+  return isArchived(topic) ? restorePainPitch(topic) : restorePainPitch(topic, topic.primaryItem, topic.relatedItems);
+}
+
 export const libraryPrefix = "trend-gap-radar.library.v1.";
 type LibraryStorage = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
 
@@ -42,7 +48,7 @@ export function parseEntry(raw: string | null, id: string): LibraryEntry | null 
       const status = writingStatuses.find(status => status === value.status) ?? "planned";
       const updated = typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt))
         ? { updatedAt: value.updatedAt } : {};
-      return { topic: value.topic, savedAt: value.savedAt, note: value.note, status, ...updated };
+      return { topic: restoreLibraryPitch(value.topic), savedAt: value.savedAt, note: value.note, status, ...updated };
     }
   } catch {
     // Other selections remain usable if a stored record is incomplete.

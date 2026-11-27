@@ -1,4 +1,4 @@
-import { libraryPrefix, readLibrary, writingStatuses, type LibraryEntry } from "./library";
+import { libraryPrefix, readLibrary, restoreLibraryPitch, writingStatuses, type LibraryEntry } from "./library";
 import { isArchived } from "./model";
 import { record, safeUrl, validTopic } from "./validation";
 import { normalizeWatchword, readWatchwords, watchwordKey, watchwordLimit } from "./watchwords";
@@ -74,7 +74,7 @@ export function parseBackup(text: string): Backup {
   const savedTopics = data.savedTopics.map((entry: unknown, index) => {
     validateBackupUrls(entry, index);
     if (!validEntry(entry)) throw new Error(`第 ${index + 1} 条选题无效，请检查话题、日期、状态与备注。`);
-    return entry;
+    return { ...entry, topic: restoreLibraryPitch(entry.topic) };
   });
   const watchwords = data.watchwords.map((word: unknown, index) => {
     if (typeof word !== "string" || !normalizeWatchword(word)) throw new Error(`第 ${index + 1} 个关注词必须是非空文字。`);

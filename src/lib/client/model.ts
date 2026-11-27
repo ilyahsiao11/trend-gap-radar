@@ -1,4 +1,5 @@
 import { sources } from "../../config/sources";
+import { httpUrl } from "../http-url";
 import { stripRssFooter } from "../rss-summary";
 import type { GapType, SourceId, SourceItem, TopicCluster, TrendStatus } from "../types";
 
@@ -35,6 +36,10 @@ export function discussionLabel(item: SourceItem) {
 export function discussionUrl(item: SourceItem) {
   const hnId = item.source === "hackernews" && item.id.match(/^(?:hackernews:)?(\d+)$/u)?.[1];
   return hnId ? "https://news.ycombinator.com/item?id=" + hnId : item.url;
+}
+
+export function originalPostUrl(topic: IdeaTopic) {
+  return httpUrl(isArchived(topic) ? topic.url : discussionUrl(topic.primaryItem));
 }
 
 export const gapLabels: Record<GapType, string> = {

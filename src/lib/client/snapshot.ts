@@ -1,7 +1,7 @@
 import type { RadarSnapshot } from "../radar";
 import type { DailyDigest } from "../engine/reports";
 import { buildKeywords, renderDigest, restoreDigest } from "../engine/reports";
-import { refreshComparisonGap } from "../engine/gaps";
+import { refreshStoredGap } from "../engine/gaps";
 import { extractKeywords } from "../engine/keywords";
 import type { SourceHealth } from "../types";
 import { gapTypes } from "./gap-distribution";
@@ -76,7 +76,7 @@ export function readRadarSnapshot(storage?: SnapshotStorage): ClientRadarSnapsho
     if (!record(value) || value.version !== version || !record(value.data) || !validCore(value.data)
       || !cacheable(value.data) || !Array.isArray(value.days) || !value.days.length || !value.days.every(validDay)) return null;
     const days = value.days.map(day => restoreDigest(renderDigest(day.date, day.topTrend, day.topGaps)));
-    return { ...value.data, topics: value.data.topics.map(refreshComparisonGap),
+    return { ...value.data, topics: value.data.topics.map(refreshStoredGap),
       surgingKeywords: snapshotKeywords(value.data), dailyDigest: days[0], dailyDigests: days };
   } catch {
     return null;

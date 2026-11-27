@@ -29,6 +29,27 @@ function storage() {
 }
 
 describe("local SWR snapshot", () => {
+  it("restores the primary refactoring angle in the cached feed and both generations of the daily archive", () => {
+    const primary = { ...source, title: "重构后测试全过，还是不放心", description: "模拟超时、限流，核对新旧代码的行为。" };
+    const related = { ...source, id: "hn:1", title: "Ask HN: Is Claude Code nerfing projects?" };
+    const current = summarizeTopic("refactoring", [primary, related], now);
+    const oldTopic = { ...current, gapScore: 82, gapReason: "可围绕「旧话题」做一次使用限制实测。记录触发限制的操作、受影响的功能和恢复条件，再验证不同账户或套餐能否完成同一任务。" };
+    const today = buildReports([oldTopic], now).dailyDigest;
+    const prior = buildReports([oldTopic], now - 86_400_000).dailyDigest;
+    delete prior.topTrend!.snapshot;
+    delete prior.topGaps.pain_point[0].snapshot;
+    const target = storage();
+    writeRadarSnapshot({ ...snapshot, topics: [oldTopic], dailyDigest: today, dailyDigests: [today, prior] }, target);
+    const result = readRadarSnapshot(target)!;
+    expect(result.topics[0]).toMatchObject({ gapReason: current.gapReason, gapScore: 82 });
+    for (const day of result.dailyDigests) {
+      expect(day.topTrend?.gapReason).toBe(current.gapReason);
+      expect(day.topGaps.pain_point[0]?.gapReason).toBe(current.gapReason);
+      expect(day.markdown).toContain("回滚");
+      expect(day.markdown).not.toContain("使用限制实测");
+    }
+  });
+
   it("restores an old cached feed and digest without reviving the game as a product comparison", () => {
     const game = { ...source, title: "把《死神 vs 火影 2.6》搬进浏览器，欢迎试玩", description: "" };
     const oldTopic = { ...summarizeTopic("game", [game], now), gapType: "alternative" as const,

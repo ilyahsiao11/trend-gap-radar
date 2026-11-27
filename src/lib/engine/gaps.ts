@@ -40,10 +40,51 @@ function productFriction(text: string) {
   const headline = cleanTitle(text);
   if (informationalFraming.test(headline)) return null;
   const candidate = headline
+    // Reliability reports often enumerate rate limits among simulated test cases.
+    .replace(/(?:模拟|覆盖)(?:成功|失败|异常|服务|请求|超时|限流|场景|情况|的|和|及|等|[、，,\s]){0,36}限流/gu, '')
     .replace(/\bNeRFs?\b/gu, '')
     .replace(/\b(?:(?:linear|logistic|polynomial|ridge|lasso|bayesian|quantile) regressions?|regression (?:analysis|tests?|testing|models?|suites?|coefficients?|to predict)|graceful degradation|nerf (?:guns?|blasters?|darts?))\b/giu, '')
     .replace(/\b(?:rais(?:e[sd]?|ing)|increas(?:e[sd]?|ing)|doubl(?:e[sd]?|ing)|lift(?:ed|ing)?|remov(?:e[sd]?|ing))\s+(?:(?:its|our|the|all|api)\s+)*(?:rate[ -]limits?|paywalls?)\b|(?:取消|解除|放宽)(?:了)?限流/giu, '');
   return candidate.match(qualityLoss) ?? candidate.match(accessLimit);
+}
+
+const codeChange = /重构|代码质量|\b(?:refactor(?:s|ed|ing)?|code quality)\b/iu;
+const verification = /测试|回归验证|边界用例|回滚|静态检查|\b(?:tests?|testing|coverage|edge cases?|rollbacks?|static analysis)\b/iu;
+const releaseRisk = /生产环境|上线|边界用例|回滚|测试覆盖|\b(?:in production|deploy(?:ment)?|rollbacks?|test (?:suites?|coverage)|edge cases?)\b/iu;
+const uncertainty = /不(?:太|大|怎么)?放心|不敢(?:上线|合并|发布)|没(?:有)?把握|还没(?:有)?验证|担心|\b(?:worried|uneasy|nervous|not (?:sure|confident)|can (?:i|we) trust|afraid to (?:ship|deploy)|can we (?:safely )?(?:ship|deploy))\b/iu;
+
+function reliabilitySignal(text: string) {
+  return codeChange.test(text) && (verification.test(text) || uncertainty.test(text))
+    || releaseRisk.test(text) && verification.test(text) && uncertainty.test(text);
+}
+
+function engineeringConcern(text: string, headline: string) {
+  return reliabilitySignal(headline + ' ' + text) ? text.match(uncertainty) : null;
+}
+
+type PainTopic = { title: string; description?: string };
+type PainScenario = { kind: 'reliability' | 'limit' | 'capability' | 'price' | 'failure' | 'incident'; title: string };
+
+function painAngle(text: string): PainScenario['kind'] | undefined {
+  const friction = productFriction(text)?.[0];
+  if (friction) {
+    return accessLimit.test(friction) || (/downgrad/iu.test(friction) && /plan|subscription|tier|套餐/iu.test(text)) ? 'limit' : 'capability';
+  }
+  if (reliabilitySignal(text)) return 'reliability';
+  if (/\b(?:prices?|pricing|costs?|expensive|overpriced|unaffordable)\b|太贵|涨价|买不起|用不起/iu.test(text)) return 'price';
+  if (/\b(?:crash(?:es|ed|ing)?|fail(?:s|ed|ures?)?|broken|doesn['’]?t work)\b|踩坑|报错|崩了|崩溃/iu.test(text)) return 'failure';
+}
+
+export function painScenario(primary: PainTopic, related: readonly PainTopic[] = []): PainScenario | undefined {
+  for (const item of [primary, ...related]) {
+    const discussion = discussionSubject(item.title);
+    if (discussion && reportedIncident.test(item.title)) return { kind: 'incident', title: item.title };
+    const excerpt = item.description?.slice(0, 500) ?? '';
+    const kind = painAngle(item.title) ?? painAngle(excerpt)
+      ?? (reliabilitySignal(item.title + ' ' + excerpt) ? 'reliability' : undefined)
+      ?? (discussion ? 'incident' : undefined);
+    if (kind) return { kind, title: item.title };
+  }
 }
 
 const versus = /\b(?:vs|versus)\b(?!\.?\s+code\b)\.?/iu;
@@ -84,6 +125,7 @@ const gapRules: Record<GapType, Rule[]> = {
   pain_point: [
     [text => discussionQuestion(text) ? text.match(reportedIncident) : null, 22, true],
     [productFriction, 16],
+    [engineeringConcern, 16],
     [/\b(?:too (?:expensive|costly)|overpriced|unaffordable|(?:pric(?:e|es|ing)|costs?) (?:hikes?|surges?|increases?|went up|keeps? (?:rising|going up)|(?:is |are )?(?:excessive|unreasonable|too high)|(?:has |have )?(?:doubled|skyrocketed)))\b|太贵|贵得离谱|涨价|买不起|用不起/iu, 17],
     [sentiment, sentimentStrength],
     [/\b(?:broken|failed|fails? to|keeps? (?:crashing|failing)|doesn['’]?t work)\b|踩坑|崩(?:了|溃)|用不了|(?:一直|总是|反复)报错/iu, 16],
@@ -153,11 +195,42 @@ function comparisonHeadline(title: string): string | undefined {
   return /\p{Script=Han}/u.test(scenario) ? `${scenario}场景下，${headline}` : `用在「${scenario}」时，${headline}`;
 }
 
-function proposeTopic(type: GapType, item: SourceItem, clue: string): string {
+export function painReason(scenario: PainScenario): string {
+  const title = cleanTitle(scenario.title);
+  const subject = subjectFromTitle(title);
+  switch (scenario.kind) {
+    case 'reliability': {
+      const change = /重构|\brefactor/iu.test(title) ? '重构' : '代码变更';
+      return `复盘这次${change}的验收过程。用相同输入运行新旧实现，核对返回值、异常和副作用，再列出测试尚未覆盖的边界用例，以及上线和回滚的条件。`;
+    }
+    case 'incident':
+      return `从「${discussionSubject(title)}」切入，按时间核对当事人的反馈与公开回应，梳理哪些影响已有证据、哪些细节仍待证实。`;
+    case 'limit':
+    case 'capability': {
+      const product = title.match(/^(?:is|are|has|have|did|does)\s+(.+?)\s+(?:(?:getting|being|been|really|now)\s+)*(?:nerf|degrad|downgrad|regress|throttl|restrict)\w*\b/iu)?.[1] ?? subject;
+      return scenario.kind === 'limit'
+        ? `可围绕「${product}」做一次使用限制实测。记录触发限制的操作、受影响的功能和恢复条件，再验证不同账户或套餐能否完成同一任务。`
+        : `可围绕「${product}」做一次能力变化实测。固定输入与配置，对照更新前后的任务完成率、耗时和失败样例，标出哪些用户反馈能够复现。`;
+    }
+    case 'price': {
+      const plan = /\b(?:hdd|ssd|hard drives?)\b|硬盘|固态盘/iu.test(title)
+        ? '选几款同容量硬盘，核对近期报价与保修条件，算出每 TB 成本，给不同容量需求的读者一个购买依据'
+        : '按实际用量拆算费用，标出支出增加的环节，再验证哪种调整最省钱';
+      return `围绕「${subject}」，可写一份成本实测。${plan}。`;
+    }
+    case 'failure':
+      return `从「${subject}」入手，可写一份故障排查记录。复现触发条件，逐项检验可能原因，并给出确认修复的办法。`;
+  }
+}
+
+function proposeTopic(type: GapType, item: SourceItem, clue: string, items: SourceItem[]): string {
   const title = cleanTitle(item.title);
   const discussion = discussionSubject(title);
-  if (discussion && type === 'pain_point') {
-    return `从「${discussion}」切入，按时间核对当事人的反馈与公开回应，梳理哪些影响已有证据、哪些细节仍待证实。`;
+  if (type === 'pain_point') {
+    const [primary, ...related] = items;
+    const scenario = painScenario(primary, related);
+    return scenario ? painReason(scenario)
+      : `以「${subjectFromTitle(primary.title)}」为例，可写一次使用体验复盘。记录操作卡在哪一步，用相同任务验证绕行办法能省多少时间。`;
   }
   if (discussion && type === 'deep_dive') {
     return `围绕「${discussion}」写一篇背景解读。挑出讨论中一个具体判断，回到原始材料，讲清这个判断的依据和成立条件。`;
@@ -186,25 +259,6 @@ function proposeTopic(type: GapType, item: SourceItem, clue: string): string {
       return `可写《${headline}》。${trial}。`;
     }
     return `从「${subject}」切入，可写一篇选型实测。给候选方案设定相同的预算和任务，指出哪些差异会改变最终选择。`;
-  }
-  if (type === 'pain_point') {
-    if (qualityLoss.test(clue) || accessLimit.test(clue)) {
-      const product = title.match(/^(?:is|are|has|have|did|does)\s+(.+?)\s+(?:(?:getting|being|been|really|now)\s+)*(?:nerf|degrad|downgrad|regress|throttl|restrict)\w*\b/iu)?.[1] ?? subject;
-      if (accessLimit.test(clue) || (/downgrad/iu.test(clue) && /plan|subscription|tier|套餐/iu.test(title))) {
-        return `可围绕「${product}」做一次使用限制实测。记录触发限制的操作、受影响的功能和恢复条件，再验证不同账户或套餐能否完成同一任务。`;
-      }
-      return `可围绕「${product}」做一次能力变化实测。固定输入与配置，对照更新前后的任务完成率、耗时和失败样例，标出哪些用户反馈能够复现。`;
-    }
-    if (/pric(?:e|ing)|cost|expensive|overpriced|unaffordable|太贵|涨价|买不起|用不起/iu.test(title + ' ' + clue)) {
-      const plan = /\b(?:hdd|ssd|hard drives?)\b|硬盘|固态盘/iu.test(title)
-        ? '选几款同容量硬盘，核对近期报价与保修条件，算出每 TB 成本，给不同容量需求的读者一个购买依据'
-        : '按实际用量拆算费用，标出支出增加的环节，再验证哪种调整最省钱';
-      return `围绕「${subject}」，可写一份成本实测。${plan}。`;
-    }
-    if (/crash|fail|broken|踩坑|报错|崩了|崩溃|doesn['’]?t work/iu.test(title + ' ' + clue)) {
-      return `从「${subject}」入手，可写一份故障排查记录。复现触发条件，逐项检验可能原因，并给出确认修复的办法。`;
-    }
-    return `以「${subject}」为例，可写一次使用体验复盘。记录操作卡在哪一步，用相同任务验证绕行办法能省多少时间。`;
   }
   if (type === 'deep_dive') {
     const angle = /architecture|internals|under the hood|架构|拆解/iu.test(title + ' ' + clue)
@@ -249,7 +303,8 @@ function questionBonus(item: SourceItem): number {
   return hasQuestionEnding ? 4 : 0;
 }
 
-export function classifyGap(items: SourceItem[]): GapAssessment {
+export function classifyGap(items: SourceItem[], primaryGapOnly = false): GapAssessment {
+  const evidenceItems = primaryGapOnly ? items.slice(0, 1) : items;
   let result: GapAssessment = { gapType: null, gapScore: 0, gapReason: '' };
   let bestEvidence = 0;
   for (const type of Object.keys(gapRules) as GapType[]) {
@@ -257,7 +312,8 @@ export function classifyGap(items: SourceItem[]): GapAssessment {
     let strongest = 0;
     let bestItem: SourceItem | undefined;
     let clue = '';
-    for (const item of items) {
+    let primaryClue = '';
+    for (const item of evidenceItems) {
       if ((type === 'tutorial' || type === 'alternative') && discussionQuestion(item.title)) continue;
       const rules = gapRules[type];
       const title = evidence(rules, item.title, item.title, true);
@@ -267,6 +323,7 @@ export function classifyGap(items: SourceItem[]): GapAssessment {
       // A recommendation may mention the frustration the tool solves in passing.
       if (type === 'pain_point' && !title.count && body.count === 1 && body.strength === sentimentStrength
         && recommendation.test(item.title) && !/[?？]|求推荐|不推荐|不值得买/u.test(item.title)) continue;
+      if (item === items[0]) primaryClue = title.clue || body.clue;
       platforms.add(item.source);
       const discussion = discussionBonus(item);
       const score = title.count
@@ -283,13 +340,25 @@ export function classifyGap(items: SourceItem[]): GapAssessment {
     if (score <= bestEvidence) continue;
     bestEvidence = score;
     const support = platforms.size > 1 ? ` ${platforms.size} 个平台有相近的讨论。` : '';
-    result = { gapType: type, gapScore: Math.min(92, Math.round(score)), gapReason: proposeTopic(type, bestItem, clue) + support };
+    result = { gapType: type, gapScore: Math.min(92, Math.round(score)), gapReason: proposeTopic(type, primaryClue ? items[0] : bestItem, primaryClue || clue, items) + support };
   }
   return result;
 }
 
-/** Reassess only saved comparison claims affected by an excluded versus marker. */
-export function refreshComparisonGap(topic: TopicCluster): TopicCluster {
+// Repair previously generated copy without overwriting editorial text in imported briefs.
+export function restorePainPitch<T extends { title: string; gapReason: string }>(topic: T, primary: PainTopic = topic, related: readonly PainTopic[] = []): T {
+  if (!/^(?:可围绕|围绕|从|以)「/u.test(topic.gapReason)) return topic;
+  const support = topic.gapReason.match(/ \d+ 个平台有相近的讨论。$/u)?.[0] ?? '';
+  const original = topic.gapReason.slice(0, topic.gapReason.length - support.length);
+  if (!/(?:能否完成同一任务|哪些用户反馈能够复现|读者一个购买依据|哪种调整最省钱|给出确认修复的办法|绕行办法能省多少时间|哪些细节仍待证实)。$/u.test(original)) return topic;
+  const scene = painScenario(primary, related);
+  if (!scene) return topic;
+  const gapReason = painReason(scene) + support;
+  return gapReason === topic.gapReason ? topic : { ...topic, gapReason };
+}
+
+export function refreshStoredGap(topic: TopicCluster): TopicCluster {
+  if (topic.gapType === 'pain_point') return restorePainPitch(topic, topic.primaryItem, topic.relatedItems);
   if (topic.gapType !== 'alternative') return topic;
   const items = topic.resonance ? [topic.primaryItem] : [topic.primaryItem, ...topic.relatedItems];
   if (!items.some(item => [item.title, item.description.slice(0, 500)].some(text =>

@@ -35,6 +35,20 @@ let storage: MemoryStorage;
 beforeEach(() => { storage = new MemoryStorage(); });
 
 describe("backup validation", () => {
+  it("restores an older refactoring pitch without changing the saved draft or its scores", () => {
+    const title = "重构了后台函数，测试全过还是不放心";
+    const old = { ...archived, title, gapType: "pain_point" as const,
+      gapReason: "可围绕「旧帖」做一次使用限制实测。记录触发限制的操作、受影响的功能和恢复条件，再验证不同账户或套餐能否完成同一任务。" };
+    const saved = { ...entry, topic: old };
+    writeEntry(storage, saved.topic.id, saved);
+    const local = readLibrary(storage)[0];
+    const imported = restoreBackup(file([saved], []), new MemoryStorage()).savedTopics[0];
+    expect(imported).toEqual(local);
+    expect(local).toEqual({ ...saved, topic: { ...old, gapReason: expect.stringContaining("回滚") } });
+    const personal = { ...saved, topic: { ...old, gapReason: "访谈维护者，核对支付路径的覆盖率。" } };
+    expect(parseBackup(file([personal], [])).savedTopics).toEqual([personal]);
+  });
+
   it("exports the versioned file with live and archived snapshots, original notes and statuses", () => {
     const exported = exportBackup([entry, second], ["Claude", "独立开发"], "2026-11-27");
     expect(exported.filename).toBe("trendgap-backup-2026-11-27.json");

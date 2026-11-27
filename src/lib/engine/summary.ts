@@ -18,6 +18,6 @@ export function summarizeTopic(id: string, members: SourceItem[], now: number,
     keywords: [...new Set([...titleTerms, ...context])],
     ...calculateVelocity(members, now),
     // Related discussions of one product can have different editorial intent.
-    ...classifyGap(primaryGapOnly ? [primaryItem] : members),
+    ...classifyGap(members, primaryGapOnly),
   };
 }

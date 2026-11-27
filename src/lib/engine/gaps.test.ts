@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SourceItem } from '../types';
 import { classifyGap, HIGH_GAP_SCORE } from './gaps';
+import { summarizeTopic } from './summary';
+import { contentOutline } from '../client/outline';
 
 function post(title: string, overrides: Partial<SourceItem> = {}): SourceItem {
   return {
@@ -245,6 +247,78 @@ describe('product friction and community demand', () => {
     'NeRF rendering in Blender', '用 Redis 实现限流的教程', '新版取消了限流', 'API rate limits explained',
   ])('keeps neutral, educational and unrelated uses out of the pain category in %s', title => {
     expect(classifyGap([post(title)]).gapType).not.toBe('pain_point');
+  });
+});
+
+describe('primary evidence for pain-point pitches and outlines', () => {
+  const refactor = post('让 Claude Code 重构了一个 1500 多行的函数，测试全过了，但我还是不太放心', {
+    description: '6471 个测试全部通过，但重构后多执行了一次数据库查询。模拟服务成功、失败、超时、限流等情况，对比新旧代码的执行行为。',
+  });
+  const restriction = post('Ask HN: Is Claude Code throttling agent projects?', {
+    source: 'hackernews', points: 400, comments: 100, description: 'My tasks are hitting a rate limit.',
+  });
+
+  it('uses the V2EX engineering question despite a stronger HN complaint and a simulated limit in the excerpt', () => {
+    for (const isolated of [false, true]) {
+      const topic = summarizeTopic('refactor', [refactor, restriction], 0, [], isolated);
+      expect(topic.gapType).toBe('pain_point');
+      expect(topic.gapReason).toMatch(/重构.*边界用例/u);
+      expect(topic.gapReason).not.toMatch(/套餐|触发限制|能力变化/u);
+      const outline = contentOutline(topic);
+      expect(outline).toHaveLength(3);
+      expect(outline[0]).toMatch(/主帖.*边界用例/u);
+      expect(outline[1]).toMatch(/静态检查.*回归测试/u);
+      expect(outline[2]).toContain('回滚');
+    }
+  });
+
+  it('keeps a primary access-limit complaint when the related post discusses refactoring', () => {
+    const topic = summarizeTopic('throttled', [restriction, refactor], 0, []);
+    expect(topic.gapReason).toContain('使用限制');
+    expect(contentOutline(topic).join(' ')).toContain('限制的阈值');
+    expect(topic.gapReason).not.toContain('代码变更');
+  });
+
+  it('uses the original primary headline for an outline even if a saved cluster has a different display title', () => {
+    const topic = summarizeTopic('refactor', [refactor, restriction], 0, [], true);
+    const outline = contentOutline({ ...topic, title: restriction.title });
+    expect(outline[0]).toMatch(/主帖.*边界用例/u);
+    expect(outline[2]).toContain('回滚');
+  });
+
+  it('checks the primary excerpt before checking a related headline', () => {
+    const primary = post('一次代码审查的记录', { description: '重构后测试通过，仍不放心。模拟服务成功、失败、超时、限流等情况。' });
+    const topic = summarizeTopic('review', [primary, restriction], 0, []);
+    expect(topic.gapReason).toContain('边界用例');
+    expect(contentOutline(topic)[1]).toContain('静态检查');
+  });
+
+  it('uses related evidence only when the primary has no specific angle, keeping isolated events independent', () => {
+    const generic = post('This editor is frustrating');
+    const fallback = summarizeTopic('editor', [generic, restriction], 0, [], true);
+    expect(fallback.gapReason).toMatch(/Claude Code.*使用限制/u);
+    expect(contentOutline(fallback)[1]).toContain('限制的阈值');
+    const neutral = summarizeTopic('editor', [post('Claude Code updates'), restriction], 0, [], true);
+    expect(neutral.gapType).toBeNull();
+    expect(contentOutline(neutral)).toEqual([]);
+  });
+
+  it.each([
+    'Refactoring a parser: the test suite passes, but can we safely deploy?',
+    '边界用例都测过了，还是不敢上线',
+  ])('recognizes engineering verification concerns in %s', title => {
+    const { gapType, gapReason } = classifyGap([post(title)]);
+    expect(gapType).toBe('pain_point');
+    expect(gapReason).toContain('验收');
+  });
+
+  it.each(['Worried about Claude Code rate limits', '担心生产环境限流'])('preserves genuine quota concerns in %s', title => {
+    expect(classifyGap([post(title)]).gapReason).toContain('使用限制');
+  });
+
+  it.each(['单元测试全部通过，今天上线了', 'Refactoring our test suite', 'Worried about film production costs',
+    '对这次地震预警测试不放心', '我对这个新品牌不放心'])('does not turn generic vocabulary into engineering pain in %s', title => {
+    expect(classifyGap([post(title)]).gapType).toBeNull();
   });
 });
 

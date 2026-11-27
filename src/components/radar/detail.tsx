@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Flame, MessageSquare, PencilLine, ThumbsUp, X } from "lucide-react";
+import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, ExternalLink, Flame, MessageSquare, PencilLine, ThumbsUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
 import { statusLabels, writingStatuses, type WritingStatus } from "@/lib/client/library";
-import { discussionLabel, discussionUrl, gapLabels, isArchived, itemDescription, trendLabels, type IdeaTopic } from "@/lib/client/model";
+import { discussionLabel, discussionUrl, gapLabels, isArchived, itemDescription, originalPostUrl, trendLabels, type IdeaTopic } from "@/lib/client/model";
 import { contentOutline } from "@/lib/client/outline";
 import { formatMagnitude, interactionCount, topicInteractions } from "@/lib/client/interactions";
 import type { GapType } from "@/lib/types";
@@ -67,6 +67,7 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
   }, [status]);
 
   const archived = isArchived(topic);
+  const originalUrl = originalPostUrl(topic);
   const description = archived ? "" : itemDescription(topic.primaryItem);
   const items = archived ? [] : [topic.primaryItem, ...topic.relatedItems];
   const { points, comments, heat } = topicInteractions(items);
@@ -97,6 +98,10 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
             </div>}
         </div>
         <div className="idea-header-actions">
+          {originalUrl && <a className="idea-original-post" href={originalUrl} target="_blank" rel="noopener noreferrer"
+            aria-keyshortcuts="o" title="在新标签页打开原帖（o）">
+            <ExternalLink size={14} aria-hidden="true" />原帖
+          </a>}
           <CopyTopic key={topic.id} topic={topic} writing={status ? { status, note } : undefined} shortcut="c" />
           <button type="button" autoFocus className="idea-close" onClick={onClose} aria-label="关闭详情"><X size={19} /></button>
         </div>

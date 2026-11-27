@@ -1,5 +1,4 @@
-import { httpUrl } from "../http-url";
-import { discussionUrl, isArchived, type IdeaTopic } from "./model";
+import { originalPostUrl, type IdeaTopic } from "./model";
 
 export const shortcutViews = ["feed", "ranking", "digest", "library"] as const;
 
@@ -37,7 +36,7 @@ export function workspaceShortcut(event: ShortcutEvent, scope: ShortcutScope, li
 }
 
 export function openOriginalPost(topic: IdeaTopic) {
-  const href = httpUrl(isArchived(topic) ? topic.url : discussionUrl(topic.primaryItem));
+  const href = originalPostUrl(topic);
   if (!href) return "原帖链接无效，无法打开";
   try {
     // Browsers can return null for a successful open with noopener.

@@ -198,3 +198,42 @@ describe("archived source links", () => {
     expect(html).toContain(`href="${topic.url}" target="_blank" rel="noopener noreferrer"`);
   });
 });
+
+describe("original post in the sticky drawer header", () => {
+  const primary: SourceItem = {
+    source: "v2ex", region: "cn", id: "123", title: "重构复盘", description: "",
+    url: "https://www.v2ex.com/t/123", publishedAt: null, tags: [], points: 0, comments: 3,
+  };
+  const related: SourceItem = { ...primary, source: "hackernews", id: "42", url: "https://example.org/article" };
+
+  function header(entry: IdeaTopic) {
+    return renderDrawer(undefined, entry, { index: 154, total: 155, onStep: vi.fn() })
+      .match(/<header\b[^>]*>(.*?)<\/header>/su)![1];
+  }
+
+  it.each(["http://example.org/old", "https://example.org/review"])("opens a valid archived URL in an isolated tab (%s)", url => {
+    const html = header({ ...topic, url });
+    expect(html).toContain(`href="${url}" target="_blank" rel="noopener noreferrer"`);
+    expect(html).toContain('aria-keyshortcuts="o"');
+    expect(html).toContain("原帖</a>");
+    expect(html).toContain("155 / 155");
+  });
+
+  it("opens the primary discussion and follows the new primary when moving to another topic", () => {
+    expect(header(summarizeTopic("v2ex-first", [primary, related], 0))).toContain(`href="${primary.url}"`);
+    const hnHeader = header(summarizeTopic("hn-first", [related, primary], 0));
+    expect(hnHeader).toContain('href="https://news.ycombinator.com/item?id=42"');
+    expect(hnHeader).not.toContain(primary.url);
+    expect(hnHeader).not.toContain(related.url);
+  });
+
+  it.each(["javascript:alert(1)", "data:text/html,unsafe", "vbscript:example", "/relative", ""])(
+    "omits the header action for an unavailable primary URL (%s), even with valid related links", url => {
+      for (const entry of [{ ...topic, url }, summarizeTopic("unsafe", [{ ...primary, url }, related], 0)]) {
+        const html = header(entry);
+        expect(html).not.toMatch(/<a\b|idea-original-post|aria-keyshortcuts="o"/u);
+        expect(html).toContain('aria-keyshortcuts="c"');
+      }
+    },
+  );
+});

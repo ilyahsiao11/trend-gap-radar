@@ -1,6 +1,6 @@
 import type { GapType, Region, SourceId, TopicCluster } from "../types";
 import { isGoldenTopic } from "../client/opportunity";
-import { HIGH_GAP_SCORE, refreshComparisonGap } from "./gaps";
+import { HIGH_GAP_SCORE, refreshStoredGap, restorePainPitch } from "./gaps";
 import { itemKeywords } from "./keywords";
 
 export interface HeatmapRow {
@@ -225,13 +225,12 @@ export function renderDigest(date: string, topTrend: DigestTopic | null, topGaps
   return { date, timeZone, topTrend, topGaps, markdown: digestMarkdown(date, topTrend, topGaps) };
 }
 
-// A misclassified matchup may already have left the live feeds. Use its saved
-// discussions to correct the archived pick while retaining historical velocity.
+// Repair historical copy from the saved discussions, or the headline in older archives.
 export function restoreDigest(report: DailyDigest): DailyDigest {
   function restore(entry: DigestTopic) {
     const snapshot = entry.snapshot;
-    if (!snapshot) return entry;
-    const topic = refreshComparisonGap(snapshot.topic);
+    if (!snapshot) return restorePainPitch(entry);
+    const topic = refreshStoredGap(snapshot.topic);
     return topic === snapshot.topic ? entry : { ...entry, gapScore: topic.gapScore, gapReason: topic.gapReason,
       snapshot: { ...snapshot, topic } };
   }
@@ -244,7 +243,7 @@ export function restoreDigest(report: DailyDigest): DailyDigest {
       if (next === entry) groups[type].push(entry);
       else {
         changed = true;
-        const target = next.snapshot?.topic.gapType;
+        const target = next.snapshot ? next.snapshot.topic.gapType : type;
         if (target && next.gapScore >= HIGH_GAP_SCORE) groups[target].push(next);
       }
     }
