@@ -1,15 +1,18 @@
 import { sources } from "../../config/sources";
 import { CACHE_TTL_MS } from "../cache";
+import { findLiteral } from "../client/literal-match";
 import { discussionLabel, discussionUrl, gapLabels } from "../client/model";
 import { isGoldenTopic } from "../client/opportunity";
 import { contentOutline } from "../client/outline";
 import { safeUrl } from "../client/validation";
+import { normalizeWatchword } from "../client/watchwords";
 import type { RadarSnapshot } from "../radar";
 import { escapeMarkup, radarFeedGenerator } from "../rss-format";
+import { cleanRssQuery, rssSubscriptionPath, type RssFilters } from "../rss-subscription";
 import type { SourceItem, TopicCluster } from "../types";
 import { HIGH_GAP_SCORE } from "./gaps";
 
-export type RssMode = "gaps" | "all";
+export type RssMode = NonNullable<RssFilters["mode"]>;
 
 function linkedUrl(url: string) {
   const escaped = escapeMarkup(new URL(url).href);
@@ -58,22 +61,38 @@ function renderItem(topic: TopicCluster, fetchedAt: number) {
   ].join("\n");
 }
 
+function matchesSubscription(topic: TopicCluster, { gap, region }: RssFilters, terms: string[]) {
+  if (gap && topic.gapType !== gap) return false;
+  if (region && topic.primaryItem.region !== region && !topic.relatedItems.some(item => item.region === region)) return false;
+  if (!terms.length) return true;
+  const text = normalizeWatchword([topic.title, topic.gapReason, ...topic.keywords,
+    topic.primaryItem.title, topic.primaryItem.description,
+    ...topic.relatedItems.flatMap(item => [item.title, item.description])].join(" ")).toLowerCase();
+  return terms.every(term => findLiteral(text, term, false) >= 0);
+}
+
 export function renderRssFeed(snapshot: Pick<RadarSnapshot, "topics" | "fetchedAt">,
-  siteUrl: string | URL, mode: RssMode = "gaps"): string {
+  siteUrl: string | URL, selection: RssMode | RssFilters = {}): string {
+  const filters: RssFilters = typeof selection === "string" ? { mode: selection } : selection;
+  const { mode = "gaps", gap, region } = filters;
+  const q = cleanRssQuery(filters.q);
   const site = new URL("/", siteUrl);
-  const self = new URL("/api/rss", site);
-  if (mode === "all") self.searchParams.set("mode", mode);
+  const self = new URL(rssSubscriptionPath(filters), site);
+  const terms = normalizeWatchword(q ?? "").toLowerCase().split(" ").filter(Boolean);
   const timestamp = Date.parse(snapshot.fetchedAt);
   const fetchedAt = Number.isFinite(timestamp) ? timestamp : 0;
-  const topics = snapshot.topics.filter(topic => safeUrl(topic.primaryItem.url) && (mode === "all"
-    || (topic.gapType !== null && topic.gapScore >= HIGH_GAP_SCORE) || isGoldenTopic(topic)));
+  const topics = snapshot.topics.filter(topic => safeUrl(topic.primaryItem.url)
+    && (mode === "all" || (topic.gapType !== null && topic.gapScore >= HIGH_GAP_SCORE) || isGoldenTopic(topic))
+    && matchesSubscription(topic, filters, terms));
   topics.sort((a, b) => (mode === "gaps" ? b.gapScore - a.gapScore : 0)
     || b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex || a.id.localeCompare(b.id, "en"));
   const all = mode === "all";
+  const title = ["TrendGap Radar", all ? "热点排行" : "选题订阅", gap && gapLabels[gap],
+    region && (region === "cn" ? "中文社区" : "海外社区"), q && `关键词「${q}」`].filter(Boolean).join(" · ");
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>',
-    `<title>TrendGap Radar · ${all ? "热点排行" : "选题订阅"}</title>`,
+    `<title>${escapeMarkup(title)}</title>`,
     `<link>${escapeMarkup(site.href)}</link>`,
     `<atom:link href="${escapeMarkup(self.href)}" rel="self" type="application/rss+xml"/>`,
     `<description>${all ? "按流速排列的前 30 个跨社区热点。" : "跨社区讨论中的高分内容缺口与黄金选题。"}</description>`,

@@ -1,4 +1,9 @@
 .watchword-panel { min-width: 0; }
+.watchword-heading { flex-wrap: wrap; }
+.watchword-capacity { margin-inline-start: auto; }
+.watchword-copy-rss { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; min-height: 28px; padding-inline: 5px; border-radius: 4px; color: var(--muted); font-size: 12px; }
+.watchword-copy-rss:hover { color: var(--text); background: var(--soft); }
+.watchword-heading .rss-manual { min-width: 0; padding-bottom: 8px; }
 .watchword-capacity, .watchword-filter small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .watchword-form { display: flex; gap: 6px; margin: 12px 0; }
 .watchword-form input {

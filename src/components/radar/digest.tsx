@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Bookmark, BookmarkCheck, CalendarDays, Check, ChevronRight, Copy, Download, FileText, Rss, TrendingUp } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Bookmark, BookmarkCheck, CalendarDays, Check, ChevronRight, Copy, Download, FileText, TrendingUp } from "lucide-react";
 import type { DailyDigest, DigestTopic } from "@/lib/engine/reports";
 import { copyText } from "@/lib/client/clipboard";
 import { countSavedDigestTopics, digestExport, digestOverview } from "@/lib/client/digest";
@@ -13,6 +13,7 @@ import { gapLabels, type IdeaTopic } from "@/lib/client/model";
 import type { GapType, SourceId } from "@/lib/types";
 import { GapBadge, Score, SourceDots } from "./feed";
 import { GapDistribution } from "./charts/distribution";
+import { RssSubscription } from "./rss-subscription";
 import "./digest.css";
 
 const monthDay = new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric", timeZone: "Asia/Shanghai" });
@@ -58,37 +59,6 @@ function DigestCard({ entry, date, gapType, lead = false, status, onOpen, onSave
   </article>;
 }
 
-function RssSubscription() {
-  const [copied, setCopied] = useState(false);
-  const [manualUrl, setManualUrl] = useState("");
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 2200);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-
-  async function copyAddress() {
-    const url = new URL("/api/rss", window.location.origin).href;
-    try {
-      await copyText(url);
-      setManualUrl("");
-      setCopied(true);
-    } catch {
-      setCopied(false);
-      setManualUrl(url);
-    }
-  }
-  return <>
-    <button type="button" className="digest-copy" title="复制 RSS 订阅地址" onClick={copyAddress}>
-      {copied ? <Check size={15} aria-hidden="true" /> : <Rss size={15} aria-hidden="true" />}
-      <span role="status">{copied ? "已复制地址" : "RSS 订阅"}</span>
-    </button>
-    {manualUrl && <label className="rss-manual">手动复制订阅地址
-      <input type="url" readOnly value={manualUrl} onFocus={event => event.target.select()} />
-    </label>}
-  </>;
-}
-
 function DigestDay({ report, filtered, savedStatuses, onOpen, onSave, onReset, selectedGap, onGapChange }: {
   report: DailyDigest; filtered: boolean;
 } & Pick<DigestProps, "savedStatuses" | "onOpen" | "onSave" | "onReset" | "selectedGap" | "onGapChange">) {
@@ -122,7 +92,7 @@ function DigestDay({ report, filtered, savedStatuses, onOpen, onSave, onReset, s
             onClick={() => downloadMarkdown(filename, markdown)}>
             <Download size={15} aria-hidden="true" />下载 .md
           </button>
-          <RssSubscription />
+          <RssSubscription key={selectedGap ?? "all"} filters={{ gap: selectedGap ?? undefined }} />
         </div>
       </div>
       <dl className="digest-overview" aria-label="所选日报收录概览">

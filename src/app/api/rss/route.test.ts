@@ -79,6 +79,37 @@ it("honors the configured canonical site and defaults unknown modes to gaps", as
   expect(parseFeed(xml, canonical).map(entry => entry.url)).toEqual([guide.url]);
 });
 
+it("serves different targeted subscriptions from a single in-flight fetch and its warm result", async () => {
+  const { GET } = await import("./route");
+  let finish!: (value: typeof healthy) => void;
+  fetchSources.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const read = (query: string) => GET(new Request(origin + "/api/rss?" + query));
+  const tutorial = read("q=SQLITE+documents&region=overseas&gap=tutorial");
+  const museum = read("mode=all&q=CERAMIC");
+  finish(healthy);
+  const [first, second] = await Promise.all([tutorial, museum]);
+  expect(first.headers.get("x-radar-cache")).toBe("miss");
+  expect(second.headers.get("x-radar-cache")).toBe("shared");
+  expect(parseFeed(await first.text(), origin).map(entry => entry.url)).toEqual([guide.url]);
+  expect(parseFeed(await second.text(), origin).map(entry => entry.url)).toEqual([news.url]);
+
+  const empty = await read("mode=all&q=ceramic&region=cn");
+  expect(empty.headers.get("x-radar-cache")).toBe("hit");
+  expect(parseFeed(await empty.text(), origin)).toEqual([]);
+  expect(fetchSources).toHaveBeenCalledTimes(1);
+  expect(archive).toHaveBeenCalledTimes(1);
+});
+
+it("ignores unsupported gap and region values and retains the requested keyword", async () => {
+  const { GET } = await import("./route");
+  const read = (query: string) => GET(new Request(origin + "/api/rss?" + query));
+  const response = await read("mode=all&gap=unknown&region=any&q=clock");
+  expect(response.status).toBe(200);
+  const xml = await response.text();
+  expect(parseFeed(xml, origin).map(entry => entry.url)).toEqual([news.url]);
+  expect(xml).toBe(await (await read("mode=all&q=clock")).text());
+});
+
 it("uses the request origin when the configured canonical URL has an unsupported scheme", async () => {
   vi.stubEnv("SITE_URL", "ftp://example.org");
   const { GET } = await import("./route");

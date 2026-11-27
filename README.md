@@ -27,8 +27,20 @@ Hacker News、Reddit、Product Hunt、Dev.to、V2EX 和少数派并发抓取，�
 | GET 接口 | 用途 |
 | --- | --- |
 | `/api/radar` | 返回话题、信源健康状态、热力图、飙升词和日报。正常快照缓存 15 分钟，`?refresh=1` 手动重抓。 |
-| `/api/rss` | 标准 RSS 2.0 订阅流，复用雷达快照。默认 `mode=gaps` 收录高分缺口和黄金选题，`?mode=all` 收录流速前 30 条热点。 |
+| `/api/rss` | 标准 RSS 2.0 订阅流，复用雷达快照。默认 `mode=gaps` 收录高分缺口和黄金选题。`mode=all` 从匹配话题中按流速取前 30 条。 |
 | `/api/health` | 仅读取实例内存，返回 `status`、`configuredSources`、`cache.warm`、`cache.fetchedAt`。首次抓取前缓存时间为 `null`。 |
+
+### 定向 RSS 订阅
+
+在缺口日报点选分布条后，「RSS 订阅」会复制该缺口类型的订阅地址。选中一个具体关注词后，点击「复制此词 RSS」即可订阅包含该词的热点。将复制的完整地址粘贴到 RSS 阅读器即可。
+
+| 想订阅的内容 | 路径 |
+| --- | --- |
+| 痛点吐槽类的高分缺口和黄金选题 | `/api/rss?gap=pain_point` |
+| 提到 Claude 的热点 | `/api/rss?mode=all&q=Claude` |
+| 中文社区中同时提到 Claude 和 Code 的教程话题 | `/api/rss?mode=all&gap=tutorial&region=cn&q=Claude+Code` |
+
+`gap` 支持 `tutorial`、`alternative`、`pain_point`、`deep_dive`。`region` 支持 `overseas`、`cn`，主帖或关联讨论来自所选地区即可入选。`q` 在标题、摘要、缺口理由和关键词中做字面匹配，忽略大小写，空格分隔的词须全部命中。多个条件取交集，所有订阅共用同一份 15 分钟雷达缓存。
 
 ## 快捷键
 
@@ -65,4 +77,4 @@ npx vercel deploy --prod
 
 也可导入 Git 仓库，选择 Next.js 预设后点击 **Deploy**。源码部署通过 `.vercelignore` 排除本地构建、日报缓存与测试文件。[导入项目](https://vercel.com/new)
 
-本地日报写入 `.radar-data/`，自托管可用 `RADAR_ARCHIVE_DIR` 设置持久化目录，使用 `SITE_URL` 指定分享链接的站点地址。Vercel 默认使用实例临时目录，实例更换后可用的日报历史可能缩短。
+本地日报写入 `.radar-data/`，自托管可用 `RADAR_ARCHIVE_DIR` 设置持久化目录。`SITE_URL` 指定分享卡片和 RSS 自订阅链接使用的站点地址。Vercel 默认使用实例临时目录，实例更换后可用的日报历史可能缩短。

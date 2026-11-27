@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { renderDigest, type DigestTopic } from "@/lib/engine/reports";
 import type { SavedStatuses } from "@/lib/client/library";
+import type { GapType } from "@/lib/types";
 import { Digest } from "./digest";
 
 const guide: DigestTopic = {
@@ -13,14 +14,19 @@ const report = renderDigest("2026-11-27", guide, {
   tutorial: [guide, { ...guide, id: "another", title: "SQLite transactions" }],
   alternative: [], pain_point: [], deep_dive: [],
 });
-function renderEdition(savedStatuses: SavedStatuses) {
+function renderEdition(savedStatuses: SavedStatuses, selectedGap: GapType | null = null) {
   return renderToStaticMarkup(createElement(Digest, {
-    digests: [report], enabled: ["devto"], selectedGap: null, savedStatuses,
+    digests: [report], enabled: ["devto"], selectedGap, savedStatuses,
     onOpen: vi.fn(), onSave: vi.fn(), onReset: vi.fn(), onGapChange: vi.fn(),
   }));
 }
 
 describe("digest reading and saving controls", () => {
+  it("uses the default RSS subscription until a gap is selected", () => {
+    expect(renderEdition(new Map())).toContain('value="/api/rss"');
+    expect(renderEdition(new Map(), "tutorial")).toContain('value="/api/rss?gap=tutorial"');
+  });
+
   it("starts with four expanded sections and omits a zero saved count", () => {
     const html = renderEdition(new Map());
     expect(html.match(/class="digest-group-toggle" aria-expanded="true"/g)).toHaveLength(4);

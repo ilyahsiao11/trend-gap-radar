@@ -494,3 +494,24 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (39/39 files, 465/465 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 20 before dispatching Round 21.
+
+---
+
+## Round 21: Parameterized Filtered RSS 2.0 Feeds (`?gap=...&region=...&q=...`) & Dynamic UI Copy Links
+
+- **Dispatched At**: 2026-11-28 00:16 CST
+- **Queued Message ID**: `01a21dca-d999-7972-b912-79679eb46bba`
+- **Baseline Rollout Lines**: 6931
+- **Directive Summary**:
+  1. Extend `GET /api/rss` with optional `?gap=tutorial|alternative|pain_point|deep_dive`, `?region=overseas|cn`, and `?q=<keyword>` filtering (reusing single-flight 15m cache, XML-escaped dynamic `<title>` & `<atom:link rel="self">`, tolerant of invalid params).
+  2. Wire dynamic RSS copy URLs in `缺口日报` (includes `?gap=...` when filtered) and `关注词雷达` (subtle copy RSS button when a specific watchword is selected).
+  3. Update `README.md`, add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome checks.
+
+### Round 21 Verification & Results
+- **Completed At**: 2026-11-28 00:24 CST (Rollout line 7251, `task_complete`)
+- **Highlights**:
+  - Parameterized RSS 2.0 subscription feeds (`?gap=tutorial|alternative|pain_point|deep_dive`, `?region=overseas|cn`, `?q=<keyword>`, single-flight 15m cache, XML-escaped dynamic `<title>` & `<atom:link rel="self">`, verified with `C++ & AI`).
+  - Dynamic RSS copy buttons in `缺口日报` (includes `?gap=...` when filtered) and `关注词雷达` (copies `/api/rss?mode=all&q=...`).
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (41/41 files, 483/483 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 21 before dispatching Round 22.

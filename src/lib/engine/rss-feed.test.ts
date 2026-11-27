@@ -72,6 +72,61 @@ describe("RSS 2.0 output", () => {
     expect(parseFeed(renderRssFeed({ topics, fetchedAt }, base), base)).toHaveLength(35);
   });
 
+  it("intersects mode, gap type, region and keyword across a cluster's discussions", () => {
+    const match = topic("match", { title: "Claude pricing", gapType: "pain_point", sourceIds: ["v2ex", "devto"] });
+    match.relatedItems = [{ ...match.primaryItem, source: "devto", region: "overseas" }];
+    const snapshot = { fetchedAt, topics: [
+      match, { ...match, id: "wrong-gap", gapType: "deep_dive" as const },
+      { ...match, id: "wrong-word", title: "Storage pricing" },
+      { ...match, id: "cn-only", relatedItems: [], sourceIds: ["v2ex" as const] },
+      { ...match, id: "low", gapScore: 34 },
+    ] };
+    const filters = { gap: "pain_point", region: "overseas", q: "claude" } as const;
+    const ids = (xml: string) => parseFeed(xml, base).map(entry => entry.id);
+    expect(ids(renderRssFeed(snapshot, base, filters))).toEqual(["trendgap:match"]);
+    expect(ids(renderRssFeed(snapshot, base, { ...filters, region: "cn" }))).toEqual(["trendgap:cn-only", "trendgap:match"]);
+    expect(ids(renderRssFeed(snapshot, base, { ...filters, mode: "all" }))).toEqual(["trendgap:low", "trendgap:match"]);
+  });
+
+  it("matches all query terms literally across titles, summaries, gap reason and keywords", () => {
+    const live = topic("fields", { title: "使用Ｃｌａｕｄｅ", gapReason: "费率变化", keywords: ["工作流"] });
+    live.primaryItem.title = "Python";
+    live.primaryItem.description = "C++";
+    live.relatedItems = [{ ...live.primaryItem, title: "SQLite", description: "R&D" }];
+    const snapshot = { fetchedAt, topics: [live] };
+    const q = "CLauDE  PYTHON　c++ 费率 工作流 sqlite r&d";
+    expect(parseFeed(renderRssFeed(snapshot, base, { q }), base).map(entry => entry.id)).toEqual(["trendgap:fields"]);
+    for (const unmatched of ["Claude Ruby", "C.+", ".*"]) {
+      expect(parseFeed(renderRssFeed(snapshot, base, { q: unmatched }), base)).toEqual([]);
+    }
+  });
+
+  it("applies the Top 30 cap to the filtered ranking, including slower matching topics", () => {
+    const topics = Array.from({ length: 45 }, (_, i) => topic(String(i), { velocityScore: i,
+      keywords: i < 35 ? ["指数"] : [], gapScore: 0, gapType: null }));
+    const xml = renderRssFeed({ topics, fetchedAt }, base, { mode: "all", q: "指数" });
+    const ids = parseFeed(xml, base).map(entry => entry.id);
+    expect(ids).toHaveLength(30);
+    expect(ids[0]).toBe("trendgap:34");
+    expect(ids.at(-1)).toBe("trendgap:5");
+  });
+
+  it("round-trips a targeted channel title and self URL with XML and URL punctuation", () => {
+    const q = `C++ R&D <chip> "' #1`;
+    const live = topic("punctuation", { title: q });
+    const xml = renderRssFeed({ fetchedAt, topics: [live] }, base + "?unrelated=1",
+      { mode: "all", gap: "tutorial", region: "cn", q });
+    expect(XMLValidator.validate(xml)).toBe(true);
+    expect(xml).toContain("关键词「C++ R&amp;D &lt;chip&gt; &quot;&apos; #1」");
+    expect(xml.match(/<atom:link [^>]+>/)?.[0]).toContain("&amp;");
+    const { channel } = new XMLParser({ ignoreAttributes: false }).parse(xml).rss;
+    expect(channel.title).toBe(`TrendGap Radar · 热点排行 · 求教程 · 中文社区 · 关键词「${q}」`);
+    const self = new URL(channel["atom:link"]["@_href"]);
+    expect(self.origin + self.pathname).toBe(base);
+    expect(Object.fromEntries(self.searchParams)).toEqual({ mode: "all", gap: "tutorial", region: "cn", q });
+    expect(parseFeed(xml, base)[0].title).toBe("【流速 50 · 缺口 60】" + q);
+  });
+
   it("round-trips literal markup, entities, URLs, categories, the full outline and all discussion lines", () => {
     const title = `Rust <T> & "' · &amp; 💡`;
     const live = topic("abc&def", { title, sourceIds: ["v2ex", "hackernews"], category: "R&D",

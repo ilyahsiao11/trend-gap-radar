@@ -386,7 +386,10 @@ export function RadarWorkspace() {
           <div id="radar-insights">
             {!data && busy ? <Loading/> : <RightRail topics={shown} keywords={words} keyword={keyword} onOpen={setDetail}
               onKeyword={value=>{setKeyword(value);setRailOpen(false);}} onRank={()=>navigate("ranking")}>
-              <WatchwordPanel radar={watch} matches={watchMatches} onSelect={value => { watch.setSelection(value); setRailOpen(false); }}/>
+              <WatchwordPanel radar={watch} matches={watchMatches} onSelect={value => {
+                watch.setSelection(value);
+                if (!value || value === "any") setRailOpen(false);
+              }}/>
             </RightRail>}
           </div>
         </div>}

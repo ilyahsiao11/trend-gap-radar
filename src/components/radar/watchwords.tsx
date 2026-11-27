@@ -5,6 +5,7 @@ import { Crosshair, Plus, X } from "lucide-react";
 import {
   addWatchword, readWatchwords, watchwordKey, watchwordLimit, writeWatchwords, type WatchFilter,
 } from "@/lib/client/watchwords";
+import { RssSubscription } from "./rss-subscription";
 import "./watchwords.css";
 
 export function useWatchwords() {
@@ -65,6 +66,7 @@ export function WatchwordPanel({ radar, matches, onSelect }: {
   const [draft, setDraft] = useState("");
   const [message, setMessage] = useState("");
   const { words, selection } = radar;
+  const selectedWord = selection && selection !== "any" ? selection.word : null;
   function add(event: FormEvent) {
     event.preventDefault();
     const error = radar.add(draft);
@@ -72,9 +74,10 @@ export function WatchwordPanel({ radar, matches, onSelect }: {
     if (!error) setDraft("");
   }
   return <section className="feed-rail-panel watchword-panel" aria-labelledby="watchword-heading">
-    <div className="feed-rail-head">
+    <div className="feed-rail-head watchword-heading">
       <h2 id="watchword-heading"><Crosshair size={15} aria-hidden="true" />关注词雷达</h2>
       <span className="watchword-capacity" title="最多可添加 12 个关注词">{words.length} / {watchwordLimit}</span>
+      {selectedWord && <RssSubscription key={selectedWord} filters={{ mode: "all", q: selectedWord }} />}
     </div>
     <form className="watchword-form" onSubmit={add}>
       <input aria-label="新关注词" placeholder="如 Claude、NAS、独立开发" value={draft}
