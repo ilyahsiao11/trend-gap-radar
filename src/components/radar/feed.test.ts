@@ -45,3 +45,18 @@ it.each(["claude agent", "Ｃｌａｕｄｅ　ａｇｅｎｔ"])("marks title a
   expect(marks(feed)).toEqual(["Claude", "agent", "ＡＧＥＮＴ", "Ｃｌａｕｄｅ"]);
   expect(marks(ranking)).toEqual(["Claude", "agent"]);
 });
+
+it.each(["feed", "ranking"])("makes the next page's %s title available for focus when the drawer closes", view => {
+  const topic = summarizeTopic("example", [{
+    id: "post", source: "devto", region: "overseas", publishedAt: null, title: "SQLite indexes",
+    url: "https://example.org/post", description: "", points: 0, comments: 0, tags: [],
+  }], 0);
+  const topics = Array.from({ length: 25 }, (_, index) => ({ ...topic, id: String(index + 1), title: `Topic ${index + 1}` }));
+  const common = { topics, cursor: { id: "25" }, suspendCursorFocus: true,
+    deltas: new Map(), savedStatuses: new Map(), highlights: highlightTerms("", "", null, []), onOpen: vi.fn() };
+  const html = renderToStaticMarkup(view === "feed"
+    ? createElement(Feed, { ...common, onSave: vi.fn() })
+    : createElement(Ranking, { ...common, sort: defaultRankingSort, onSort: vi.fn() }));
+  expect(html).toContain('data-topic-id="25" data-cursor="true"');
+  expect(html.match(/<button[^>]*aria-current="true"[^>]*>Topic 25<\/button>/g)).toHaveLength(1);
+});

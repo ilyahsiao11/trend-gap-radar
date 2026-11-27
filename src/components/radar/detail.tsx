@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { Bookmark, BookmarkCheck, Flame, MessageSquare, PencilLine, ThumbsUp, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Flame, MessageSquare, PencilLine, ThumbsUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
 import { statusLabels, writingStatuses, type WritingStatus } from "@/lib/client/library";
 import { discussionLabel, discussionUrl, gapLabels, isArchived, trendLabels, type IdeaTopic } from "@/lib/client/model";
@@ -14,6 +14,7 @@ import "./library.css";
 
 interface DetailProps {
   topic: IdeaTopic;
+  navigation?: { index: number; total: number; onStep: (direction: -1 | 1) => void };
   status?: WritingStatus;
   note: string;
   onClose: () => void;
@@ -28,9 +29,10 @@ interface DetailProps {
 
 const count = new Intl.NumberFormat("zh-CN");
 
-export function DetailDrawer({ topic, status, note, onClose, onSave, onNote, onStatus,
+export function DetailDrawer({ topic, navigation, status, note, onClose, onSave, onNote, onStatus,
   onGap, onCategory, onKeyword, keywordChoices = [] }: DetailProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const element = dialog.current;
     if (!element) return;
@@ -46,6 +48,16 @@ export function DetailDrawer({ topic, status, note, onClose, onSave, onNote, onS
       }
     };
   }, []);
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element?.open) return;
+    element.scrollTop = 0;
+    // A paging button can become disabled, or a focused link can leave with the previous topic.
+    const active = document.activeElement;
+    if (!active?.closest(".idea-dialog-header") || active.matches(":disabled")) {
+      title.current?.focus({ preventScroll: true });
+    }
+  }, [topic.id]);
 
   const archived = isArchived(topic);
   const items = archived ? [] : [topic.primaryItem, ...topic.relatedItems];
@@ -62,17 +74,31 @@ export function DetailDrawer({ topic, status, note, onClose, onSave, onNote, onS
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="idea-dialog-body">
       <header className="idea-dialog-header">
-        <span>话题详情</span>
+        <div className="idea-header-location">
+          <span>话题详情</span>
+          {navigation && navigation.total > 1 && navigation.index >= 0 && navigation.index < navigation.total &&
+            <div className="idea-pager" role="group" aria-label="连续浏览话题">
+              <button type="button" aria-label="上一条" aria-keyshortcuts="[" title="上一条（[）"
+                disabled={navigation.index === 0} onClick={() => navigation.onStep(-1)}>
+                <ChevronLeft size={16} aria-hidden="true" />
+              </button>
+              <span className="idea-pager-position" role="status" aria-atomic="true">{navigation.index + 1} / {navigation.total}</span>
+              <button type="button" aria-label="下一条" aria-keyshortcuts="]" title="下一条（]）"
+                disabled={navigation.index === navigation.total - 1} onClick={() => navigation.onStep(1)}>
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            </div>}
+        </div>
         <div className="idea-header-actions">
-          <CopyTopic topic={topic} />
+          <CopyTopic key={topic.id} topic={topic} />
           <button type="button" autoFocus className="idea-close" onClick={onClose} aria-label="关闭详情"><X size={19} /></button>
         </div>
       </header>
-      <div className="idea-dialog-content">
+      <div className="idea-dialog-content" key={topic.id}>
         <div className="idea-byline"><SourceDots ids={topic.sourceIds} /><span>{topic.sourceIds.map(id => sources[id].name).join("、")}</span>
           {archived && <time dateTime={topic.date}>{topic.date} 归档</time>}
         </div>
-        <h2 id="idea-detail-title">{topic.title}</h2>
+        <h2 id="idea-detail-title" ref={title} tabIndex={-1}>{topic.title}</h2>
         {((category && onCategory) || (type && onGap) || keywordChoices.length > 0) &&
           <div className="detail-chart-links" role="group" aria-label="筛选相关话题">
             {category && onCategory && <button onClick={() => onCategory(category)}>筛选领域 · {categoryLabels[category] ?? category}</button>}

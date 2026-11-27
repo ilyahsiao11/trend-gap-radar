@@ -26,7 +26,7 @@ const pageSize = 24;
 
 type TopicAction = (topic: TopicCluster) => void;
 type TopicList = { topics: TopicCluster[]; onOpen: TopicAction };
-type CursorProps = { cursor: { id: string } | null };
+type CursorProps = { cursor: { id: string } | null; suspendCursorFocus?: boolean };
 
 export function SourceDots({ ids }: { ids: SourceId[] }) {
   const label = "覆盖社区 · " + ids.map(id => sources[id].name).join("、");
@@ -189,7 +189,7 @@ function More({ remaining, onClick }: { remaining: number; onClick: () => void }
     加载更多（{remaining}）<ChevronDown size={14} /></button>;
 }
 
-function useCursorPage(topics: TopicCluster[], cursor: CursorProps["cursor"]) {
+function useCursorPage(topics: TopicCluster[], cursor: CursorProps["cursor"], suspendFocus: boolean) {
   const [limit, setLimit] = useState(pageSize);
   const cursorRef = useRef<HTMLButtonElement>(null);
   const index = cursor ? topics.findIndex(topic => topic.id === cursor.id) : -1;
@@ -198,21 +198,21 @@ function useCursorPage(topics: TopicCluster[], cursor: CursorProps["cursor"]) {
 
   useEffect(() => {
     const button = cursorRef.current;
-    if (!button || document.querySelector("dialog[open]")) return;
+    if (!button || suspendFocus || document.querySelector("dialog[open]")) return;
     button.focus({ preventScroll: true });
     button.closest("[data-topic-id]")?.scrollIntoView({
       block: "nearest", inline: "nearest",
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
-  }, [cursor]);
+  }, [cursor, suspendFocus]);
 
   return { limit, cursorRef, showMore: () => setLimit(size => size + pageSize) };
 }
 
-export function Feed({ topics, deltas, savedStatuses, highlights, onOpen, onSave, cursor }: TopicList & CursorProps & {
+export function Feed({ topics, deltas, savedStatuses, highlights, onOpen, onSave, cursor, suspendCursorFocus = false }: TopicList & CursorProps & {
   deltas: TopicDeltas; savedStatuses: SavedStatuses; highlights: HighlightTerms; onSave: TopicAction;
 }) {
-  const { limit, cursorRef, showMore } = useCursorPage(topics, cursor);
+  const { limit, cursorRef, showMore } = useCursorPage(topics, cursor, suspendCursorFocus);
   return <div className="feed-stream">
     {topics.slice(0, limit).map(topic => <TopicCard key={topic.id} topic={topic} delta={deltas.get(topic.id)} status={savedStatuses.get(topic.id)}
       highlights={highlights} onOpen={onOpen} onSave={onSave} cursorRef={topic.id === cursor?.id ? cursorRef : undefined} />)}
@@ -237,10 +237,10 @@ function SortHeading({ column, sort, onSort }: RankingControls & { column: Ranki
   </span>;
 }
 
-export function Ranking({ topics, deltas, savedStatuses, highlights, onOpen, cursor, sort, onSort }: TopicList & CursorProps & RankingControls & {
+export function Ranking({ topics, deltas, savedStatuses, highlights, onOpen, cursor, suspendCursorFocus = false, sort, onSort }: TopicList & CursorProps & RankingControls & {
   deltas: TopicDeltas; savedStatuses: SavedStatuses; highlights: HighlightTerms;
 }) {
-  const { limit, cursorRef, showMore } = useCursorPage(topics, cursor);
+  const { limit, cursorRef, showMore } = useCursorPage(topics, cursor, suspendCursorFocus);
   return <div className="feed-ranking">
     <div role="table" aria-label="飙升榜">
       <div className="feed-rank-columns feed-rank-head" role="row">

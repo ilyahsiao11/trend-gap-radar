@@ -578,3 +578,25 @@
   - Independently ran `npm test` (41/41 files, 534/534 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
   - Visually inspected `desktop-light.png` and `mobile-dark.png`: velocity flame + gap score badges, multi-source dots, status selector, single-item copy button, and multiline inline notes all render cleanly on both 1440px desktop and 390px mobile.
 - **Git Commit**: Committing Round 24 before dispatching Round 25.
+
+---
+
+## Round 25: Detail Drawer Rapid Triage (`[` / `]` & Prev/Next Header Controls)
+
+- **Dispatched At**: 2026-11-28 00:51 CST
+- **Queued Message ID**: `01a21deb-a523-7210-9087-a1f99ae8a21e`
+- **Baseline Rollout Lines**: 8030
+- **Directive Summary**:
+  1. Add compact prev/next (`‹` / `›`) buttons + tabular position counter (`2 / 155`) in Detail Drawer header when opened from `精选` or `飙升榜`.
+  2. Support `[` / `]` keyboard stepping while drawer is open (ignoring textarea focus), auto-scrolling drawer content to top, syncing background list cursor so closing drawer restores focus to the latest viewed item, and documenting in `?` shortcut help.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+### Round 25 Verification & Visual Critique
+- **Completed At**: 2026-11-28 00:57 CST (Rollout line 8237, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (41/41 files, 549/549 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
+  - Visually inspected `desktop-light.png` and `mobile-dark.png`: Detail Drawer rapid triage (`‹ 2 / 155 ›`, `[` / `]`), background auto-pagination past item 24, and focus restoration work seamlessly.
+- **Picky PM / Frontend Critique (Dispatched as Round 26)**:
+  1. Product Hunt RSS descriptions leak trailing `"Discussion | Link"` boilerplate (`mobile-dark.png`) — strip RSS boilerplate in `normalize.ts`.
+  2. In `desktop-light.png`, `2 / 155` inside the drawer stepper sits slightly tight against the `>` button's focus ring — add clean horizontal padding so 3-digit counts never touch the button outline.
+- **Git Commit**: Committing Round 25 before dispatching Round 26.

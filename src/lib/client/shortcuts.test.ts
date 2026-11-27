@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveTopicCursor, workspaceShortcut } from "./shortcuts";
+import { detailNeighbors, moveTopicCursor, workspaceShortcut } from "./shortcuts";
 
 const plainKey = {
   altKey: false, ctrlKey: false, metaKey: false, shiftKey: false,
@@ -63,6 +63,26 @@ describe("workspace shortcuts", () => {
     }
   });
 
+  it.each([["[", "detail-previous"], ["]", "detail-next"]])("uses %s only for a list-backed drawer", (key, action) => {
+    const event = { ...plainKey, key };
+    expect(workspaceShortcut(event, "detail", true)).toBe(action);
+    expect(workspaceShortcut({ ...event, repeat: true }, "detail", true)).toBe(action);
+    expect(workspaceShortcut(event, "detail", false)).toBeNull();
+    for (const scope of ["editor", "search", "dialog", "page", "control"] as const) {
+      expect(workspaceShortcut(event, scope, true)).toBeNull();
+    }
+    for (const guard of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true },
+      { isComposing: true }, { keyCode: 229 }, { defaultPrevented: true }]) {
+      expect(workspaceShortcut({ ...event, ...guard }, "detail", true)).toBeNull();
+    }
+  });
+
+  it("keeps native Escape and page actions out of drawer navigation", () => {
+    for (const key of ["Escape", "j", "k", "s", "c", "Enter", "/", "?", "1"]) {
+      expect(workspaceShortcut({ ...plainKey, key }, "detail", true)).toBeNull();
+    }
+  });
+
   it("ignores IME, repeated and modified keystrokes and already handled events", () => {
     const guards = [
       { isComposing: true }, { keyCode: 229 }, { repeat: true }, { defaultPrevented: true },
@@ -73,6 +93,29 @@ describe("workspace shortcuts", () => {
       expect(workspaceShortcut({ ...plainKey, ...guard, key: "Escape" }, "search")).toBeNull();
     }
     expect(workspaceShortcut({ ...plainKey, key: "5" }, "page")).toBeNull();
+  });
+});
+
+describe("detail reading sequence", () => {
+  const [first, middle, last] = [{ id: "c" }, { id: "a" }, { id: "b" }];
+  const ordered = [first, middle, last];
+
+  it("uses the current list order and exposes only the available direction at each end", () => {
+    expect(detailNeighbors(ordered, "c")).toEqual({ index: 0, total: 3, previous: null, next: middle });
+    expect(detailNeighbors(ordered, "a")).toEqual({ index: 1, total: 3, previous: first, next: last });
+    expect(detailNeighbors(ordered, "b")).toEqual({ index: 2, total: 3, previous: middle, next: null });
+  });
+
+  it("reads adjacent entries in a filtered list without including hidden topics", () => {
+    expect(detailNeighbors([first, last], "c")).toEqual({ index: 0, total: 2, previous: null, next: last });
+    expect(detailNeighbors([first, last], "a")).toBeNull();
+  });
+
+  it("omits navigation for standalone drawers, empty results and single matches", () => {
+    expect(detailNeighbors(null, "a")).toBeNull();
+    expect(detailNeighbors([], "a")).toBeNull();
+    expect(detailNeighbors([middle], "a")).toBeNull();
+    expect(detailNeighbors(ordered, null)).toBeNull();
   });
 });
 

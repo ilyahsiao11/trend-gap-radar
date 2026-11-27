@@ -2,12 +2,17 @@ export const shortcutViews = ["feed", "ranking", "digest", "library"] as const;
 
 type ShortcutEvent = Pick<KeyboardEvent,
   "key" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey" | "isComposing" | "keyCode" | "repeat" | "defaultPrevented">;
-type ShortcutScope = "page" | "control" | "search" | "editor" | "dialog";
+type ShortcutScope = "page" | "control" | "search" | "editor" | "dialog" | "detail";
 
 export function workspaceShortcut(event: ShortcutEvent, scope: ShortcutScope, listView = false) {
   const { key } = event;
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229
     || event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && key !== "?")) return null;
+  if (scope === "detail") {
+    if (listView && key === "[") return "detail-previous";
+    if (listView && key === "]") return "detail-next";
+    return null;
+  }
   if (event.repeat && key !== "j" && key !== "k") return null;
   if (scope === "search" && key === "Escape") return "blur-search";
   if (scope !== "page" && scope !== "control") return null;
@@ -28,4 +33,11 @@ export function moveTopicCursor(topics: readonly { id: string }[], cursorId: str
   const current = topics.findIndex(topic => topic.id === cursorId);
   if (current === -1) return topics[direction === 1 ? 0 : topics.length - 1].id;
   return topics[Math.max(0, Math.min(topics.length - 1, current + direction))].id;
+}
+
+export function detailNeighbors<T extends { id: string }>(topics: readonly T[] | null, id: string | null) {
+  if (!topics || topics.length < 2 || id === null) return null;
+  const index = topics.findIndex(topic => topic.id === id);
+  if (index < 0) return null;
+  return { index, total: topics.length, previous: topics[index - 1] ?? null, next: topics[index + 1] ?? null };
 }

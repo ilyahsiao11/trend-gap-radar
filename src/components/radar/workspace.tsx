@@ -10,7 +10,7 @@ import {
 import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { insightSlices } from "@/lib/client/insights";
 import { isGoldenTopic } from "@/lib/client/opportunity";
-import { moveTopicCursor, workspaceShortcut } from "@/lib/client/shortcuts";
+import { detailNeighbors, moveTopicCursor, workspaceShortcut } from "@/lib/client/shortcuts";
 import { copyText } from "@/lib/client/clipboard";
 import { savedStatusesById, topicBriefMarkdown } from "@/lib/client/library";
 import { hidePublishedKey, readHidePublished, writeHidePublished } from "@/lib/client/preferences";
@@ -193,6 +193,15 @@ export function RadarWorkspace() {
     if (view === "feed") return sortFeaturedTopics(shown, feedSort);
     return view === "ranking" ? sortRankingTopics(shown, rankSort) : shown;
   }, [shown, view, feedSort, rankSort]);
+  const neighbors = detailNeighbors(listView ? orderedTopics : null, detail?.id ?? null);
+  function openListTopic(topic: TopicCluster) {
+    setDetail(topic);
+    setCursor({ id: topic.id });
+  }
+  function stepDetail(direction: -1 | 1) {
+    const next = direction === 1 ? neighbors?.next : neighbors?.previous;
+    if (next) openListTopic(next);
+  }
   const cursorTopic = listView && cursor ? orderedTopics.find(topic => topic.id === cursor.id) : undefined;
   useEffect(() => {
     if (cursor && !cursorTopic) setCursor(null);
@@ -283,11 +292,17 @@ export function RadarWorkspace() {
     const editing = target?.closest("input, textarea, select, [role=textbox], [role=combobox]")
       || (target instanceof HTMLElement && target.isContentEditable);
     const control = target?.closest("button, a[href], summary, [role=button], [role=link], [role=switch]");
-    const scope = helpOpen || detail || document.querySelector("dialog[open]") ? "dialog"
+    const inReader = !helpOpen && neighbors && target?.closest("dialog.idea-dialog[open]")
+      && (!editing || target?.matches('input[type="radio"]'));
+    const scope = inReader ? "detail" : helpOpen || detail || document.querySelector("dialog[open]") ? "dialog"
       : search && target === search ? "search" : editing ? "editor" : control ? "control" : "page";
     const action = workspaceShortcut(event, scope, listView);
     if (!action) return;
     switch (action) {
+      case "detail-next":
+      case "detail-previous":
+        stepDetail(action === "detail-next" ? 1 : -1);
+        break;
       case "cursor-next":
       case "cursor-previous":
         if (!orderedTopics.length) return;
@@ -299,7 +314,7 @@ export function RadarWorkspace() {
         break;
       case "open-topic":
         if (!cursorTopic) return;
-        setDetail(cursorTopic);
+        openListTopic(cursorTopic);
         break;
       case "toggle-save":
         if (!cursorTopic) return;
@@ -352,7 +367,7 @@ export function RadarWorkspace() {
         goldenCount={counts.golden} goldenSelected={filter === "golden"}
         onToggleGolden={() => chooseFeaturedFilter("golden")}
         category={category} gap={gap} selectedId={detail?.id ?? null} onKeyword={setKeyword}
-        onCategory={setCategory} onGap={setGap} onOpen={setDetail} />}
+        onCategory={setCategory} onGap={setGap} onOpen={openListTopic} />}
       {library.error && <p className="source-notice" role="status"><CircleAlert size={14}/>{library.error}</p>}
       <div className={onFeed?"content-grid with-rail":"content-grid"}>
         <div className="content-body">
@@ -376,15 +391,15 @@ export function RadarWorkspace() {
                 event.preventDefault();
                 navigate("digest");
               }}>查看最近日报</a>}</section> :
-            onFeed ? <Feed topics={orderedTopics} deltas={deltas} cursor={cursor} highlights={highlights} savedStatuses={savedStatuses} onOpen={setDetail} onSave={save}/> :
-              <Ranking topics={orderedTopics} deltas={deltas} cursor={cursor} highlights={highlights} savedStatuses={savedStatuses} sort={rankSort} onSort={changeRankSort} onOpen={setDetail}/>}
+            onFeed ? <Feed topics={orderedTopics} deltas={deltas} cursor={cursor} suspendCursorFocus={!!detail} highlights={highlights} savedStatuses={savedStatuses} onOpen={openListTopic} onSave={save}/> :
+              <Ranking topics={orderedTopics} deltas={deltas} cursor={cursor} suspendCursorFocus={!!detail} highlights={highlights} savedStatuses={savedStatuses} sort={rankSort} onSort={changeRankSort} onOpen={openListTopic}/>}
         </div>
         {onFeed && <div className="right-column" data-expanded={railOpen}>
           <button type="button" className="mobile-rail-toggle" aria-expanded={railOpen} aria-controls="radar-insights" onClick={()=>setRailOpen(value=>!value)}>
             <TrendingUp size={15}/>热点 Top 5 与飙升词<ChevronDown size={15}/>
           </button>
           <div id="radar-insights">
-            {!data && busy ? <Loading/> : <RightRail topics={shown} keywords={words} keyword={keyword} onOpen={setDetail}
+            {!data && busy ? <Loading/> : <RightRail topics={shown} keywords={words} keyword={keyword} onOpen={openListTopic}
               onKeyword={value=>{setKeyword(value);setRailOpen(false);}} onRank={()=>navigate("ranking")}>
               <WatchwordPanel radar={watch} matches={watchMatches} onSelect={value => {
                 watch.setSelection(value);
@@ -399,6 +414,7 @@ export function RadarWorkspace() {
     <div className="shortcut-notice" role="status">{shortcutNotice?.text}</div>
     {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
     {detail && <DetailDrawer topic={detail} status={selectedEntry?.status} note={selectedEntry?.note ?? ""} onClose={()=>setDetail(null)}
+      navigation={neighbors ? { index: neighbors.index, total: neighbors.total, onStep: stepDetail } : undefined}
       onSave={save} onNote={note} onStatus={library.setStatus}
       onCategory={listView ? value => { setCategory(value); setDetail(null); } : undefined}
       keywordChoices={listView && !isArchived(detail) ? words.map(word => word.term).filter(term => detail.keywords.includes(term)).slice(0, 3) : []}
