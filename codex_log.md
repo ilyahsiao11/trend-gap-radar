@@ -600,3 +600,24 @@
   1. Product Hunt RSS descriptions leak trailing `"Discussion | Link"` boilerplate (`mobile-dark.png`) — strip RSS boilerplate in `normalize.ts`.
   2. In `desktop-light.png`, `2 / 155` inside the drawer stepper sits slightly tight against the `>` button's focus ring — add clean horizontal padding so 3-digit counts never touch the button outline.
 - **Git Commit**: Committing Round 25 before dispatching Round 26.
+
+---
+
+## Round 26: Product Hunt RSS Boilerplate Stripping & Detail Drawer 3-Digit Stepper Spacing Polish
+
+- **Dispatched At**: 2026-11-28 00:58 CST
+- **Queued Message ID**: `01a21df1-910d-7461-bb95-9e8dec2253c9`
+- **Baseline Rollout Lines**: 8237
+- **Directive Summary**:
+  1. Strip trailing Product Hunt RSS boilerplate (`Discussion | Link`, `Discussion · Link`, standalone trailing `Comments`) without harming normal prose containing "discussion" or "link".
+  2. Add clean horizontal padding inside Detail Drawer stepper so 3-digit counts (`155 / 155`) never touch arrow focus rings on desktop or 390px mobile.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome checks.
+
+### Round 26 Verification & Results
+- **Completed At**: 2026-11-28 01:03 CST (Rollout line 8454, `task_complete`)
+- **Highlights**:
+  - Stripped trailing Product Hunt RSS boilerplate (`Discussion | Link`, `Discussion · Link`, standalone trailing `Comments`) across fetchers, parser, and legacy snapshot display (0/50 leaks on real PH Atom archive).
+  - Added 12px horizontal padding in Detail Drawer stepper so `155 / 155` maintains 8px clean clearance from arrow focus rings on desktop & 390px mobile.
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (41/41 files, 565/565 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 26 before dispatching Round 27.

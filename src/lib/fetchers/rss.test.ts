@@ -6,6 +6,25 @@ const base = "https://example.org/feed";
 const now = Date.parse("2026-06-13T12:00:00Z");
 
 describe("RSS and Atom", () => {
+  it("reads the Product Hunt Atom tagline for Claude-Mem without the trailing navigation paragraph", () => {
+    const xml = `<feed><entry><title>Claude-Mem Cloud Sync</title><link href="/products/claude-mem"/>
+      <content type="html">&lt;p&gt;Switch devices. Keep your AI agents' memory.&lt;/p&gt;
+        &lt;p&gt;&lt;a href="/discussion"&gt;Discussion&lt;/a&gt;
+        | &lt;a href="/r/p/1331659"&gt;Link&lt;/a&gt;&lt;/p&gt;</content></entry></feed>`;
+    expect(parseFeed(xml, "https://www.producthunt.com/feed")[0]).toMatchObject({
+      title: "Claude-Mem Cloud Sync", description: "Switch devices. Keep your AI agents' memory.",
+    });
+  });
+
+  it("cleans external RSS descriptions while preserving the title, category and words inside a sentence", () => {
+    const xml = `<rss><channel><item><title>Discussion | Link</title><link>/guide</link>
+      <description><![CDATA[<p>Follow the link for discussion and comments</p>
+        <p><a href="/comments">Comments</a></p>]]></description><category>Comments</category></item></channel></rss>`;
+    expect(parseFeed(xml, base)[0]).toMatchObject({
+      title: "Discussion | Link", description: "Follow the link for discussion and comments", tags: ["Comments"],
+    });
+  });
+
   it("reads RSS CDATA, encoded HTML, named entities, relative links and RFC dates", () => {
     const xml = `<rss version="2.0"><channel><item>
       <title><![CDATA[Tools &amp; tips &mdash; A]]></title><link>/story?q=a&amp;b=2</link>

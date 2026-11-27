@@ -1,4 +1,5 @@
 import type { SourceItem } from '../types';
+import { stripRssFooter } from '../rss-summary';
 import { extractKeywords } from './keywords';
 
 type Alias = readonly [id: string, names: RegExp];
@@ -68,7 +69,7 @@ export function resonanceSignals(item: SourceItem) {
   // Product Hunt usually publishes only a name in the title. Its tagline is
   // editorial evidence too. Other feeds' prose and tags often list incidental tools.
   const headline = item.source === 'producthunt'
-    ? item.title + ' ' + item.description.split(/\bDiscussion\s*\|\s*Link\b/iu)[0].slice(0, 180)
+    ? item.title + ' ' + stripRssFooter(item.description).slice(0, 180)
     : item.title;
   const text = headline.normalize('NFKC').toLowerCase().replace(/[‐‑‒–—]/gu, '-')
     .replace(/https?:\/\/\S+/gu, ' ');

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Flame, MessageSquare, PencilLine, ThumbsUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
 import { statusLabels, writingStatuses, type WritingStatus } from "@/lib/client/library";
-import { discussionLabel, discussionUrl, gapLabels, isArchived, trendLabels, type IdeaTopic } from "@/lib/client/model";
+import { discussionLabel, discussionUrl, gapLabels, isArchived, itemDescription, trendLabels, type IdeaTopic } from "@/lib/client/model";
 import { contentOutline } from "@/lib/client/outline";
 import type { GapType } from "@/lib/types";
 import { categoryLabels, GapBadge, SourceDots, Sparkline } from "./feed";
@@ -60,6 +60,7 @@ export function DetailDrawer({ topic, navigation, status, note, onClose, onSave,
   }, [topic.id]);
 
   const archived = isArchived(topic);
+  const description = archived ? "" : itemDescription(topic.primaryItem);
   const items = archived ? [] : [topic.primaryItem, ...topic.relatedItems];
   const points = items.reduce((total, item) => total + item.points, 0);
   const comments = items.reduce((total, item) => total + item.comments, 0);
@@ -105,7 +106,7 @@ export function DetailDrawer({ topic, navigation, status, note, onClose, onSave,
             {type && onGap && <button onClick={() => onGap(type)}>筛选缺口 · {gapLabels[type]}</button>}
             {onKeyword && keywordChoices.map(term => <button key={term} onClick={() => onKeyword(term)}>#{term}</button>)}
           </div>}
-        {!archived && topic.primaryItem.description && <p className="idea-description">{topic.primaryItem.description}</p>}
+        {description && <p className="idea-description">{description}</p>}
         <section className="idea-breakdown" aria-label="增速拆解">
           <h3>增速拆解</h3>
           <dl className="idea-metrics">

@@ -2,7 +2,8 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { writingStatuses, type WritingStatus } from "@/lib/client/library";
-import type { ArchivedTopic } from "@/lib/client/model";
+import type { ArchivedTopic, IdeaTopic } from "@/lib/client/model";
+import { summarizeTopic } from "@/lib/engine/summary";
 import { DetailDrawer } from "./detail";
 
 const topic: ArchivedTopic = {
@@ -11,11 +12,24 @@ const topic: ArchivedTopic = {
   gapType: null, gapScore: 0, gapReason: "",
 };
 
-function renderDrawer(status?: WritingStatus, entry = topic, navigation?: ComponentProps<typeof DetailDrawer>["navigation"]) {
+function renderDrawer(status?: WritingStatus, entry: IdeaTopic = topic, navigation?: ComponentProps<typeof DetailDrawer>["navigation"]) {
   return renderToStaticMarkup(createElement(DetailDrawer, {
     topic: entry, status, note: "", navigation, onClose: vi.fn(), onSave: vi.fn(), onNote: vi.fn(), onStatus: vi.fn(),
   }));
 }
+
+it("cleans the stored Product Hunt summary in the drawer body and the original-post label", () => {
+  const stored = summarizeTopic("cloud-sync", [{
+    source: "producthunt", region: "overseas", id: "ph-sync", title: "Claude-Mem Cloud Sync",
+    description: "Switch devices. Keep your AI agents' memory. Discussion | Link",
+    url: "https://www.producthunt.com/products/claude-mem", publishedAt: null, tags: [], points: 0, comments: 0,
+  }], 0);
+  const html = renderDrawer(undefined, stored);
+  expect(html).toContain('class="idea-description">Switch devices.');
+  expect(html).toContain("memory.</p>");
+  expect(html).toContain("Claude-Mem Cloud Sync · Switch devices.");
+  expect(html).not.toContain("Discussion | Link");
+});
 
 describe("writing status in the topic drawer", () => {
   it("shows notes but hides writing status until a topic is saved", () => {

@@ -1,3 +1,5 @@
+import { sources } from "../../config/sources";
+import { stripRssFooter } from "../rss-summary";
 import type { GapType, SourceId, SourceItem, TopicCluster, TrendStatus } from "../types";
 
 export interface ArchivedTopic {
@@ -17,10 +19,15 @@ export interface ArchivedTopic {
 export type IdeaTopic = TopicCluster | ArchivedTopic;
 export const isArchived = (topic: IdeaTopic): topic is ArchivedTopic => "archived" in topic;
 
+// Saved topics and older snapshots may still contain feed navigation links.
+export function itemDescription(item: SourceItem) {
+  return sources[item.source].type === "rss" ? stripRssFooter(item.description) : item.description;
+}
+
 // Product Hunt often supplies only a product name as its headline.
 export function discussionLabel(item: SourceItem) {
   if (item.source !== "producthunt") return item.title;
-  const tagline = item.description.replace(/\s*Discussion\s*\|\s*Link\s*$/iu, "").trim();
+  const tagline = itemDescription(item).trim();
   if (!tagline || tagline === item.title) return item.title;
   return item.title + " · " + (tagline.length > 120 ? tagline.slice(0, 119).trimEnd() + "…" : tagline);
 }

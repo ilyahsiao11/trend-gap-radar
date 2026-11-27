@@ -1,7 +1,7 @@
 import { XMLParser } from "fast-xml-parser";
 import { decode } from "he";
 import { radarFeedGenerator } from "../rss-format";
-import { parseTime, plainText, webUrl } from "./normalize";
+import { parseTime, plainText, summaryText, webUrl } from "./normalize";
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -61,7 +61,7 @@ export function parseFeed(xml: string, baseUrl: string, now = Date.now()): FeedE
     const rawDescription = text(entry.summary ?? entry.description ?? entry.content ?? entry.encoded);
     const description = radarFeed
       ? decode(decode(rawDescription).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, ""))
-      : plainText(rawDescription).slice(0, 1200);
+      : summaryText(rawDescription, "rss");
     const rawId = text(entry.id ?? entry.guid);
     return [{
       id: (radarFeed ? decode(rawId) : rawId) || url,

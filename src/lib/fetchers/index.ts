@@ -1,6 +1,6 @@
 import { sources, subreddits } from "../../config/sources";
 import type { SourceHealth, SourceId, SourceItem } from "../types";
-import { parseTime, plainText, webUrl } from "./normalize";
+import { parseTime, plainText, summaryText, webUrl } from "./normalize";
 import { parseFeed } from "./rss";
 
 type Fetch = typeof fetch;
@@ -92,7 +92,7 @@ function item(source: SourceId, fields: {
   if (!title || !url) return [];
   return [{
     id: `${source}:${fields.id || url}`, source, region: sources[source].region, title, url,
-    description: plainText(fields.description).slice(0, 1200),
+    description: summaryText(fields.description, "json"),
     publishedAt: parseTime(fields.publishedAt), points: count(fields.points), comments: count(fields.comments),
     tags: (fields.tags ?? []).map(plainText).filter(Boolean),
   }];

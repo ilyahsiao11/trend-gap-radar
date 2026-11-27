@@ -12,7 +12,7 @@ import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import type { TopicDelta, TopicDeltas } from "@/lib/client/deltas";
 import { nextRankingSort, type RankingSort, type RankingSortKey } from "@/lib/client/filters";
 import { saveButtonLabel, statusLabels, type SavedStatuses, type WritingStatus } from "@/lib/client/library";
-import { categoryLabels, discussionLabel, discussionUrl, gapLabels, trendLabels } from "@/lib/client/model";
+import { categoryLabels, discussionLabel, discussionUrl, gapLabels, itemDescription, trendLabels } from "@/lib/client/model";
 import { splitHighlights, type HighlightTerms } from "@/lib/client/highlight";
 import { CopyTopic } from "./copy-topic";
 import { DiscussionLink } from "./discussion-link";
@@ -115,8 +115,8 @@ function RelatedDiscussion({ topic }: { topic: TopicCluster }) {
 }
 
 function compactSummary(topic: TopicCluster) {
-  const { description: original, title } = topic.primaryItem;
-  const description = original.trim().replace(/\s+/g, " ");
+  const { title } = topic.primaryItem;
+  const description = itemDescription(topic.primaryItem).trim().replace(/\s+/g, " ");
   if (description && description.toLowerCase() !== title.toLowerCase()) {
     return description.length > 210 ? description.slice(0, 209).trimEnd() + "…" : description;
   }

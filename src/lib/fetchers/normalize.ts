@@ -1,6 +1,7 @@
 import { decode } from "he";
 import { Lexer, type Token, type Tokens } from "marked";
 import { httpUrl } from "../http-url";
+import { stripRssFooter } from "../rss-summary";
 
 function tokenText(token: Token): string {
   if (token.type === "list") return (token as Tokens.List).items.map(tokenText).join(" ");
@@ -19,7 +20,7 @@ function tokenText(token: Token): string {
 const htmlTag = /<\/?([a-z][\w:-]*)(?:\s+(?:"[^"]*"|'[^']*'|[^<>'"])*)?\s*\/?>/gi;
 const blockTag = /^(?:address|article|aside|blockquote|br|dd|details|div|dl|dt|figcaption|figure|footer|h[1-6]|header|hr|li|main|ol|p|pre|section|summary|table|td|th|tr|ul)$/i;
 
-export function plainText(value: unknown): string {
+function textBlocks(value: unknown): string {
   if (typeof value !== "string") return "";
   const source = decode(decode(value))
     .replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
@@ -32,7 +33,20 @@ export function plainText(value: unknown): string {
     // Some feeds flatten the newline between an emphasized label and its list.
     .replace(/(\*\*|__)[ \t]*[-+•][ \t]+/g, "$1\n- ")
     .replace(/^[ \t]*[•●][ \t]+/gm, "- ");
-  return Lexer.lex(source).map(tokenText).join(" ").replace(/\s+/gu, " ").trim();
+  return Lexer.lex(source).map(tokenText).join("\n");
+}
+
+function compact(text: string) {
+  return text.replace(/\s+/gu, " ").trim();
+}
+
+export function plainText(value: unknown): string {
+  return compact(textBlocks(value));
+}
+
+export function summaryText(value: unknown, format: "rss" | "json"): string {
+  const text = textBlocks(value);
+  return compact(format === "rss" ? stripRssFooter(text) : text).slice(0, 1200);
 }
 
 export function webUrl(value: unknown, base: string): string | null {

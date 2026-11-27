@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plainText, webUrl } from "./normalize";
+import { plainText, summaryText, webUrl } from "./normalize";
 
 describe("feed URL normalization", () => {
   const base = "https://feed.example/news/index.xml";
@@ -40,5 +40,36 @@ describe("feed text normalization", () => {
   it("preserves meaningful technical and numeric punctuation", () => {
     const raw = "2-3k 相机、C#、C++、model_name、Vec&lt;T&gt;、Result&lt;Item&gt; 和 2 * 3";
     expect(plainText(raw)).toBe("2-3k 相机、C#、C++、model_name、Vec<T>、Result<Item> 和 2 * 3");
+  });
+});
+
+describe("RSS summary footers", () => {
+  it.each(["Discussion | Link", "Discussion · Link", "DISCUSSION|LINK"])("strips the complete %s pair from a tagline", footer => {
+    expect(summaryText(`Keep the discussion and share the link. ${footer}`, "rss"))
+      .toBe("Keep the discussion and share the link.");
+  });
+
+  it.each([
+    ["Tagline without punctuation<br><a href='/comments'>Comments</a>", "Tagline without punctuation"],
+    ["A short tagline | Comments", "A short tagline"],
+    ["A short tagline. Comments", "A short tagline."],
+    ["Comments", ""],
+  ])("removes an isolated comment footer from %s", (summary, expected) => {
+    expect(summaryText(summary, "rss")).toBe(expected);
+  });
+
+  it.each([
+    "Join the discussion or send the link",
+    "We track reader comments",
+    "This Discussion | Link label appears in the settings.",
+    "PostDiscussion | Link",
+  ])("preserves prose in %s", summary => {
+    expect(summaryText(summary, "rss")).toBe(summary);
+  });
+
+  it("strips the footer before the 1200-character cutoff and keeps the JSON summary contract", () => {
+    const body = "a".repeat(1196);
+    expect(summaryText(body + " Discussion | Link", "rss")).toBe(body);
+    expect(summaryText("Product note. Comments", "json")).toBe("Product note. Comments");
   });
 });

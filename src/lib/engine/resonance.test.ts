@@ -41,6 +41,14 @@ describe('cross-platform entity resonance', () => {
     expect([...match.sourceIds].sort()).toEqual(['devto', 'producthunt']);
   });
 
+  it('keeps product evidence after an inline reference to the Discussion | Link menu', () => {
+    const feature = post('devto', 'a', 'Claude Code session sync');
+    const listing = post('producthunt', 'b', 'Hub', {
+      description: 'Open the Discussion | Link menu to sync Claude Code sessions. Discussion · Link',
+    });
+    expect(clusterTopics([feature, listing], now)[0].resonance?.entity).toBe('Claude Code');
+  });
+
   it.each([
     ['AI app changes everything', 'AI app for iOS'],
     ['How much does an Android phone cost?', '安卓系统画面渲染机制'],
