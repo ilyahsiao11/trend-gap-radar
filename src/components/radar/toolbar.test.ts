@@ -1,0 +1,64 @@
+import { createElement, type ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { sourcesForPreset } from "@/lib/client/source-presets";
+import type { RadarUrlState } from "@/lib/client/url-state";
+import { Toolbar } from "./toolbar";
+
+const ranking: RadarUrlState = {
+  view: "ranking", mode: "all", featured: null, gap: null, keyword: "", q: "",
+};
+
+function renderToolbar(state: RadarUrlState, overrides: Partial<ComponentProps<typeof Toolbar>> = {}) {
+  return renderToStaticMarkup(createElement(Toolbar, {
+    shareState: state, counts: { golden: 12, resonance: 4, new: 3 }, hasNewTopics: true,
+    enabled: sourcesForPreset("all"), total: 37, searchRef: { current: null }, chartFilters: [],
+    watch: { words: [], add: vi.fn() }, onClear: vi.fn(), onQuery: vi.fn(), onMode: vi.fn(),
+    onFilter: vi.fn(), onHidePublished: vi.fn(), ...overrides,
+  }));
+}
+
+describe("shared topic toolbar", () => {
+  it("shows both live counts beside the four ranking shortcuts, leaving the headers in charge of sorting", () => {
+    const html = renderToolbar(ranking);
+    for (const label of ["全部", "仅看内容缺口", "海外社区", "中文社区"]) {
+      expect(html).toContain('>' + label + '</button>');
+    }
+    expect(html).toContain('黄金选题 <span class="filter-count">12</span>');
+    expect(html).toContain('跨平台共振 <span class="filter-count">4</span>');
+    expect(html).not.toContain("新上榜");
+    expect(html).not.toContain("精选排序");
+    expect(html).not.toContain('class="filter-summary"');
+  });
+
+  it.each([["golden", "黄金选题", 12], ["resonance", "跨平台共振", 4]] as const)(
+    "marks the selected %s pill and describes the shareable ranking view", (featured, label, total) => {
+      const html = renderToolbar({ ...ranking, featured, mode: "cn" }, { total });
+      expect(html).toContain('aria-pressed="true">' + label + ' <span');
+      expect(html).toContain('aria-pressed="true">中文社区</button>');
+      expect(html).toContain('aria-pressed="false">全部</button>');
+      expect(html).toContain(`中文社区 / ${label}</span>`);
+      expect(html).toContain(`aria-live="polite">${total} 条</span>`);
+      expect(html).toContain("复制当前筛选链接");
+      expect(html).toContain("清除筛选");
+    },
+  );
+
+  it("keeps a zero-result ranking selection visible, active and clearable after source changes", () => {
+    const html = renderToolbar({ ...ranking, featured: "resonance" }, {
+      counts: { golden: 1, resonance: 0, new: 0 }, total: 0, enabled: ["v2ex"],
+    });
+    expect(html).toContain('data-empty="true" aria-pressed="true">跨平台共振 <span class="filter-count">0</span>');
+    expect(html).toContain("跨平台共振 / V2EX");
+    expect(html).toContain("清除筛选");
+  });
+
+  it("keeps the incremental shortcut and editorial sort on the featured page", () => {
+    const html = renderToolbar({ ...ranking, view: "feed", featured: "new" }, {
+      feedSorting: { value: "gap", change: vi.fn() },
+    });
+    expect(html).toContain('aria-pressed="true">新上榜 <span class="filter-count">(3)</span>');
+    expect(html).toContain('aria-label="精选排序"');
+    expect(html).toContain('<option value="gap" selected="">按缺口分</option>');
+  });
+});

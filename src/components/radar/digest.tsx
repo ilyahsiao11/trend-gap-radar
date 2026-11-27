@@ -12,7 +12,7 @@ import { gapTypes } from "@/lib/client/gap-distribution";
 import { statusLabels, type SavedStatuses, type WritingStatus } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
-import { GapBadge, Score, SourceDots } from "./feed";
+import { GapBadge, ResonanceBadge, Score, SourceDots } from "./feed";
 import { GapDistribution } from "./charts/distribution";
 import { RssSubscription } from "./rss-subscription";
 import "./digest.css";
@@ -42,6 +42,9 @@ function DigestCard({ entry, date, gapType, lead = false, status, onOpen, onSave
   entry: DigestTopic; date: string; gapType: GapType | null; lead?: boolean; status?: WritingStatus;
 } & Pick<DigestProps, "onOpen" | "onSave">) {
   const topic = archiveDetail(entry, date, gapType);
+  // Summary-only archives preserve the primary source first in sourceIds.
+  const primarySource = entry.snapshot?.topic.primaryItem.source ?? topic.sourceIds[0];
+  const resonance = entry.snapshot?.topic.resonance;
   const SaveIcon = status ? BookmarkCheck : Bookmark;
   const saveLabel = status ? statusLabels[status] : "收藏";
   return <article className="digest-entry" data-topic-id={entry.id}>
@@ -50,9 +53,14 @@ function DigestCard({ entry, date, gapType, lead = false, status, onOpen, onSave
       <strong>{entry.title}</strong>
       {!lead && <span className="digest-pitch">{entry.gapReason}</span>}
       <span className={lead ? "digest-lead-meta" : "digest-entry-meta"}>
-        <SourceDots ids={entry.sourceIds} />
-        {lead ? <><span>流速</span><Score value={entry.velocityScore} /></>
-          : <span>缺口分 <b>{entry.gapScore}</b></span>}
+        <span className="digest-sources">
+          <SourceDots ids={topic.sourceIds} />
+          <span>{sources[primarySource].name}{topic.sourceIds.length > 1 && ` 等 ${topic.sourceIds.length} 个平台`}</span>
+        </span>
+        {resonance && <ResonanceBadge entity={resonance.entity} />}
+        <span className="digest-metric">
+          {lead ? <>流速 <Score value={entry.velocityScore} /></> : <>缺口分 <b>{entry.gapScore}</b></>}
+        </span>
       </span>
     </button>
     <button type="button" className="digest-save" aria-pressed={Boolean(status)}

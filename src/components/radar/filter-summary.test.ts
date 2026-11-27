@@ -34,6 +34,14 @@ describe("copying the active filter link", () => {
     expect(writeText).toHaveBeenCalledExactlyOnceWith(site + "/?tab=ranking&source=zhihu#review");
   });
 
+  it.each(["golden", "resonance"])("copies the active %s ranking instead of the previous feed address", async filter => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const state = parseUrlState(new URL("/?tab=ranking&filter=" + filter, site));
+    await copyFilterLink(new URL("/?filter=new#review", site), state);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(site + "/?tab=ranking&filter=" + filter + "#review");
+  });
+
   it("copies enough information to reopen a multi-source view with different local preferences", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });

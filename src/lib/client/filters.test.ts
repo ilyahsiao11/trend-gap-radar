@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { insightSlices } from "./insights";
-import { detailNeighbors } from "./shortcuts";
+import { detailNeighbors, moveTopicCursor } from "./shortcuts";
 import type { TopicDeltas } from "./deltas";
 import type { WritingStatus } from "./library";
 import type { SourceId, SourceItem } from "../types";
@@ -229,6 +229,37 @@ describe("featured pills", () => {
     expect(filterFeaturedTopics(visible, "new", deltas).map(topic => topic.id)).toEqual([edge.id]);
     const missing = filterTopics(visible, "all", "missing", "");
     expect(featuredCounts(missing, deltas).new).toBe(0);
+  });
+});
+
+describe("ranking opportunity filters", () => {
+  const edge = { ...shared, id: "edge", velocityScore: 50, gapScore: 55, heatIndex: 85 };
+  const fast = { ...solo, id: "fast", velocityScore: 89, gapScore: 75, heatIndex: 33 };
+  const echo = { ...shared, id: "echo", velocityScore: 35, gapScore: 87, heatIndex: 95 };
+  const topics = [echo, fast, edge];
+
+  it.each([
+    ["golden", "velocity", ["fast", "edge"]],
+    ["golden", "platforms", ["edge", "fast"]],
+    ["golden", "heat", ["edge", "fast"]],
+    ["resonance", "velocity", ["edge", "echo"]],
+    ["resonance", "platforms", ["edge", "echo"]],
+    ["resonance", "heat", ["echo", "edge"]],
+  ] as const)("keeps the %s chip, %s descending order and keyboard sequence in agreement", (filter, key, ids) => {
+    const shown = sortRankingTopics(filterFeaturedTopics(topics, filter), { key, direction: "desc" });
+    expect(shown.map(topic => topic.id)).toEqual(ids);
+    expect(featuredCounts(topics)[filter]).toBe(shown.length);
+    expect(moveTopicCursor(shown, null, 1)).toBe(ids[0]);
+    expect(moveTopicCursor(shown, ids[0], 1)).toBe(ids[1]);
+    expect(detailNeighbors(shown, ids[1])?.previous?.id).toBe(ids[0]);
+  });
+
+  it("updates ranking counts when a single community remains and a prior resonance no longer qualifies", () => {
+    const projected = projectTopics(topics, ["v2ex"], now);
+    const eligible = filterTopics(projected, "cn", "复制", "");
+    expect(eligible).toHaveLength(2);
+    expect(featuredCounts(eligible).resonance).toBe(0);
+    expect(sortRankingTopics(filterFeaturedTopics(eligible, "resonance"))).toEqual([]);
   });
 });
 

@@ -44,6 +44,10 @@ export function GapBadge({ type }: { type: GapType }) {
   </span>;
 }
 
+export function ResonanceBadge({ entity }: { entity: string }) {
+  return <span className="feed-rank-resonance" title={`跨平台共振 · ${entity}`}>共振</span>;
+}
+
 function NewBadge() {
   return <span className="feed-new" role="img" aria-label="新上榜" title="新上榜">新</span>;
 }
@@ -311,7 +315,7 @@ export function Ranking({ topics, deltas, savedStatuses, highlights, onOpen, cur
             </button>
             {(topic.gapType || topic.resonance) && <span className="feed-rank-badges">
               {topic.gapType && <GapBadge type={topic.gapType} />}
-              {topic.resonance && <span className="feed-rank-resonance" title={`跨平台共振 · ${topic.resonance.entity}`}>共振</span>}
+              {topic.resonance && <ResonanceBadge entity={topic.resonance.entity} />}
             </span>}
           </span>
           <span role="cell" className="feed-rank-sources"><SourceDots ids={topic.sourceIds} />{topic.sourceIds.length} 个平台</span>

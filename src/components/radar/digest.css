@@ -24,7 +24,10 @@
 .digest-lead:hover, .digest-pick:hover { background: var(--soft); }
 .digest-lead-label { font-size: 12px; font-weight: 650; color: var(--muted); }
 .digest-lead strong { font-size: clamp(19px, 2.2vw, 27px); line-height: 1.35; letter-spacing: -.025em; overflow-wrap: anywhere; }
-.digest-lead-meta, .digest-entry-meta { min-height: 26px; padding-inline-end: 6em; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.digest-lead-meta, .digest-entry-meta { flex-wrap: wrap; gap: 4px 8px; min-height: 26px; padding-inline-end: 6em; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.digest-sources, .digest-metric { display: inline-flex; align-items: center; gap: 5px; }
+.digest-sources { flex-wrap: wrap; }
+.digest-sources > span, .digest-metric { white-space: nowrap; }
 .digest-save { position: absolute; inset-inline-end: 12px; bottom: 14px; display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 1px 5px; background: transparent; border-radius: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .digest-lead + .digest-save { inset-inline-end: 18px; bottom: 20px; }
 .digest-save:hover, .digest-save[aria-pressed="true"] { color: var(--text); background: var(--soft); }

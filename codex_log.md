@@ -906,3 +906,28 @@
     - `百度热搜 + IT之家` cluster card footer now cleanly shows `2 个平台` with zero `👍 0 💬 0` noise.
     - `选题库` editorial progress strip (`总收藏 / 待写 / 起稿中 / 已发布 / 含备注`) works as 1-click interactive filters synced with search, sort, and byte-for-byte identical Markdown copy & download.
 - **Git Commit**: Committing Round 38 and restarting local preview server before dispatching Round 39.
+
+---
+
+## Round 39: Ranking Golden/Resonance Quick Chips & Daily Digest Source Name + Resonance Micro-Badges
+
+- **Dispatched At**: 2026-11-28 03:59 CST
+- **Queued Message ID**: `01a21e97-89ac-7f11-b195-60895951e0c9`
+- **Baseline Rollout Lines**: 12896
+- **Directive Summary** (dispatched in Chinese):
+  1. Bring `飙升榜` toolbar to full parity with `精选` by adding `黄金选题 N` and `跨平台共振 N` quick filter chips, synced with URL deep links (`/?tab=ranking&filter=golden` / `resonance`), filter summary bar, and `复制链接`.
+  2. Add explicit primary source names + restrained `共振` micro-badges (with entity tooltip) to `缺口日报` top-story card and gap category rows across desktop & 390px mobile.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and live 12-source Chrome light/dark/mobile checks.
+
+
+### Round 39 Verification & Visual Critique
+- **Completed At**: 2026-11-28 04:04 CST (Rollout line 13185, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (47/47 files, **974/974 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round39-qa/desktop-light-ranking-golden.png` and `mobile-dark-digest-resonance.png`:
+    - `飙升榜` now has full parity with `精选` (`黄金选题 8`, `跨平台共振 5`, URL deep links, `复制链接`).
+    - `缺口日报` displays primary source names (`V2EX 等 3 个平台`, `Hacker News`) and restrained `共振` micro-badges cleanly on desktop & 390px mobile.
+- **Picky PM Critique (Dispatched as Round 40)**:
+  1. In `mobile-dark-digest-resonance.png`, `把《死神 vs 火影 2.6》搬进浏览器，支持在线联机，欢迎试玩` was misclassified as `求平替对比` (`alternative`) because of `vs` inside a game title `《... vs ...》` — exclude `vs` inside `《...》` title quotes and sports matchup contexts from `alternative`.
+  2. Add compact 1-click `复制` single-topic brief button right beside `收藏` on `缺口日报` cards, and add keyboard shortcut `o` to open the active/cursor topic's validated primary source URL in a new tab (`noopener,noreferrer`).
+- **Git Commit**: Committing Round 39 and restarting local preview server before dispatching Round 40.

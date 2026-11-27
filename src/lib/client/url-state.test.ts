@@ -12,6 +12,8 @@ describe("shareable radar views", () => {
     ["?keyword=codex", { keyword: "codex" }],
     ["?q=claude", { q: "claude" }],
     ["?filter=golden&q=ai", { featured: "golden", q: "ai" }],
+    ["?tab=ranking&filter=golden", { view: "ranking", featured: "golden" }],
+    ["?tab=ranking&filter=resonance", { view: "ranking", featured: "resonance" }],
     ["?tab=ranking&filter=overseas&gap=pain_point&keyword=mcp&q=ai",
       { view: "ranking", mode: "overseas", gap: "pain_point", keyword: "mcp", q: "ai" }],
     ["?tab=digest&gap=alternative", { view: "digest", gap: "alternative" }],
@@ -66,11 +68,29 @@ describe("shareable radar views", () => {
     expect(parseUrlState(new URL(input.href + "&tab=library"))).toEqual({ ...defaults, view: "library", gap: "tutorial", q: "claude" });
   });
 
-  it("keeps ranking filters and drops a featured-only pill", () => {
+  it("keeps the ranking's quick filter, topic filter and search in canonical order", () => {
     const input = new URL("?tab=ranking&filter=golden&filter=gap&q=claude", home);
     const ranking = parseUrlState(input);
-    expect(ranking).toEqual({ ...defaults, view: "ranking", mode: "gap", q: "claude" });
-    expect(urlForState(input, { ...ranking, featured: "golden" }).search).toBe("?tab=ranking&filter=gap&q=claude");
+    expect(ranking).toEqual({ ...defaults, view: "ranking", mode: "gap", featured: "golden", q: "claude" });
+    expect(urlForState(input, ranking).search).toBe("?tab=ranking&filter=gap&filter=golden&q=claude");
+  });
+
+  it("ignores the feed-only new filter while looking for the first supported ranking filter", () => {
+    const input = new URL("?tab=ranking&filter=new&filter=unknown&filter=resonance&filter=golden", home);
+    const ranking = parseUrlState(input);
+    expect(ranking.featured).toBe("resonance");
+    expect(urlForState(input, { ...ranking, featured: "new" }).search).toBe("?tab=ranking");
+    expect(parseUrlState(new URL("?tab=ranking&filter=new", home)).featured).toBeNull();
+    expect(parseUrlState(new URL("?filter=new", home)).featured).toBe("new");
+  });
+
+  it.each(["golden", "resonance"] as const)("shares and clears a ranked %s view without losing the tab or anchor", featured => {
+    const input = new URL("/?ref=editor#today", home);
+    const state: RadarUrlState = { ...defaults, view: "ranking", featured, enabledSources: ["bilibili", "baidu"] };
+    const link = urlForState(input, state, "share");
+    expect(link.searchParams.getAll("filter")).toEqual([featured]);
+    expect(parseUrlState(link)).toEqual(state);
+    expect(urlForState(link, { ...defaults, view: "ranking" }).href).toBe(home + "?ref=editor&tab=ranking#today");
   });
 
   it("reopens a literal watchword and a search together on another device", () => {

@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from "react";
-import { ArrowDownWideNarrow, CalendarDays, ChevronDown, CircleAlert, Search, TrendingUp } from "lucide-react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { CalendarDays, ChevronDown, CircleAlert, Search, TrendingUp } from "lucide-react";
 import { sources } from "@/config/sources";
 import {
   defaultRankingSort, featuredCounts, filterFeaturedTopics, filterPublishedTopics, filterTopics, nextFeaturedFilter, projectTopics, sortFeaturedTopics, sortRankingTopics,
@@ -15,7 +15,7 @@ import { copyText } from "@/lib/client/clipboard";
 import { savedStatusesById, topicBriefMarkdown } from "@/lib/client/library";
 import { hidePublishedKey, readHidePublished, writeHidePublished } from "@/lib/client/preferences";
 import { historyWithSources, sourcesFromHistory } from "@/lib/client/source-history";
-import { restoreSourceSelection, sourceSelectionLabel, writeSourcePreference } from "@/lib/client/source-presets";
+import { restoreSourceSelection, writeSourcePreference } from "@/lib/client/source-presets";
 import { tabLink } from "@/lib/client/tabs";
 import { parseUrlState, urlForState, type RadarUrlState } from "@/lib/client/url-state";
 import { highlightTerms } from "@/lib/client/highlight";
@@ -26,7 +26,7 @@ import { DetailDrawer } from "./detail";
 import { BackToTop } from "./back-to-top";
 import { Digest } from "./digest";
 import { categoryLabels, Feed, Ranking, rankingSortLabels, RightRail } from "./feed";
-import { FilterSummary, type SearchWatchwords } from "./filter-summary";
+import { Toolbar } from "./toolbar";
 import { Insights } from "./charts/insights";
 import { Library, useLibrary } from "./library";
 import { Navigation, views, type View } from "./navigation";
@@ -35,9 +35,6 @@ import { useRadar } from "./use-radar";
 import { useWatchwords, WatchwordPanel } from "./watchwords";
 
 const sourceIds = Object.values(sources).map(source => source.id);
-const quickLabels: Record<QuickFilter, string> = { all: "全部", gap: "仅看内容缺口", overseas: "海外社区", cn: "中文社区" };
-const featuredLabels: Record<FeaturedFilter, string> = { golden: "黄金选题", resonance: "跨平台共振", new: "新上榜" };
-const sortLabels: Record<FeaturedSort, string> = { combined: "综合", velocity: "按流速", gap: "按缺口分", latest: "按最新" };
 const dateLabel = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Shanghai" });
 const emptyTopics: TopicCluster[] = [];
 type CursorOrigin = "list" | "rail";
@@ -53,57 +50,6 @@ function Loading() {
   return <div className="radar-skeleton" role="status" aria-label="正在加载情报">{[0,1,2].map(i=>
     <div key={i} aria-hidden="true"><i/><b/><b/><span/></div>
   )}</div>;
-}
-
-interface FeaturedControls {
-  filter: FeaturedFilter | null;
-  counts: Record<FeaturedFilter, number>;
-  hasNewTopics: boolean;
-  sort: FeaturedSort;
-  onFilter: (filter: FeaturedFilter | null) => void;
-  onSort: (sort: FeaturedSort) => void;
-}
-
-function Toolbar({ mode, query, searchRef, chartFilters, enabled, total, featured, hidePublished, shareState, watch, onHidePublished, onMode, onQuery, onClear }: {
-  mode: QuickFilter; query: string; chartFilters: {label: string; clear: () => void}[]; enabled: SourceId[]; total?: number;
-  shareState: RadarUrlState;
-  watch: SearchWatchwords;
-  searchRef: RefObject<HTMLInputElement | null>;
-  featured?: FeaturedControls;
-  hidePublished?: boolean;
-  onHidePublished: (enabled: boolean) => void;
-  onMode: (value: QuickFilter) => void; onQuery: (value: string) => void; onClear: () => void;
-}) {
-  const active = [mode === "all" ? "" : quickLabels[mode], featured?.filter && featuredLabels[featured.filter],
-    hidePublished && "隐藏已发布",
-    query.trim() && "搜索「"+query.trim()+"」",
-    sourceSelectionLabel(enabled)].filter((label): label is string => Boolean(label));
-  return <div className="stream-toolbar">
-    <div className="filter-row"><div className="quick-filters" role="group" aria-label="筛选话题">{(Object.keys(quickLabels) as QuickFilter[]).map(key=>
-      <button type="button" key={key} aria-pressed={mode === key && (key !== "all" || !featured?.filter)}
-        onClick={() => { onMode(key); if (key === "all") featured?.onFilter(null); }}>{quickLabels[key]}</button>
-    )}{featured && <span className="featured-pills">{(Object.keys(featuredLabels) as FeaturedFilter[])
-      .filter(key => key !== "new" || featured.hasNewTopics || featured.filter === "new").map(key => (
-      <button type="button" key={key} className="featured-pill" data-empty={featured.counts[key] === 0}
-        aria-pressed={featured.filter === key} onClick={() => featured.onFilter(key)}>
-        {featuredLabels[key]} <span className="filter-count">{key === "new" ? `(${featured.counts[key]})` : featured.counts[key]}</span>
-      </button>
-    ))}</span>}
-    {hidePublished !== undefined && <button type="button" className="featured-pill" aria-pressed={hidePublished}
-      onClick={() => onHidePublished(!hidePublished)}>隐藏已发布</button>}</div>
-    <div className="stream-controls">
-    <label className="search-field"><Search size={15}/><input ref={searchRef} type="search" aria-label="搜索话题"
-      aria-keyshortcuts="/" placeholder="搜索关键词" value={query} onChange={e=>onQuery(e.target.value)}/>
-      <kbd aria-hidden="true">/</kbd></label>
-    {featured && <label className="stream-sort" title="精选排序，按最新使用主帖发布时间">
-      <ArrowDownWideNarrow size={14} aria-hidden="true" />
-      <select aria-label="精选排序" value={featured.sort} onChange={event => featured.onSort(event.target.value as FeaturedSort)}>
-        {(Object.keys(sortLabels) as FeaturedSort[]).map(key => <option key={key} value={key}>{sortLabels[key]}</option>)}
-      </select>
-      <ChevronDown size={12} aria-hidden="true" />
-    </label>}</div></div>
-    <FilterSummary labels={active} chips={chartFilters} total={total ?? 0} shareState={shareState} watch={watch} onClear={onClear} />
-  </div>;
 }
 
 export function RadarWorkspace() {
@@ -142,6 +88,7 @@ export function RadarWorkspace() {
   const [feedChoice, setFeedFilter] = useState<FeaturedFilter | "prefer-golden" | null>(null);
   const [feedSort, setFeedSort] = useState<FeaturedSort>("combined");
   const [rankMode, setRankMode] = useState<QuickFilter>("all");
+  const [rankFilter, setRankFilter] = useState<FeaturedFilter | null>(null);
   const [rankSort, setRankSort] = useState<RankingSort>(defaultRankingSort);
   const [feedQuery, setFeedQuery] = useState("");
   const [rankQuery, setRankQuery] = useState("");
@@ -175,6 +122,7 @@ export function RadarWorkspace() {
             setFeedQuery(state.q);
           } else {
             setRankMode(state.mode);
+            setRankFilter(state.featured);
             setRankQuery(state.q);
           }
           setGap(state.gap);
@@ -221,7 +169,7 @@ export function RadarWorkspace() {
   const base = useMemo(() => mode === "all" && !query.trim() ? watchedTopics : filterTopics(watchedTopics, mode, query, ""), [watchedTopics, mode, query]);
   const chartSelection = useMemo(() => ({ keyword, category, gap }), [keyword, category, gap]);
   const hasNewTopics = useMemo(() => Array.from(deltas.values()).some(delta => delta.kind === "new"), [deltas]);
-  const filter = onFeed ? feedFilter : null;
+  const filter = onFeed ? feedFilter : view === "ranking" ? rankFilter : null;
   const activeGap = listView ? gap : view === "digest" ? digestGap : libraryGap;
   const activeQuery = listView ? query : view === "library" ? libraryQuery : "";
   const shareState = useMemo<RadarUrlState>(() => ({
@@ -296,9 +244,14 @@ export function RadarWorkspace() {
   }
   function reset() {
     if (hidingPublished) changeHidePublished(false);
-    setFeedFilter(null);
-    watch.setSelection(null);
-    setFeedMode("all"); setRankMode("all"); setFeedQuery(""); setRankQuery(""); setKeyword("");
+    if (view !== "ranking") {
+      setFeedFilter(null); setFeedMode("all"); setFeedQuery("");
+      watch.setSelection(null);
+    }
+    if (!onFeed) {
+      setRankFilter(null); setRankMode("all"); setRankQuery("");
+    }
+    setKeyword("");
     setGap(null); setDigestGap(null); setCategory(null);
     resetLibraryFilters();
   }
@@ -312,7 +265,9 @@ export function RadarWorkspace() {
     chooseSources(enabled.includes(id) ? enabled.filter(source=>source!==id) : [...enabled,id]);
   }
   function chooseFeaturedFilter(selected: FeaturedFilter | null) {
-    setFeedFilter(nextFeaturedFilter(feedFilter, selected));
+    const next = nextFeaturedFilter(filter, selected);
+    if (onFeed) setFeedFilter(next);
+    else setRankFilter(next);
   }
   function browseGolden() {
     setFeedMode("all");
@@ -451,10 +406,11 @@ export function RadarWorkspace() {
       {library.error && <p className="source-notice" role="status"><CircleAlert size={14}/>{library.error}</p>}
       <div className={onFeed?"content-grid with-rail":"content-grid"}>
         <div className="content-body">
-          {listView && <Toolbar mode={mode} query={query} searchRef={searchRef} chartFilters={chartFilters} enabled={enabled} total={shown.length} shareState={shareState}
+          {listView && <Toolbar searchRef={searchRef} chartFilters={chartFilters} enabled={enabled} total={shown.length} shareState={shareState}
             watch={{ words: watch.words, add: addSearchWatchword }}
             hidePublished={hasPublished ? hidePublished : undefined} onHidePublished={changeHidePublished}
-            featured={onFeed ? { filter, counts, hasNewTopics, sort: feedSort, onFilter: chooseFeaturedFilter, onSort: setFeedSort } : undefined}
+            counts={counts} hasNewTopics={hasNewTopics} onFilter={chooseFeaturedFilter}
+            feedSorting={onFeed ? { value: feedSort, change: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
           {view === "library" ? <Library entries={savedVisible} allEntries={library.entries} watchwords={watch.words}
             query={libraryQuery} gap={libraryGap} onQuery={setLibraryQuery} onGap={setLibraryGap}
