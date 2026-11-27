@@ -158,6 +158,19 @@ export function topicBriefMarkdown(topic: IdeaTopic) {
   return lines.join("\n") + "\n";
 }
 
+function noteLines(note: string, heading: string) {
+  const trimmed = note.trim();
+  if (!trimmed) return [];
+  return ["", heading, "", ...trimmed.split(/\r\n?|\n/u).map(line => `> ${literal(line)}`)];
+}
+
+export function libraryEntryMarkdown({ topic, status, note }: LibraryEntry) {
+  return [
+    topicBriefMarkdown(topic), "## 我的选题", "", `创作状态 · ${statusLabels[status]}`,
+    ...noteLines(note, "### 灵感备注"), "",
+  ].join("\n");
+}
+
 function entryLines({ topic, note }: LibraryEntry) {
   const url = isArchived(topic) ? topic.url : topic.primaryItem.url;
   const lines = ["", `### ${singleLine(topic.title)}`, "", `- 流速 ${topic.velocityScore}/100 · 热度 ${topic.heatIndex}/100`,
@@ -174,7 +187,7 @@ function entryLines({ topic, note }: LibraryEntry) {
   if (!isArchived(topic) && topic.relatedItems.length) {
     lines.push("", "#### 关联讨论", "", ...topic.relatedItems.map(sourceLine));
   }
-  if (note.trim()) lines.push("", "#### 灵感备注", "", ...note.trim().split(/\r?\n/u).map(line => `> ${literal(line)}`));
+  lines.push(...noteLines(note, "#### 灵感备注"));
   return lines;
 }
 

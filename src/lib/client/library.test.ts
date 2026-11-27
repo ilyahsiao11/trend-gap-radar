@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { TopicCluster } from "../types";
 import type { ArchivedTopic } from "./model";
 import { contentOutline } from "./outline";
-import { changeEntry, filterLibrary, libraryMarkdown, libraryOverview, libraryPrefix, libraryStatusCounts, parseEntry, readLibrary,
+import { changeEntry, filterLibrary, libraryEntryMarkdown, libraryMarkdown, libraryOverview, libraryPrefix, libraryStatusCounts, parseEntry, readLibrary,
   saveButtonLabel, savedStatusesById, sortLibrary, statusLabels, topicBriefMarkdown, writeEntry, type LibraryEntry } from "./library";
 
 const time = new Date("2026-11-27T08:00:00.000Z");
@@ -332,5 +332,49 @@ describe("copy topic brief", () => {
     expect(result).toContain("\\<b\\>Try\\</b\\> \\`SQL\\`");
     expect(result).not.toContain("javascript:");
     expect(result).not.toContain("\n# Extra");
+  });
+});
+
+describe("copy one saved topic", () => {
+  it("retains the displayed scores, pitch, outline and source links alongside a quoted multiline note", () => {
+    const topic: TopicCluster = {
+      ...live, sourceIds: ["hackernews", "v2ex"],
+      relatedItems: [{ ...live.primaryItem, id: "v2ex:7", source: "v2ex", region: "cn", url: "https://www.v2ex.com/t/7" }],
+    };
+    const note = "  回查 [原始数据]\r\n\r\n# 对照\r<初稿>  ";
+    const entry = changeEntry(undefined, topic, note, time)!;
+    const markdown = libraryEntryMarkdown({ ...entry, status: "drafting" });
+    expect(markdown.startsWith(topicBriefMarkdown(topic))).toBe(true);
+    expect(markdown).toContain("流速 73/100 · 缺口分 74/100");
+    expect(markdown).toContain(live.gapReason);
+    expect(markdown.match(/^\d\. .+$/gm)).toHaveLength(3);
+    expect(markdown).toContain(live.primaryItem.url);
+    expect(markdown).toContain(topic.relatedItems[0].url);
+    expect(markdown).toContain("创作状态 · 起稿中\n\n### 灵感备注\n\n> 回查 \\[原始数据\\]\n> \n> \\# 对照\n> \\<初稿\\>\n");
+    expect(topicBriefMarkdown(topic)).not.toContain("我的选题");
+  });
+
+  it.each(["planned", "drafting", "published"] as const)("copies the current %s status for a legacy archive without an empty note heading", status => {
+    const entry = changeEntry(undefined, archive, "　\n\t", time)!;
+    const markdown = libraryEntryMarkdown({ ...entry, status });
+    expect(markdown).toContain(`创作状态 · ${statusLabels[status]}`);
+    expect(markdown).toContain(archive.url);
+    expect(markdown).not.toContain("灵感备注");
+    expect(markdown).not.toContain("关联讨论");
+  });
+
+  it("copies the latest note after an edit and retains an ordinary topic's actual metadata", () => {
+    const ordinary: TopicCluster = { ...live, gapType: null, gapReason: "", gapScore: 0 };
+    const original = changeEntry(undefined, ordinary, "初稿想法", time)!;
+    const published = changeEntry(original, ordinary, { status: "published" }, time)!;
+    const edited = changeEntry(published, ordinary, "补入读者反馈", time)!;
+    const markdown = libraryEntryMarkdown(edited);
+    expect(markdown).toContain("流速 73/100 · 缺口分 0/100 · 普通热点");
+    expect(markdown).not.toContain("建议内容大纲");
+    expect(markdown).toContain("创作状态 · 已发布");
+    expect(markdown).toContain("> 补入读者反馈");
+    expect(markdown).not.toContain("初稿想法");
+    const cleared = changeEntry(edited, ordinary, "", time)!;
+    expect(libraryEntryMarkdown(cleared)).not.toContain("灵感备注");
   });
 });

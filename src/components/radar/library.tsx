@@ -12,7 +12,8 @@ import { changeEntry, filterLibrary, libraryMarkdown, libraryOverview, libraryPr
   type WritingStatus } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
 import type { GapType } from "@/lib/types";
-import { GapBadge, HighlightedText, SourceDots } from "./feed";
+import { CopyTopic } from "./copy-topic";
+import { GapBadge, HighlightedText, Score, SourceDots } from "./feed";
 import "./library.css";
 
 export type { LibraryEntry } from "@/lib/client/library";
@@ -312,36 +313,50 @@ export function Library({ entries, allEntries, searchRef, watchwords, onRestore,
       {feedback.message}
     </p>}
     {displayed.length ? <div className="idea-records">
-      {displayed.map(({ topic, note, savedAt, status: currentStatus }, index) => <article className="idea-record" key={topic.id} onClick={event => {
-        if (event.target instanceof Element && !event.target.closest("button, a, label, textarea, select")
-          && !window.getSelection()?.toString()) onOpen(topic);
-      }}>
-        <div className="idea-record-meta">
-          <SourceDots ids={topic.sourceIds} />
-          {topic.gapType && <GapBadge type={topic.gapType} />}
-          <time dateTime={savedAt}>{savedDate.format(new Date(savedAt))} 收藏</time>
-          <select className="idea-status" aria-label={`创作状态：${topic.title}`} value={currentStatus}
-            onChange={event => onStatus(topic, event.target.value as WritingStatus)}>
-            {writingStatuses.map(key => <option key={key} value={key}>{statusLabels[key]}</option>)}
-          </select>
-          <button className="idea-remove" type="button" title="移除收藏" aria-label={`移除收藏：${topic.title}`} onClick={() => onSave(topic)}>
-            <Trash2 size={16} aria-hidden="true" />
-          </button>
-        </div>
-        <h2><button type="button" className="idea-open" onClick={() => onOpen(topic)}>
-          <HighlightedText text={topic.title} terms={highlights} />
-        </button></h2>
-        {topic.gapReason && <p className="idea-reason"><HighlightedText text={topic.gapReason} terms={highlights} /></p>}
-        <label className="idea-notes">
-          <span><PencilLine size={14} aria-hidden="true" />灵感备注</span>
-          <span className="idea-note-field">
-            <textarea rows={2} value={note} onChange={event => onNote(topic, event.target.value)}
-              onFocus={() => setEditor({ id: topic.id, index })} onBlur={() => setEditor(undefined)}
-              aria-label={`灵感备注：${topic.title}`} placeholder="记下切入角度或待核实的问题…" />
-            {note && highlights.literals.size > 0 && topic.id !== editor?.id && <NotePreview note={note} terms={highlights} />}
-          </span>
-        </label>
-      </article>)}
+      {displayed.map((entry, index) => {
+        const { topic, note, savedAt, status: currentStatus } = entry;
+        return <article className="idea-record" key={topic.id} onClick={event => {
+          if (event.target instanceof Element && !event.target.closest("button, a, label, textarea, select")
+            && !window.getSelection()?.toString()) onOpen(topic);
+        }}>
+          <div className="idea-record-meta">
+            <div className="idea-record-scores">
+              <Score value={topic.velocityScore} />
+              {topic.gapType && <>
+                <span className="idea-gap-score">缺口 {topic.gapScore}</span>
+                <GapBadge type={topic.gapType} />
+              </>}
+            </div>
+            <div className="idea-record-origin">
+              <SourceDots ids={topic.sourceIds} />
+              <time dateTime={savedAt}>{savedDate.format(new Date(savedAt))} 收藏</time>
+            </div>
+            <div className="idea-record-actions">
+              <select className="idea-status" aria-label={`创作状态：${topic.title}`} value={currentStatus}
+                onChange={event => onStatus(topic, event.target.value as WritingStatus)}>
+                {writingStatuses.map(key => <option key={key} value={key}>{statusLabels[key]}</option>)}
+              </select>
+              <CopyTopic entry={entry} />
+              <button className="idea-remove" type="button" title="移除收藏" aria-label={`移除收藏：${topic.title}`} onClick={() => onSave(topic)}>
+                <Trash2 size={16} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <h2><button type="button" className="idea-open" onClick={() => onOpen(topic)}>
+            <HighlightedText text={topic.title} terms={highlights} />
+          </button></h2>
+          {topic.gapReason && <p className="idea-reason"><HighlightedText text={topic.gapReason} terms={highlights} /></p>}
+          <label className="idea-notes">
+            <span><PencilLine size={14} aria-hidden="true" />灵感备注</span>
+            <span className="idea-note-field">
+              <textarea rows={2} value={note} onChange={event => onNote(topic, event.target.value)}
+                onFocus={() => setEditor({ id: topic.id, index })} onBlur={() => setEditor(undefined)}
+                aria-label={`灵感备注：${topic.title}`} placeholder="记下切入角度或待核实的问题…" />
+              {note && highlights.literals.size > 0 && topic.id !== editor?.id && <NotePreview note={note} terms={highlights} />}
+            </span>
+          </label>
+        </article>;
+      })}
     </div> : <div className="idea-empty">
       <Bookmark size={26} strokeWidth={1.5} aria-hidden="true" />
       {allEntries.length ? <>

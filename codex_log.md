@@ -559,3 +559,22 @@
   1. When sorting `选题库` by `按缺口分` or `按流速`, saved cards don't display their numeric `velocityScore` / `gapScore` pills — add compact tabular velocity & gap score badges to saved card headers.
   2. Add 1-click 「复制」 (copy single saved topic Markdown including personal notes & creator status) on each `选题库` card so creators can grab any single brief in 1 click.
 - **Git Commit**: Committing Round 23 before dispatching Round 24.
+
+---
+
+## Round 24: Topic Vault Score Badges (Velocity & Gap) & Single-Item Markdown Copy (w/ Status & Notes)
+
+- **Dispatched At**: 2026-11-28 00:44 CST
+- **Queued Message ID**: `01a21de5-39a4-7722-8150-8b07ed3932d8`
+- **Baseline Rollout Lines**: 7838
+- **Directive Summary**:
+  1. Display compact tabular velocity flame & gap score badges on `选题库` cards so sorting by Gap Score / Velocity is immediately scannable.
+  2. Add 1-click "复制" button on each `选题库` card copying single-item Markdown including workflow status, personal inspiration notes, 3-bullet outline, and source links.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+### Round 24 Verification & Visual Review
+- **Completed At**: 2026-11-28 00:49 CST (Rollout line 8030, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (41/41 files, 534/534 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
+  - Visually inspected `desktop-light.png` and `mobile-dark.png`: velocity flame + gap score badges, multi-source dots, status selector, single-item copy button, and multiline inline notes all render cleanly on both 1440px desktop and 390px mobile.
+- **Git Commit**: Committing Round 24 before dispatching Round 25.

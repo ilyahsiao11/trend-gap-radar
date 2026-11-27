@@ -75,3 +75,31 @@ describe("library progress and ordering", () => {
     expect(selector).toContain('<option value="velocity">按流速</option>');
   });
 });
+
+describe("saved topic card metadata", () => {
+  it("displays the velocity and gap scores of the visible topic beside its gap type", () => {
+    const visible = { ...saved, topic: { ...saved.topic, velocityScore: 86, gapScore: 77 } };
+    const html = renderLibrary([saved], [visible]);
+    expect(html).toMatch(/class="feed-score"[^>]*aria-label="流速 86 分"[^>]*>[\s\S]*?<\/svg>86<\/span>/);
+    expect(html).toContain('<span class="idea-gap-score">缺口 77</span>');
+    expect(html).toContain("求教程</span>");
+  });
+
+  it("keeps a zero velocity visible and omits the gap metric for an ordinary topic", () => {
+    const ordinary = { ...saved, topic: { ...saved.topic, velocityScore: 0, gapScore: 0, gapType: null } };
+    const html = renderLibrary([ordinary]);
+    expect(html).toContain('aria-label="流速 0 分"');
+    expect(html).not.toContain('class="idea-gap-score"');
+    expect(html).not.toContain('class="feed-gap-badge"');
+  });
+
+  it("offers a separate, named copy action for each saved item", () => {
+    const other = { ...saved, topic: { ...saved.topic, id: "cache", title: "Cache report" } };
+    const html = renderLibrary([saved, other]);
+    expect(html.match(/class="topic-copy"/g)).toHaveLength(2);
+    for (const title of [saved.topic.title, other.topic.title]) {
+      expect(html).toContain(`aria-label="复制选题：${title}"`);
+    }
+    expect(html).toContain('title="复制全部 2 条收藏"');
+  });
+});
