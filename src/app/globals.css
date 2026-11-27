@@ -65,6 +65,12 @@ body:has(dialog[open]) { overflow: hidden; }
 .brand strong { font-weight: 460; }
 .sync-row { justify-content: space-between; gap: 5px; margin: 17px 3px 21px; padding: 0 3px 15px; border-bottom: 1px solid var(--line); }
 .sync-row>div { gap: 9px; color: var(--muted); font-size: 12px; }
+.sync-row .sync-actions { gap: 4px; }
+.auto-refresh { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 3px; border: 0; border-radius: 4px; color: var(--muted); background: transparent; font-size: 11px; white-space: nowrap; }
+.auto-refresh:hover { background: var(--soft); color: var(--text); }
+.auto-track { display: flex; align-items: center; width: 19px; height: 11px; padding: 1px; border: 1px solid currentColor; border-radius: 9px; }
+.auto-track::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.auto-refresh[aria-checked="true"] .auto-track { justify-content: flex-end; color: var(--accent); background: var(--accent-soft); }
 .cache-state { display: inline-flex; align-items: center; gap: 6px; }
 .cache-state::before { content:""; width: 5px; height: 5px; background: currentColor; border-radius: 50%; }
 .icon-control { justify-content:center; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--muted); }

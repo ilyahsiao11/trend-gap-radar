@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export function GET() {
-  const entry = radarRuntime.trendGapPeekRadarCache?.();
+  const entry = radarRuntime.trendGapRadar?.peek();
   return Response.json({
     status: "ok",
     configuredSources: Object.keys(sources).length,

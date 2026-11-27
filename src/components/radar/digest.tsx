@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { CalendarDays, Check, ChevronRight, Copy, Download, FileText, TrendingUp } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { CalendarDays, Check, ChevronRight, Copy, Download, FileText, Rss, TrendingUp } from "lucide-react";
 import type { DailyDigest, DigestTopic } from "@/lib/engine/reports";
 import { copyText } from "@/lib/client/clipboard";
 import { digestExport, digestOverview } from "@/lib/client/digest";
@@ -29,6 +29,37 @@ interface DigestProps {
 function archiveDetail(entry: DigestTopic, date: string, gapType: GapType | null): IdeaTopic {
   if (entry.snapshot) return entry.snapshot.topic;
   return { ...entry, archived: true, date, gapType };
+}
+
+function RssSubscription() {
+  const [copied, setCopied] = useState(false);
+  const [manualUrl, setManualUrl] = useState("");
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2200);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  async function copyAddress() {
+    const url = new URL("/api/rss", window.location.origin).href;
+    try {
+      await copyText(url);
+      setManualUrl("");
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      setManualUrl(url);
+    }
+  }
+  return <>
+    <button type="button" className="digest-copy" title="复制 RSS 订阅地址" onClick={copyAddress}>
+      {copied ? <Check size={15} aria-hidden="true" /> : <Rss size={15} aria-hidden="true" />}
+      <span role="status">{copied ? "已复制地址" : "RSS 订阅"}</span>
+    </button>
+    {manualUrl && <label className="rss-manual">手动复制订阅地址
+      <input type="url" readOnly value={manualUrl} onFocus={event => event.target.select()} />
+    </label>}
+  </>;
 }
 
 function DigestDay({ report, filtered, onOpen, onReset, selectedGap, onGapChange }: {
@@ -64,6 +95,7 @@ function DigestDay({ report, filtered, onOpen, onReset, selectedGap, onGapChange
             onClick={() => downloadMarkdown(filename, markdown)}>
             <Download size={15} aria-hidden="true" />下载 .md
           </button>
+          <RssSubscription />
         </div>
       </div>
       <dl className="digest-overview" aria-label="所选日报收录概览">
@@ -113,7 +145,7 @@ export function Digest({ digests, enabled, onOpen, onReset, selectedGap, onGapCh
   const days = useMemo(() => [...digests].sort((a, b) => b.date.localeCompare(a.date)), [digests]);
   const selected = days.find(day => day.date === selectedDate) ?? days[0];
   const report = useMemo(() => selected ? projectDigest(selected, enabled) : null, [enabled, selected]);
-  if (!report) return <div className="digest-no-days"><FileText size={22} /><p>尚无日报归档。抓取到话题后，这里会显示当日选题。</p></div>;
+  if (!report) return <div className="digest-no-days"><FileText size={22} /><p>尚无日报归档。抓取到话题后，这里会显示当日选题。</p><RssSubscription /></div>;
   return (
     <div className="digest-view">
       <nav className="digest-dates" aria-label="日报日期">

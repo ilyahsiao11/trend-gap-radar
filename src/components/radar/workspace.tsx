@@ -104,7 +104,7 @@ export function RadarWorkspace() {
   }, [navigate]);
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingSearch = useRef(false);
-  const { data, busy, error, cache, local, refresh } = useRadar();
+  const { data, busy, error, cache, local, refresh, autoRefresh, setAutoRefresh } = useRadar();
   const library = useLibrary();
   const watch = useWatchwords();
   const [enabled, setEnabled] = useState<SourceId[]>(sourceIds);
@@ -233,7 +233,8 @@ export function RadarWorkspace() {
   function note(topic: IdeaTopic, value:string) { library.setNote(forStorage(topic),value); }
   return <div className="workspace">
     <a className="skip-link" href="#radar-main" onClick={e=>{e.preventDefault();document.getElementById("radar-main")?.focus();}}>跳到正文</a>
-    <Navigation view={view} enabled={enabled} savedCount={library.entries.length} data={data} busy={busy} cache={cache} local={local} syncError={error} onRefresh={refresh} onView={navigate} onToggle={toggleSource}/>
+    <Navigation view={view} enabled={enabled} savedCount={library.entries.length} data={data} busy={busy} cache={cache} local={local} syncError={error}
+      autoRefresh={autoRefresh} onAutoRefresh={setAutoRefresh} onRefresh={refresh} onView={navigate} onToggle={toggleSource}/>
     <main id="radar-main" className="radar-main" tabIndex={-1}>
       <header className="page-mast"><div><h1>{views[view].label}</h1>{subtext && <p>{subtext}</p>}</div>
         {data && <div className="page-date"><CalendarDays size={15}/><time dateTime={data.checkedAt}>{dateLabel.format(new Date(data.checkedAt))}</time></div>}

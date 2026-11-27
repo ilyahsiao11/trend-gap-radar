@@ -1,5 +1,7 @@
-// Next.js may load separate route bundles in the same Node process. Share a
-// read-only view so a health probe never initializes the radar or its archive.
+import type { createRadarService } from "./radar";
+
+// Independent route bundles in one Node process share the snapshot and its
+// in-flight load. The health route can peek without initializing the service.
 export const radarRuntime = globalThis as typeof globalThis & {
-  trendGapPeekRadarCache?: () => Readonly<{ expiresAt: number; value: { fetchedAt: string } }> | undefined;
+  trendGapRadar?: ReturnType<typeof createRadarService>;
 };

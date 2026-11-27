@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { autoRefreshKey, readAutoRefresh, startRadarRefresh, writeAutoRefresh } from "@/lib/client/auto-refresh";
 import {
   parseRadarResponse, readRadarSnapshot, reconcileRadar, writeRadarSnapshot, type RadarView,
 } from "@/lib/client/snapshot";
@@ -7,10 +8,10 @@ import {
 export function useRadar() {
   const [view, setView] = useState<RadarView>({ data: null, local: false, cache: "", error: "" });
   const [busy, setBusy] = useState(true);
+  const [autoRefresh, updateAutoRefresh] = useState(false);
+  const schedule = useRef<ReturnType<typeof startRadarRefresh> | null>(null);
   const active = useRef<AbortController | null>(null);
-  const lastRead = useRef(0);
-  const load = useCallback(async (force = false) => {
-    if (active.current) return;
+  const load = useCallback(async (force: boolean) => {
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
@@ -23,12 +24,9 @@ export function useRadar() {
       const next = parseRadarResponse(await response.json());
       if (active.current !== controller) return;
       setView(previous => reconcileRadar(previous, next, response.headers.get("X-Radar-Cache") ?? ""));
-      lastRead.current = next && (next.dataMode === "live" || next.dataMode === "partial") && next.topics.length
-        ? Date.now() : 0;
     } catch {
       if (active.current === controller) {
         setView(previous => reconcileRadar(previous, null));
-        lastRead.current = 0;
       }
     } finally {
       if (active.current === controller) {
@@ -41,21 +39,32 @@ export function useRadar() {
     // Both the server and the initial browser render start with the same empty state.
     const restored = readRadarSnapshot();
     if (restored) setView({ data: restored, local: true, error: "", cache: "" });
-    void load();
-    const check = () => {
-      if (!document.hidden && Date.now() - lastRead.current >= 900000) void load();
+    const enabled = readAutoRefresh();
+    updateAutoRefresh(enabled);
+    const current = startRadarRefresh(document, enabled, load);
+    schedule.current = current;
+    const syncPreference = (event: StorageEvent) => {
+      if (event.key !== autoRefreshKey && event.key !== null) return;
+      const next = readAutoRefresh();
+      current.setEnabled(next);
+      updateAutoRefresh(next);
     };
-    const timer = window.setInterval(check, 60000);
-    document.addEventListener("visibilitychange", check);
+    window.addEventListener("storage", syncPreference);
     return () => {
+      current.dispose();
+      schedule.current = null;
       active.current?.abort();
       active.current = null;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("storage", syncPreference);
     };
   }, [load]);
   useEffect(() => {
     if (view.data && !view.local) writeRadarSnapshot(view.data);
   }, [view.data, view.local]);
-  return { ...view, busy, refresh: () => void load(true) };
+  const setAutoRefresh = (enabled: boolean) => {
+    schedule.current?.setEnabled(enabled);
+    updateAutoRefresh(enabled);
+    writeAutoRefresh(enabled);
+  };
+  return { ...view, busy, autoRefresh, setAutoRefresh, refresh: () => schedule.current?.refresh() };
 }

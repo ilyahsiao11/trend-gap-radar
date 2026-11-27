@@ -67,5 +67,4 @@ export function createRadarService(
   }, (snapshot) => ["offline", "stale"].includes(snapshot.dataMode) ? RETRY_TTL_MS : CACHE_TTL_MS, clock);
 }
 
-export const getRadar = createRadarService();
-radarRuntime.trendGapPeekRadarCache = getRadar.peek;
+export const getRadar = radarRuntime.trendGapRadar ??= createRadarService();

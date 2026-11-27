@@ -1,4 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
+import { decode } from "he";
+import { radarFeedGenerator } from "../rss-format";
 import { parseTime, plainText, webUrl } from "./normalize";
 
 const parser = new XMLParser({
@@ -41,6 +43,11 @@ export function parseFeed(xml: string, baseUrl: string, now = Date.now()): FeedE
   if (document.feed === undefined && rss === undefined) throw new Error("Invalid RSS/Atom feed");
   const root = node(document.feed ?? rss);
   const feedBase = webUrl(root["@_base"], baseUrl) ?? baseUrl;
+  // Our feed has XML text titles and an entity-encoded HTML description.
+  // Decode each layer once so literal entities, technical titles and all
+  // outline/discussion lines survive a round trip through the reader.
+  const radarFeed = text(root.generator) === radarFeedGenerator;
+  const readText = radarFeed ? decode : plainText;
   return elements(root.entry ?? root.item).flatMap((value) => {
     const entry = node(value);
     const links = elements(entry.link);
@@ -49,14 +56,18 @@ export function parseFeed(xml: string, baseUrl: string, now = Date.now()): FeedE
     const entryBase = webUrl(entry["@_base"], feedBase) ?? feedBase;
     const url = webUrl(node(link)["@_href"] ?? (link && text(link)), entryBase)
       ?? (/^https?:\/\//i.test(text(entry.guid)) ? webUrl(text(entry.guid), entryBase) : null);
-    const title = plainText(text(entry.title));
+    const title = readText(text(entry.title));
     if (!title || !url) return [];
+    const rawDescription = text(entry.summary ?? entry.description ?? entry.content ?? entry.encoded);
+    const description = radarFeed
+      ? decode(decode(rawDescription).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, ""))
+      : plainText(rawDescription).slice(0, 1200);
+    const rawId = text(entry.id ?? entry.guid);
     return [{
-      id: text(entry.id ?? entry.guid) || url,
-      title, url,
-      description: plainText(text(entry.summary ?? entry.description ?? entry.content ?? entry.encoded)).slice(0, 1200),
+      id: (radarFeed ? decode(rawId) : rawId) || url,
+      title, url, description,
       publishedAt: parseTime(text(entry.published ?? entry.pubDate ?? entry.date ?? entry.updated), now),
-      tags: elements(entry.category).map((cat) => plainText(node(cat)["@_term"] ?? text(cat))).filter(Boolean),
+      tags: elements(entry.category).map((cat) => readText(String(node(cat)["@_term"] ?? text(cat)))).filter(Boolean),
     }];
   });
 }

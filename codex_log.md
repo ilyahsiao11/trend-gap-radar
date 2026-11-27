@@ -237,3 +237,24 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (24/24 files, 298/298 tests passed in 629ms) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 9 before dispatching Round 10 (RSS 2.0 Output Endpoint `GET /api/rss` + Visibility-Aware Auto-Refresh).
+
+---
+
+## Round 10: Standard RSS 2.0 Subscription Feed (`GET /api/rss`) & Visibility-Aware Auto-Refresh
+
+- **Dispatched At**: 2026-11-27 22:06 CST
+- **Queued Message ID**: `01a21d54-68de-73f0-a7fa-15e7470217c1`
+- **Baseline Rollout Lines**: 3698
+- **Directive Summary**:
+  1. Add `GET /api/rss` (`application/rss+xml; charset=utf-8`, `mode=gaps|all`, reuses 15-min cache, XML-escaped, round-trip verified with `rss.ts` parser) + `<link rel="alternate" type="application/rss+xml" href="/api/rss" />` + 1-click "RSS 订阅" copy button in Daily Digest.
+  2. Add `localStorage`-persisted 15-min Auto-Refresh toggle in left sidebar that pauses when `document.hidden` and catches up when tab returns to foreground.
+  3. Add Vitest unit tests, verify `npm test`, `npm run build`, and live `/api/rss` XML output.
+
+### Round 10 Verification & Results
+- **Completed At**: 2026-11-27 22:14 CST (Rollout line 3990, `task_complete`)
+- **Highlights**:
+  - Added standard RSS 2.0 subscription endpoint `GET /api/rss` (`?mode=gaps|all`, XML-escaped, single-flight shared 15-min cache with `/api/radar`, round-trip verified with `parseFeed`), `<link rel="alternate" type="application/rss+xml">` auto-discovery, and 1-click "RSS 订阅" copy button in Daily Digest.
+  - Added visibility-aware 15-min Auto-Refresh toggle in left sidebar (default off, persisted in `localStorage`, 0 background requests when hidden, 1 catch-up fetch on foreground return).
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (27/27 files, 322/322 tests passed in 635ms) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 10 milestone, then testing Vercel public HTTPS deployment.
