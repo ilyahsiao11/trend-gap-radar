@@ -60,7 +60,7 @@ interface RegionalTotals {
   itemCount: Record<Region, number>;
 }
 
-function buildHeatmap(clusters: TopicCluster[]): HeatmapRow[] {
+export function buildHeatmap(clusters: TopicCluster[]): HeatmapRow[] {
   const categories = new Map<string, RegionalTotals>();
   const totalHeat = { overseas: 0, cn: 0 };
   const observations = { overseas: 0, cn: 0 };
@@ -183,21 +183,28 @@ export function rankGaps(topics: DigestTopic[]) {
   return [...distinct.values()];
 }
 
-export function renderDigest(date: string, topTrend: DigestTopic | null, topGaps: DailyDigest["topGaps"]): DailyDigest {
+export function digestMarkdown(
+  date: string, topTrend: DigestTopic | null, topGaps: DailyDigest["topGaps"],
+  includedTypes: readonly GapType[] = Object.keys(gapLabels) as GapType[],
+): string {
   const lines = [`# 热点与内容缺口日报 · ${date}`, "", "## 今日头号趋势", ""];
   if (topTrend) {
     lines.push(`- ${linkedTitle(topTrend)} · 增速 ${topTrend.velocityScore}/100 · 覆盖 ${topTrend.sourceIds.length} 个平台`);
   } else {
     lines.push("当日尚未观测到可用话题。");
   }
-  for (const type of Object.keys(gapLabels) as GapType[]) {
+  for (const type of includedTypes) {
     lines.push("", `## ${gapLabels[type]}`, "");
     if (!topGaps[type].length) lines.push("当日尚未发现高分选题。");
     for (const topic of topGaps[type]) {
       lines.push(`- ${linkedTitle(topic)} · 缺口 ${topic.gapScore}/100`, `  - ${escapeMarkdown(topic.gapReason)}`);
     }
   }
-  return { date, timeZone, topTrend, topGaps, markdown: lines.join("\n") + "\n" };
+  return lines.join("\n") + "\n";
+}
+
+export function renderDigest(date: string, topTrend: DigestTopic | null, topGaps: DailyDigest["topGaps"]): DailyDigest {
+  return { date, timeZone, topTrend, topGaps, markdown: digestMarkdown(date, topTrend, topGaps) };
 }
 
 function buildDigest(clusters: TopicCluster[], now: number): DailyDigest {

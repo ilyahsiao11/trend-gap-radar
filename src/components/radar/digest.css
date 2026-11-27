@@ -36,3 +36,4 @@
   .digest-groups { gap: 14px; margin-top: 16px; }
   .digest-lead { padding: 16px; }
 }
+.digest-distribution { padding: 13px 16px; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }

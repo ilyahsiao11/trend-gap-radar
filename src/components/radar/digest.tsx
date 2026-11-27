@@ -3,13 +3,15 @@
 import { useMemo, useState } from "react";
 import { CalendarDays, Check, ChevronRight, Copy, FileText, TrendingUp } from "lucide-react";
 import type { DailyDigest, DigestTopic } from "@/lib/engine/reports";
+import { digestMarkdown } from "@/lib/engine/reports";
 import { projectDigest } from "@/lib/client/filters";
+import { gapTypes } from "@/lib/client/gap-distribution";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import { GapBadge, Score, SourceDots } from "./feed";
+import { GapDistribution } from "./charts/distribution";
 import "./digest.css";
 
-const gapTypes: GapType[] = ["tutorial", "alternative", "pain_point", "deep_dive"];
 const monthDay = new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric", timeZone: "Asia/Shanghai" });
 const weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "short", timeZone: "Asia/Shanghai" });
 
@@ -19,6 +21,8 @@ interface DigestProps {
   enabled: SourceId[];
   onOpen: (topic: IdeaTopic) => void;
   onReset: () => void;
+  selectedGap: GapType | null;
+  onGapChange: (type: GapType | null) => void;
 }
 
 function archiveDetail(entry: DigestTopic, date: string, gapType: GapType | null): IdeaTopic {
@@ -26,16 +30,21 @@ function archiveDetail(entry: DigestTopic, date: string, gapType: GapType | null
   return { ...entry, archived: true, date, gapType };
 }
 
-function DigestDay({ report, filtered, onOpen, onReset }: {
+function DigestDay({ report, filtered, onOpen, onReset, selectedGap, onGapChange }: {
   report: DailyDigest; filtered: boolean; onOpen: DigestProps["onOpen"]; onReset: () => void;
+  selectedGap: GapType | null; onGapChange: DigestProps["onGapChange"];
 }) {
-  const [copyState, setCopyState] = useState<"ready" | "copied" | "manual">("ready");
+  const [lastCopy, setLastCopy] = useState<{ markdown: string; state: "copied" | "manual" } | null>(null);
+  const visibleTypes = selectedGap ? [selectedGap] : gapTypes;
+  const markdown = selectedGap
+    ? digestMarkdown(report.date, report.topTrend, report.topGaps, visibleTypes) : report.markdown;
+  const copyState = lastCopy?.markdown === markdown ? lastCopy.state : "ready";
   async function copy() {
     try {
-      await navigator.clipboard.writeText(report.markdown);
-      setCopyState("copied");
+      await navigator.clipboard.writeText(markdown);
+      setLastCopy({ markdown, state: "copied" });
     } catch {
-      setCopyState("manual");
+      setLastCopy({ markdown, state: "manual" });
     }
   }
 
@@ -52,8 +61,13 @@ function DigestDay({ report, filtered, onOpen, onReset }: {
         </button>
       </div>
       {copyState === "manual" && <label className="digest-manual">请选择并复制日报 Markdown
-        <textarea readOnly value={report.markdown} rows={6} onFocus={event => event.target.select()} />
+        <textarea readOnly value={markdown} rows={6} onFocus={event => event.target.select()} />
       </label>}
+      <div data-visualization-slot="distribution" className="digest-distribution">
+        <GapDistribution title="当日入选缺口分布"
+          types={gapTypes.flatMap(type => report.topGaps[type].map(() => type))}
+          selected={selectedGap} onSelect={onGapChange} />
+      </div>
       {top ? (
         <button type="button" className="digest-lead" onClick={() => onOpen(archiveDetail(top, report.date, trendGap))}>
           <span className="digest-lead-label"><TrendingUp size={16} />当日头号趋势</span>
@@ -64,7 +78,7 @@ function DigestDay({ report, filtered, onOpen, onReset }: {
       ) : <p className="digest-unavailable">当前信源下没有当日头号趋势。</p>}
       {!top && !size && filtered && <button className="digest-reset" onClick={onReset}>重置筛选</button>}
       <div className="digest-groups">
-        {gapTypes.map(type => (
+        {visibleTypes.map(type => (
           <section key={type} className="digest-group" aria-label={gapLabels[type]}>
             <h2><GapBadge type={type} /><span>{report.topGaps[type].length} 条</span></h2>
             {report.topGaps[type].length ? report.topGaps[type].map(entry => (
@@ -83,7 +97,7 @@ function DigestDay({ report, filtered, onOpen, onReset }: {
   );
 }
 
-export function Digest({ digests, enabled, onOpen, onReset }: DigestProps) {
+export function Digest({ digests, enabled, onOpen, onReset, selectedGap, onGapChange }: DigestProps) {
   const [selectedDate, setSelectedDate] = useState("");
   const days = useMemo(() => [...digests].sort((a, b) => b.date.localeCompare(a.date)), [digests]);
   const selected = days.find(day => day.date === selectedDate) ?? days[0];
@@ -94,14 +108,20 @@ export function Digest({ digests, enabled, onOpen, onReset }: DigestProps) {
       <nav className="digest-dates" aria-label="日报日期">
         {days.map(day => {
           const date = new Date(day.date + "T12:00:00+08:00");
-          return <button type="button" key={day.date} onClick={() => setSelectedDate(day.date)}
+          return <button type="button" key={day.date} onClick={() => {
+            if (day.date !== report.date) {
+              setSelectedDate(day.date);
+              onGapChange(null);
+            }
+          }}
             aria-label={day.date} aria-current={day.date === report.date ? "date" : undefined}>
             <time dateTime={day.date}>{monthDay.format(date)}</time><span>{weekday.format(date)}</span>
           </button>;
         })}
       </nav>
       <DigestDay key={report.date + enabled.join(",") + report.markdown} report={report}
-        filtered={enabled.length < 6} onOpen={onOpen} onReset={onReset} />
+        filtered={enabled.length < 6} onOpen={onOpen} onReset={onReset}
+        selectedGap={selectedGap} onGapChange={onGapChange} />
     </div>
   );
 }

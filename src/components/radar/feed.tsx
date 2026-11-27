@@ -25,8 +25,10 @@ type TopicAction = (topic: TopicCluster) => void;
 type TopicList = { topics: TopicCluster[]; onOpen: TopicAction };
 
 export function SourceDots({ ids }: { ids: SourceId[] }) {
-  return <span className="feed-dots" role="img" aria-label={ids.map(id => sources[id].name).join("、")}>
-    {ids.map(id => <span key={id} title={sources[id].name} className="feed-dot" style={{ backgroundColor: sources[id].color }} />)}
+  const label = "覆盖社区 · " + ids.map(id => sources[id].name).join("、");
+  return <span className="feed-dots" role="img" aria-label={label} title={label}>
+    {ids.map(id => <span key={id} className="feed-dot" title={ids.length > 1 ? sources[id].name + " · " + label : label}
+      style={{ "--source-color": sources[id].color } as CSSProperties} />)}
   </span>;
 }
 
@@ -48,12 +50,25 @@ export function Sparkline({ values }: { values: number[] }) {
     2 + i * 92 / Math.max(1, values.length - 1), 26 - Math.max(0, Math.min(100, n)) * 0.24,
   ]);
   const last = points.at(-1);
+  const labels = values.map((score, i) => {
+    const hours = values.length > 1 ? Math.round(24 * (values.length - 1 - i) / (values.length - 1) * 10) / 10 : 0;
+    return (hours ? hours + " 小时前" : "当前") + " · " + score + " 分";
+  });
+  const label = "24 小时估算流速 · " + (labels.join("，") || "暂无数据");
   return <svg className="feed-sparkline" viewBox="0 0 96 28" preserveAspectRatio="none" role="img"
-    aria-label={`24 小时估算流速：${values.join("、") || "暂无数据"}`}>
+    aria-label={label}>
+    <title>{label}</title>
     <path d="M2 26H94" stroke="var(--line)" strokeDasharray="2 3" />
     <polyline points={points.map(point => point.join(",")).join(" ")} fill="none" stroke="currentColor"
       strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     {last && <circle cx={last[0]} cy={last[1]} r="2" fill="currentColor" />}
+    {points.map(([x], index) => {
+      const left = index === 0 ? 0 : (points[index - 1][0] + x) / 2;
+      const right = index === points.length - 1 ? 96 : (x + points[index + 1][0]) / 2;
+      return <rect key={index} x={left} width={right-left} height="28" fill="transparent">
+        <title>{labels[index]}（估算流速）</title>
+      </rect>;
+    })}
   </svg>;
 }
 

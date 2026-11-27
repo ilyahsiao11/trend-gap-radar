@@ -63,3 +63,32 @@
   2. Gap classifier false-positive & template phrasing: `"比较可以"` triggered `"比较"` (`alternative`), and splicing full question titles into `《...时该看哪些指标？》` creates awkward Chinese grammar (`...相机吗时...`).
   3. Surging keywords include generic words like `think`, `down` — tighten English/Chinese stopword filtering.
 - **Git Commit**: Committing Round 2 before dispatching Round 3 (Rich Data Visualizations).
+
+---
+
+## Round 3: Rich Data Visualizations (Recharts + Pure SVG, Light/Dark Adaptive)
+
+- **Dispatched At**: 2026-11-27 20:36 CST
+- **Queued Message ID**: `01a21d01-9276-7d20-93ec-37b2ec7c913e`
+- **Baseline Rollout Lines**: 917
+- **Directive Summary**:
+  - Follow `.agents/skills/data-visualization/SKILL.md` + `frontend-design/SKILL.md`.
+  - Mount all interactive visualizations with full Light/Dark theme adaptation and zero Recharts SSR/console warnings:
+    1. 4-Quadrant Opportunity Scatter Plot (Recharts `ScatterChart`, X=Velocity, Y=Gap Density, shaded Golden Zone, click dot -> Detail Drawer).
+    2. Cross-Platform Information Gap Heatmap (Overseas vs CN heat & `tempDiff` diverging scale, clean null handling, click row to filter).
+    3. Gap Type Stacked Distribution Bar (click segment to filter by gap type).
+    4. Interactive Bubble Word Cloud (deterministic non-overlapping SVG layout, click bubble to filter feed).
+    5. Verify Sparkline & Source Dots contrast/tooltips across themes.
+  - Add unit tests for chart data/layout transforms; run `npm test` and `npm run build`.
+
+### Round 3 Verification & Visual Critique
+- **Completed At**: 2026-11-27 20:48 CST (Rollout line 1363, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (12/12 files, 76/76 tests passed in 280ms) and `npm run build` (clean production build).
+  - Visually inspected light mode, dark mode, bubble word cloud, and mobile screenshots: Recharts 4-quadrant scatter plot, diverging overseas-vs-CN heatmap, stacked gap distribution bar, and SVG bubble cloud all render cleanly with crisp Light/Dark adaptation and zero console/hydration errors.
+- **Picky PM / Senior Frontend Critique (Dispatched as Round 4)**:
+  1. **Golden Zone & Velocity Calibration**: Live scatter plot had `0 个黄金选题` (velocity compressed to 5–40 for gap items) and top HN stories on 飙升榜 all showed `↘ 回落`. Needs percentile/log velocity calibration + discussion-heat boost for `gapScore` + realistic `surging/rising/steady/cooling` classification.
+  2. **Text Cleaning & Gap Classifier Quality**: Raw `**bold**` Markdown leaks in V2EX card summaries; `痛点吐槽` detected 0/129 items; `"比较可以"` falsely triggered `alternative`; `gapReason` templates produced awkward Chinese (`...相机吗时...`).
+  3. **Bubble Word Cloud Polish**: Generic words (`think`, `down`) appear; bubble color ramp looks nearly monochromatic; `"programming"` label touches bubble border. Expand stopword filter, extract 10–14 topical EN/ZH keywords, enhance velocity color ramp & text padding.
+  4. **Cross-Platform Clustering & Fetcher Resilience**: Improve entity-aware clustering recall without over-merging; add `old.reddit.com` RSS fallback for Reddit.
+- **Git Commit**: Committing Round 3 milestone before dispatching Round 4.

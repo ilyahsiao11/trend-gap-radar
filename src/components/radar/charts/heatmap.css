@@ -1,0 +1,18 @@
+.region-heatmap { --heat-warm: var(--accent); --heat-cool: var(--tutorial); min-width: 0; color: var(--text); }
+.region-heatmap h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.region-heatmap-note, .region-heatmap-missing, .region-heatmap-empty { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.region-heatmap-note { margin: 4px 0 10px; }
+.region-heatmap-missing, .region-heatmap-empty { margin: 8px 0 0; }
+.region-heatmap table { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; font-size: 13px; font-variant-numeric: tabular-nums; }
+.region-heatmap th, .region-heatmap td { padding: 4px 6px; text-align: right; line-height: 1.45; }
+.region-heatmap thead th { color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.region-heatmap th:first-child { width: 28%; text-align: left; }
+.region-heatmap tbody tr { position: relative; }
+.region-heatmap tbody th { padding-inline: 0; font-weight: 550; }
+.region-heatmap tbody button { display: block; width: 100%; padding-inline: 6px; font: inherit; text-align: left; overflow-wrap: anywhere; }
+.region-heatmap tbody button::after { content: ""; position: absolute; inset: 0; border: 1px solid transparent; border-radius: 3px; }
+.region-heatmap tbody button:hover::after { border-color: var(--muted); }
+.region-heatmap tr[data-selected=true] button::after, .region-heatmap button:focus-visible::after { border-color: var(--text); }
+.region-heatmap tr[data-selected=true] th { text-decoration: underline; text-underline-offset: 3px; }
+.region-heatmap td { border-radius: 2px; color: var(--text); background: var(--soft); }
+.region-difference { font-weight: 650; }

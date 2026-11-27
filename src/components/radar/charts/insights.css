@@ -1,0 +1,32 @@
+.insights {
+  margin-bottom: 17px;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.insights-header { display: flex; align-items: center; gap: 16px; padding: 9px 16px; min-height: 44px; }
+.insights-header h2 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 14px; font-weight: 700; }
+.insight-switch { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 5px; background: var(--soft); font-size: 12px; }
+.insight-switch button { border: 1px solid transparent; padding: 3px 9px; border-radius: 4px; color: var(--muted); }
+.insight-switch button[aria-pressed="true"] { border-color: var(--line); color: var(--text); background: var(--card); font-weight: 600; }
+.insights-toggle { display: flex; align-items: center; gap: 4px; margin-left: auto; color: var(--muted); font-size: 12px; min-height: 30px; }
+.insights-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.insight-panel, .insight-distribution { min-width: 0; border-top: 1px solid var(--line); padding: 13px 16px; }
+.insight-pair { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); }
+.insight-pair > .insight-panel + .insight-panel { border-inline-start: 1px solid var(--line); }
+.insight-loading { min-height: 224px; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+.filter-summary .remove-chart-filter { margin: 0; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+.detail-chart-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.detail-chart-links button { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 3px 7px; font-size: 12px; }
+@media (max-width: 1060px) and (min-width: 821px), (max-width: 680px) {
+  .insight-pair { grid-template-columns: minmax(0,1fr); }
+  .insight-pair > .insight-panel + .insight-panel { border-inline-start: 0; }
+}
+@media (max-width: 680px) {
+  .insights-header { padding: 7px 10px; gap: 8px; }
+  .insight-panel, .insight-distribution { padding: 10px; }
+  .insight-switch button { padding: 3px 6px; }
+}

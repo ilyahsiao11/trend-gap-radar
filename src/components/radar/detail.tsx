@@ -3,8 +3,9 @@
 import { useEffect, useRef } from "react";
 import { Bookmark, BookmarkCheck, ExternalLink, Flame, MessageSquare, PencilLine, ThumbsUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
-import { isArchived, trendLabels, type IdeaTopic } from "@/lib/client/model";
-import { discussionUrl, GapBadge, SourceDots, Sparkline } from "./feed";
+import { gapLabels, isArchived, trendLabels, type IdeaTopic } from "@/lib/client/model";
+import type { GapType } from "@/lib/types";
+import { categoryLabels, discussionUrl, GapBadge, SourceDots, Sparkline } from "./feed";
 import "./library.css";
 
 interface DetailProps {
@@ -14,11 +15,16 @@ interface DetailProps {
   onClose: () => void;
   onSave: (topic: IdeaTopic) => void;
   onNote: (topic: IdeaTopic, note: string) => void;
+  onGap?: (value: GapType) => void;
+  onCategory?: (value: string) => void;
+  onKeyword?: (value: string) => void;
+  keywordChoices?: string[];
 }
 
 const count = new Intl.NumberFormat("zh-CN");
 
-export function DetailDrawer({ topic, saved, note, onClose, onSave, onNote }: DetailProps) {
+export function DetailDrawer({ topic, saved, note, onClose, onSave, onNote,
+  onGap, onCategory, onKeyword, keywordChoices = [] }: DetailProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
@@ -30,7 +36,9 @@ export function DetailDrawer({ topic, saved, note, onClose, onSave, onNote }: De
     return () => {
       element.close();
       document.body.style.overflow = overflow;
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+      if ((trigger instanceof HTMLElement || trigger instanceof SVGElement) && trigger.isConnected) {
+        trigger.focus({ preventScroll: true });
+      }
     };
   }, []);
 
@@ -39,6 +47,8 @@ export function DetailDrawer({ topic, saved, note, onClose, onSave, onNote }: De
   const points = items.reduce((total, item) => total + item.points, 0);
   const comments = items.reduce((total, item) => total + item.comments, 0);
   const SaveIcon = saved ? BookmarkCheck : Bookmark;
+  const type = topic.gapType;
+  const category = archived ? null : topic.category;
 
   return <dialog ref={dialog} className="idea-dialog" aria-labelledby="idea-detail-title"
     onCancel={event => { event.preventDefault(); onClose(); }}
@@ -53,6 +63,12 @@ export function DetailDrawer({ topic, saved, note, onClose, onSave, onNote }: De
           {archived && <time dateTime={topic.date}>{topic.date} 归档</time>}
         </div>
         <h2 id="idea-detail-title">{topic.title}</h2>
+        {((category && onCategory) || (type && onGap) || keywordChoices.length > 0) &&
+          <div className="detail-chart-links" role="group" aria-label="筛选相关话题">
+            {category && onCategory && <button onClick={() => onCategory(category)}>筛选领域 · {categoryLabels[category] ?? category}</button>}
+            {type && onGap && <button onClick={() => onGap(type)}>筛选缺口 · {gapLabels[type]}</button>}
+            {onKeyword && keywordChoices.map(term => <button key={term} onClick={() => onKeyword(term)}>#{term}</button>)}
+          </div>}
         {!archived && topic.primaryItem.description && <p className="idea-description">{topic.primaryItem.description}</p>}
         <section className="idea-breakdown" aria-label="增速拆解">
           <h3>增速拆解</h3>

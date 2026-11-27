@@ -89,7 +89,11 @@
 }
 .feed-coverage, .feed-interaction, .feed-save, .feed-rank-sources { gap: 5px; }
 .feed-dots { display: inline-flex; align-items: center; gap: 3px; }
-.feed-dot { display: block; height: 7px; width: 7px; border-radius: 50%; }
+.feed-dot {
+  display: block; height: 8px; width: 8px; border-radius: 50%;
+  background: var(--source-color);
+  border: 1px solid color-mix(in srgb, var(--source-color) 42%, var(--text));
+}
 .feed-save { align-self: stretch; margin-left: auto; color: var(--muted); font-size: 12px; }
 .feed-save:hover, .feed-save[aria-pressed="true"] { color: var(--accent); }
 .feed-more {

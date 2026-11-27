@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { insightSlices } from "./insights";
 import type { SourceId, SourceItem } from "../types";
 import { buildReports } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
@@ -63,5 +64,21 @@ describe("filtered archive and Markdown", () => {
     expect(hidden.topTrend).toBeNull();
     expect(hidden.markdown).not.toContain(primary.url);
     expect(projectDigest(old, []).topGaps.tutorial).toEqual([]);
+  });
+});
+
+describe("linked chart filters", () => {
+  it("combines all selections for the scatter and list, keeping alternatives for each chart", () => {
+    const candidate = { ...shared, category: "development", gapType: "tutorial" as const, keywords: ["postgres"] };
+    const otherArea = { ...candidate, id: "ai-post", category: "ai" };
+    const otherGap = { ...candidate, id: "alternate", gapType: "alternative" as const };
+    const otherWord = { ...candidate, id: "other-word", keywords: ["sqlite"] };
+    const slices = insightSlices([candidate, otherArea, otherGap, otherWord], {
+      category: "development", gap: "tutorial", keyword: "postgres",
+    });
+    expect(slices.shown).toEqual([candidate]);
+    expect(slices.heatmap).toEqual([candidate, otherArea]);
+    expect(slices.distribution).toEqual([candidate, otherGap]);
+    expect(slices.keywords).toEqual([candidate, otherWord]);
   });
 });
