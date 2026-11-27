@@ -1,0 +1,228 @@
+import type { GapType, Region, SourceId, TopicCluster } from "../types";
+import { HIGH_GAP_SCORE } from "./gaps";
+import { extractKeywords } from "./keywords";
+
+export interface HeatmapRow {
+  category: string;
+  overseasHeat: number | null;
+  cnHeat: number | null;
+  tempDiff: number | null;
+  overseasItemCount: number;
+  cnItemCount: number;
+}
+
+export interface SurgingKeyword {
+  term: string;
+  frequency: number;
+  averageVelocity: number;
+  category: string;
+  sourceIds: SourceId[];
+}
+
+export interface DigestTopic {
+  id: string;
+  title: string;
+  url: string;
+  sourceIds: SourceId[];
+  velocityScore: number;
+  heatIndex: number;
+  gapReason: string;
+  gapScore: number;
+}
+
+export interface DailyDigest {
+  date: string;
+  timeZone: string;
+  topTrend: DigestTopic | null;
+  topGaps: Record<GapType, DigestTopic[]>;
+  markdown: string;
+}
+
+const timeZone = "Asia/Shanghai";
+const reportDate = new Intl.DateTimeFormat("en-CA", {
+  timeZone,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const gapLabels = {
+  tutorial: "求教程",
+  alternative: "求平替对比",
+  pain_point: "痛点吐槽",
+  deep_dive: "深度科普",
+} satisfies Record<GapType, string>;
+const round = (value: number) => Math.round(value * 10) / 10;
+
+interface RegionalTotals {
+  heat: Record<Region, number>;
+  itemCount: Record<Region, number>;
+}
+
+function buildHeatmap(clusters: TopicCluster[]): HeatmapRow[] {
+  const categories = new Map<string, RegionalTotals>();
+  const totalHeat = { overseas: 0, cn: 0 };
+  const observations = { overseas: 0, cn: 0 };
+
+  for (const cluster of clusters) {
+    const totals = categories.get(cluster.category) ?? {
+      heat: { overseas: 0, cn: 0 },
+      itemCount: { overseas: 0, cn: 0 },
+    };
+    // Split cluster heat among distinct platforms so reposting on one platform
+    // cannot increase its region's share.
+    const regionsBySource = new Map<SourceId, Region>();
+    for (const item of [cluster.primaryItem, ...cluster.relatedItems]) {
+      regionsBySource.set(item.source, item.region);
+      totals.itemCount[item.region]++;
+      observations[item.region]++;
+    }
+    const share = cluster.heatIndex / regionsBySource.size;
+    for (const region of regionsBySource.values()) {
+      totals.heat[region] += share;
+      totalHeat[region] += share;
+    }
+    categories.set(cluster.category, totals);
+  }
+
+  // A missing regional feed cannot establish a temperature difference.
+  function percent(value: number, region: Region) {
+    if (!observations[region]) return null;
+    return totalHeat[region] > 0 ? round(value * 100 / totalHeat[region]) : 0;
+  }
+  return Array.from(categories, ([category, { heat, itemCount }]) => {
+    const overseasHeat = percent(heat.overseas, "overseas");
+    const cnHeat = percent(heat.cn, "cn");
+    return {
+      category, overseasHeat, cnHeat,
+      tempDiff: overseasHeat === null || cnHeat === null ? null : round(overseasHeat - cnHeat),
+      overseasItemCount: itemCount.overseas, cnItemCount: itemCount.cn,
+    };
+  }).sort((a, b) => Math.abs(b.tempDiff ?? 0) - Math.abs(a.tempDiff ?? 0) || a.category.localeCompare(b.category));
+}
+
+interface WordStats {
+  frequency: number;
+  velocitySum: number;
+  accelerating: boolean;
+  sources: Set<SourceId>;
+  categories: Map<string, number>;
+}
+
+function buildKeywords(clusters: TopicCluster[]): SurgingKeyword[] {
+  const terms = new Map<string, WordStats>();
+  for (const cluster of clusters) {
+    const accelerating = cluster.trendStatus === "rising" || cluster.trendStatus === "surging";
+    for (const item of [cluster.primaryItem, ...cluster.relatedItems]) {
+      for (const term of new Set(extractKeywords(item.title))) {
+        const stats: WordStats = terms.get(term) ?? {
+          frequency: 0, velocitySum: 0, accelerating: false,
+          sources: new Set(), categories: new Map(),
+        };
+        stats.frequency++;
+        stats.velocitySum += cluster.velocityScore;
+        stats.accelerating ||= accelerating;
+        stats.sources.add(item.source);
+        stats.categories.set(cluster.category, (stats.categories.get(cluster.category) ?? 0) + 1);
+        terms.set(term, stats);
+      }
+    }
+  }
+
+  const words: SurgingKeyword[] = [];
+  for (const [term, stats] of terms) {
+    if (!stats.accelerating || stats.sources.size < 2) continue;
+    const [category] = [...stats.categories].sort(([a, ac], [b, bc]) => bc - ac || a.localeCompare(b))[0];
+    words.push({
+      term, category, frequency: stats.frequency,
+      sourceIds: [...stats.sources].sort(),
+      averageVelocity: round(stats.velocitySum / stats.frequency),
+    });
+  }
+  const rank = (word: SurgingKeyword) => word.averageVelocity * Math.log2(1 + word.frequency);
+  return words.sort((a, b) => rank(b) - rank(a) || a.term.localeCompare(b.term)).slice(0, 20);
+}
+
+function digestTopic(cluster: TopicCluster): DigestTopic {
+  const { id, title, sourceIds, velocityScore, heatIndex, gapReason, gapScore } = cluster;
+  return { id, title, url: cluster.primaryItem.url, sourceIds, velocityScore, heatIndex, gapReason, gapScore };
+}
+
+function escapeMarkdown(value: string) {
+  return value.replace(/\s+/g, " ").trim().replace(/[\\`*_{}\[\]<>#!|~]/g, "\\$&");
+}
+
+function linkedTitle(topic: DigestTopic) {
+  const title = escapeMarkdown(topic.title);
+  try {
+    const url = new URL(topic.url);
+    if (url.protocol === "https:" || url.protocol === "http:") return `[${title}](<${url.href}>)`;
+  } catch {
+    // Keep the text of items whose source did not supply a usable link.
+  }
+  return title;
+}
+
+function byVelocity(a: DigestTopic, b: DigestTopic) {
+  return b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex || a.id.localeCompare(b.id);
+}
+
+function emptyGaps(): DailyDigest["topGaps"] {
+  return { tutorial: [], alternative: [], pain_point: [], deep_dive: [] };
+}
+
+function rankGaps(topics: DigestTopic[]) {
+  const byScore = [...topics].sort((a, b) => b.gapScore - a.gapScore || byVelocity(a, b));
+  const distinct = new Map<string, DigestTopic>();
+  for (const topic of byScore) {
+    if (!distinct.has(topic.id)) distinct.set(topic.id, topic);
+    if (distinct.size === 3) break;
+  }
+  return [...distinct.values()];
+}
+
+function renderDigest(date: string, topTrend: DigestTopic | null, topGaps: DailyDigest["topGaps"]): DailyDigest {
+  const lines = [`# 热点与内容缺口日报 · ${date}`, "", "## 今日头号趋势", ""];
+  if (topTrend) {
+    lines.push(`- ${linkedTitle(topTrend)} · 增速 ${topTrend.velocityScore}/100 · 覆盖 ${topTrend.sourceIds.length} 个平台`);
+  } else {
+    lines.push("当日尚未观测到可用话题。");
+  }
+  for (const type of Object.keys(gapLabels) as GapType[]) {
+    lines.push("", `## ${gapLabels[type]}`, "");
+    if (!topGaps[type].length) lines.push("当日尚未发现高分选题。");
+    for (const topic of topGaps[type]) {
+      lines.push(`- ${linkedTitle(topic)} · 缺口 ${topic.gapScore}/100`, `  - ${escapeMarkdown(topic.gapReason)}`);
+    }
+  }
+  return { date, timeZone, topTrend, topGaps, markdown: lines.join("\n") + "\n" };
+}
+
+function buildDigest(clusters: TopicCluster[], now: number): DailyDigest {
+  const topics = clusters.map(digestTopic);
+  const topGaps = emptyGaps();
+  clusters.forEach((cluster, index) => {
+    if (cluster.gapType && cluster.gapScore >= HIGH_GAP_SCORE) {
+      topGaps[cluster.gapType].push(topics[index]);
+    }
+  });
+  for (const type of Object.keys(gapLabels) as GapType[]) topGaps[type] = rankGaps(topGaps[type]);
+  return renderDigest(reportDate.format(now), topics.sort(byVelocity)[0] ?? null, topGaps);
+}
+
+export function mergeDailyDigests(previous: DailyDigest, current: DailyDigest): DailyDigest {
+  if (previous.date !== current.date) return current;
+  const topGaps = emptyGaps();
+  for (const type of Object.keys(gapLabels) as GapType[]) {
+    topGaps[type] = rankGaps([...current.topGaps[type], ...previous.topGaps[type]]);
+  }
+  const trends = [current.topTrend, previous.topTrend].filter(topic => topic !== null);
+  return renderDigest(current.date, trends.sort(byVelocity)[0] ?? null, topGaps);
+}
+
+export function buildReports(clusters: TopicCluster[], now: number) {
+  return {
+    heatmapData: buildHeatmap(clusters),
+    surgingKeywords: buildKeywords(clusters),
+    dailyDigest: buildDigest(clusters, now),
+  };
+}

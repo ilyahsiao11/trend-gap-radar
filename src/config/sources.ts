@@ -1,0 +1,47 @@
+import type { Region, SourceId } from "../lib/types";
+
+interface SourceConfig {
+  id: SourceId;
+  name: string;
+  region: Region;
+  color: string;
+  type: "api" | "rss" | "api-rss";
+  defaultEnabled: boolean;
+  endpoints: readonly string[];
+}
+
+export const subreddits = [
+  "SideProject", "Entrepreneur", "artificial", "productivity", "explainlikeimfive",
+] as const;
+
+export const sources = {
+  hackernews: {
+    id: "hackernews", name: "Hacker News", region: "overseas", color: "#FF6600",
+    type: "api", defaultEnabled: true,
+    endpoints: [
+      "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=30",
+      "https://hn.algolia.com/api/v1/search_by_date?tags=ask_hn&hitsPerPage=20",
+    ],
+  },
+  reddit: {
+    id: "reddit", name: "Reddit", region: "overseas", color: "#FF4500",
+    type: "api-rss", defaultEnabled: true,
+    endpoints: subreddits.map((name) => `https://www.reddit.com/r/${name}/hot`),
+  },
+  producthunt: {
+    id: "producthunt", name: "Product Hunt", region: "overseas", color: "#DA552F",
+    type: "rss", defaultEnabled: true, endpoints: ["https://www.producthunt.com/feed"],
+  },
+  devto: {
+    id: "devto", name: "Dev.to", region: "overseas", color: "#3B49DF",
+    type: "api", defaultEnabled: true, endpoints: ["https://dev.to/api/articles?top=1"],
+  },
+  v2ex: {
+    id: "v2ex", name: "V2EX", region: "cn", color: "#526F84",
+    type: "api", defaultEnabled: true, endpoints: ["https://www.v2ex.com/api/topics/hot.json"],
+  },
+  sspai: {
+    id: "sspai", name: "少数派", region: "cn", color: "#D71A1B",
+    type: "rss", defaultEnabled: true, endpoints: ["https://sspai.com/feed"],
+  },
+} satisfies Record<SourceId, SourceConfig>;

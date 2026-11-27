@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import type { SourceItem } from '../types';
+import { classifyGap, HIGH_GAP_SCORE } from './gaps';
+import { categorizeKeywords, extractKeywords } from './keywords';
+import { clusterTopics } from './topics';
+import { calculateVelocity } from './velocity';
+
+const now = Date.UTC(2026, 10, 27, 12);
+const hoursAgo = (n: number) => new Date(now - n * 3_600_000).toISOString();
+
+function item(overrides: Partial<SourceItem> = {}): SourceItem {
+  return {
+    id: 'hn-1', source: 'hackernews', region: 'overseas', title: 'PostgreSQL joins Kubernetes',
+    url: 'https://example.org/posts/database', description: '', publishedAt: hoursAgo(2),
+    points: 40, comments: 10, tags: [], ...overrides,
+  };
+}
+
+describe('keywords and topic clustering', () => {
+  it('normalizes bilingual entities, versions and title boilerplate', () => {
+    expect(extractKeywords('Ask HN: 如何对比 Chat GPT 与 GPT 4o 大语言模型？'))
+      .toEqual(['chatgpt', 'gpt-4o', 'llm']);
+    expect(categorizeKeywords(['gpt-4o'])).toBe('ai');
+    expect(extractKeywords('GPT‑5.1')).toEqual(['gpt-5.1']);
+    expect(categorizeKeywords(['kubernetes', 'postgres'])).toBe('development');
+    expect(extractKeywords('C++ and C#')).toEqual(['cpp', 'csharp']);
+  });
+
+  it('groups equivalent bilingual titles across different URLs and retains the discussions', () => {
+    const first = item({ title: 'How to deploy PostgreSQL on Kubernetes?' });
+    const second = item({ id: 'v1', source: 'v2ex', region: 'cn', title: '如何在 Kubernetes 上部署 Postgres？', url: 'https://v2ex.com/t/42', points: 3 });
+    const unrelated = item({ id: 'd1', source: 'devto', title: 'Why productivity journals work', url: 'https://dev.to/a/journals' });
+    const topics = clusterTopics([first, second, first, unrelated], now);
+    expect(topics).toHaveLength(2);
+    const topic = topics.find(group => group.relatedItems.length)!;
+    expect(topic.primaryItem).toBe(first);
+    expect(topic.relatedItems).toEqual([second]);
+    expect(topic.sourceIds).toEqual(['hackernews', 'v2ex']);
+    expect(topic.category).toBe('development');
+    expect(clusterTopics([unrelated, second, first], now)).toEqual(topics);
+  });
+
+  it('recognizes article URLs with tracking and preserves significant query identifiers', () => {
+    const topic = item({ title: 'One newsroom headline', url: 'https://news.test/item?id=7&utm_campaign=weekly' });
+    const other = item({ id: 'v2', title: 'Different title for linked article', url: 'http://www.news.test/item?fbclid=abc&id=7#paragraph' });
+    const third = item({ id: 'hn3', title: 'Weekly birdsong', url: 'https://news.test/item?id=10' });
+    expect(clusterTopics([topic, other, third], now).map(group => 1 + group.relatedItems.length).sort()).toEqual([1, 2]);
+  });
+
+  it('follows a direct repost of a related discussion', () => {
+    const first = item({ title: 'Deploy PostgreSQL on Kubernetes', points: 150 });
+    const translated = item({ id: 'v4', source: 'v2ex', title: '如何在 Kubernetes 上部署 Postgres？', url: 'https://v2ex.com/t/4' });
+    const repost = item({ id: 'r1', source: 'reddit', title: 'An answer to my question', url: translated.url, points: 0, comments: 0 });
+    expect(clusterTopics([first, translated, repost], now)[0].sourceIds).toEqual(['hackernews', 'v2ex', 'reddit']);
+  });
+
+  it('keeps unrelated stories on common homepages or with generic AI vocabulary apart', () => {
+    const titles = ['AI model for weather forecasts', 'AI model restores ancient text', 'How to build an app', 'How to build a tool'];
+    const separate = titles.map((title, i) => item({ id: String(i), title, url: 'https://same.test' }));
+    expect(clusterTopics(separate, now)).toHaveLength(4);
+    expect(clusterTopics([], now)).toEqual([]);
+  });
+});
+
+describe('velocity', () => {
+  it('increases with engagement, freshness and distinct-source resonance', () => {
+    const base = item({ points: 10, comments: 2 });
+    const velocity = (items: SourceItem[]) => calculateVelocity(items, now).velocityScore;
+    expect(velocity([{ ...base, comments: 25 }])).toBeGreaterThan(velocity([base]));
+    expect(velocity([{ ...base, publishedAt: hoursAgo(30) }])).toBeLessThan(velocity([base]));
+    const same = { ...base, id: 'hn-2' };
+    expect(velocity([base, same])).toBe(velocity([base]));
+    expect(velocity([base, { ...same, source: 'reddit' }])).toBeGreaterThan(velocity([base]));
+  });
+
+  it('bounds metrics and models nine time-aligned samples ending at the current score', () => {
+    const hot = calculateVelocity([item({ publishedAt: hoursAgo(1), points: 9000, comments: 900 })], now);
+    expect(hot.velocityScore).toBe(100);
+    expect(hot.trendStatus).toBe('surging');
+    expect(hot.heatIndex).toBeGreaterThan(50);
+    expect(hot.heatIndex).toBeLessThanOrEqual(100);
+    expect(hot.sparkline).toEqual([...Array(8).fill(0), hot.velocityScore]);
+    expect(calculateVelocity([item({ points: 4, comments: 0 })], now).trendStatus).toBe('rising');
+  });
+
+  it('models post-peak cooling and avoids a new spike when the date is unknown', () => {
+    const old = calculateVelocity([item({ publishedAt: hoursAgo(12), points: 500 })], now);
+    expect(old.trendStatus).toBe('cooling');
+    const unknown = calculateVelocity([item({ publishedAt: null, points: NaN, comments: -5 })], now);
+    expect(unknown.trendStatus).toBe('steady');
+    expect(new Set(unknown.sparkline).size).toBe(1);
+    expect(unknown.velocityScore).toBeGreaterThan(0);
+    expect(calculateVelocity([], now).heatIndex).toBe(0);
+  });
+});
+
+describe('bilingual gap classification', () => {
+  it.each([
+    ['How to index PostgreSQL tables?', 'tutorial', 'PostgreSQL tables'], ['怎么用 Obsidian 整理读书笔记？', 'tutorial', '读书笔记'],
+    ['A self-hosted alternative to Notion', 'alternative', 'Notion'], ['两款笔记软件对比', 'alternative', '笔记软件'],
+    ['I am frustrated with slow search in Notion', 'pain_point', 'slow search in Notion'], ['这次部署踩坑了', 'pain_point', '部署'],
+    ['ELI5: why do eclipses occur?', 'deep_dive', 'eclipses'], ['向量数据库的索引原理', 'deep_dive', '向量数据库的索引'],
+  ])('classifies %s as %s with a grounded Chinese pitch', (title, expected, subject) => {
+    const evaluation = classifyGap([item({ title })]);
+    expect(evaluation.gapType).toBe(expected);
+    expect(evaluation.gapScore).toBeGreaterThanOrEqual(HIGH_GAP_SCORE);
+    expect(evaluation.gapReason).toContain(subject);
+    expect(evaluation.gapReason).toContain('可写《');
+  });
+
+  it('derives distinct editorial proposals from comparison subjects, use case, and pricing evidence', () => {
+    const pitch = (title: string) => classifyGap([item({ title })]).gapReason;
+    expect(pitch('Obsidian vs Notion for offline notes')).toContain('《用在「offline notes」时，Obsidian 和 Notion 怎么选？》');
+    expect(pitch('飞书和钉钉的对比')).toContain('《飞书和钉钉怎么选？》');
+    expect(pitch('Notion is too expensive')).toContain('按实际用量拆算费用');
+    expect(pitch('Notion sync keeps crashing')).toContain('复现触发条件');
+  });
+
+  it('prefers a headline signal, discounts body-only evidence, and recognizes corroboration', () => {
+    const first = item({ title: 'Obsidian vs Notion', description: 'A workflow guide with screenshots' });
+    const second = item({ id: 'v9', source: 'v2ex', title: 'Obsidian 和 Notion 对比' });
+    const single = classifyGap([first]);
+    expect(single.gapType).toBe('alternative');
+    expect(classifyGap([first, second]).gapScore).toBeGreaterThan(single.gapScore);
+    expect(classifyGap([item({ title: 'Obsidian 1.0', description: 'A workflow guide' })]).gapScore).toBeLessThan(HIGH_GAP_SCORE);
+    expect(classifyGap([item({ title: 'The latest telescope images' })])).toEqual({ gapType: null, gapScore: 0, gapReason: '' });
+  });
+});

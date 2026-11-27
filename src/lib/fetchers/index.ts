@@ -1,0 +1,207 @@
+import { sources, subreddits } from "../../config/sources";
+import type { SourceHealth, SourceId, SourceItem } from "../types";
+import { parseTime, plainText, webUrl } from "./normalize";
+import { parseFeed } from "./rss";
+
+type Fetch = typeof fetch;
+type Row = Record<string, unknown>;
+type Batch = { items: SourceItem[]; warnings: string[] };
+type RequestContext = { fetcher: Fetch; signal: AbortSignal };
+const maxResponseBytes = 8 * 1024 * 1024;
+
+function row(value: unknown): Row {
+  return value && typeof value === "object" ? value as Row : {};
+}
+
+function rows(value: unknown): Row[] {
+  if (!Array.isArray(value)) throw new Error("Unexpected API response");
+  return value.map(row);
+}
+
+function count(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
+}
+
+function message(error: unknown): string {
+  if (!(error instanceof Error)) return "Request failed";
+  if (error.name === "TimeoutError" || error.name === "AbortError") return "Request timed out";
+  const code = row(error.cause).code;
+  return typeof code === "string" && /^[A-Z][A-Z0-9_]{1,48}$/.test(code)
+    ? `${error.message} (${code})` : error.message;
+}
+
+async function request(url: string, context: RequestContext, format: "json" | "xml") {
+  const response = await context.fetcher(url, {
+    cache: "no-store",
+    signal: context.signal,
+    headers: {
+      Accept: format === "json" ? "application/json" : "application/atom+xml, application/rss+xml, application/xml, text/xml",
+      "User-Agent": "TrendGapRadar/1.0 (public feed reader)",
+    },
+  });
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response;
+}
+
+// Fetch exposes decoded bytes, including for compressed and chunked responses.
+async function readBody(response: Response): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const parts: string[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxResponseBytes) {
+        void reader.cancel().catch(() => {});
+        throw new Error("Response exceeds 8 MiB");
+      }
+      parts.push(decoder.decode(value, { stream: true }));
+    }
+    parts.push(decoder.decode());
+    return parts.join("");
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function json(url: string, context: RequestContext): Promise<unknown> {
+  return JSON.parse(await readBody(await request(url, context, "json")));
+}
+
+async function feed(source: SourceId, url: string, context: RequestContext): Promise<SourceItem[]> {
+  const response = await request(url, context, "xml");
+  return parseFeed(await readBody(response), response.url || url).slice(0, 40).map((entry) => ({
+    ...entry, id: `${source}:${entry.id}`, source, region: sources[source].region, points: 0, comments: 0,
+  }));
+}
+
+function item(source: SourceId, fields: {
+  id: unknown; title: unknown; url: unknown; publishedAt: unknown;
+  description?: unknown; points?: unknown; comments?: unknown; tags?: unknown[];
+}): SourceItem[] {
+  const title = plainText(fields.title);
+  const url = webUrl(fields.url, sources[source].endpoints[0]);
+  if (!title || !url) return [];
+  return [{
+    id: `${source}:${fields.id || url}`, source, region: sources[source].region, title, url,
+    description: plainText(fields.description).slice(0, 1200),
+    publishedAt: parseTime(fields.publishedAt), points: count(fields.points), comments: count(fields.comments),
+    tags: (fields.tags ?? []).map(plainText).filter(Boolean),
+  }];
+}
+
+async function collect(channels: { label: string; run: Promise<Batch> }[]): Promise<Batch> {
+  const settled = await Promise.allSettled(channels.map(({ run }) => run));
+  const batch: Batch = { items: [], warnings: [] };
+  settled.forEach((result, index) => {
+    if (result.status === "fulfilled") {
+      batch.items.push(...result.value.items);
+      batch.warnings.push(...result.value.warnings);
+    } else batch.warnings.push(`${channels[index].label}: ${message(result.reason)}`);
+  });
+  return batch;
+}
+
+async function hackernews(context: RequestContext): Promise<Batch> {
+  return collect(sources.hackernews.endpoints.map((url, index) => {
+    const label = index === 0 ? "Top Stories" : "Ask HN";
+    const run = async () => {
+      const data = row(await json(url, context));
+      const items = rows(data.hits).flatMap((hit) => item("hackernews", {
+        id: hit.objectID, title: hit.title,
+        url: hit.url || (hit.objectID && `https://news.ycombinator.com/item?id=${hit.objectID}`),
+        description: hit.story_text, points: hit.points, comments: hit.num_comments,
+        publishedAt: hit.created_at ?? hit.created_at_i, tags: index === 1 ? ["Ask HN"] : [],
+      }));
+      return { items, warnings: [] };
+    };
+    return { label, run: run() };
+  }));
+}
+
+async function subreddit(url: string, name: string, context: RequestContext): Promise<Batch> {
+  try {
+    // Leave time for RSS on a slow JSON response, inside the same source deadline.
+    const signal = AbortSignal.any([context.signal, AbortSignal.timeout(2800)]);
+    const listing = row(await json(`${url}.json?limit=20&raw_json=1`, { ...context, signal }));
+    const items = rows(row(listing.data).children).flatMap((child) => {
+      const post = row(child.data);
+      return item("reddit", {
+        id: post.name ?? post.id, title: post.title, url: post.permalink ?? post.url,
+        description: post.selftext, publishedAt: post.created_utc, points: post.score,
+        comments: post.num_comments, tags: [name, post.link_flair_text],
+      });
+    });
+    return { items, warnings: [] };
+  } catch (error) {
+    const reason = `r/${name} JSON: ${message(error)}`;
+    try {
+      const items = await feed("reddit", `${url}.rss?limit=20`, context);
+      return {
+        items: items.map((item) => ({ ...item, tags: [...new Set([name, ...item.tags])] })),
+        warnings: [`${reason} (RSS fallback)`],
+      };
+    } catch (rssError) {
+      throw new Error(`${reason}, RSS: ${message(rssError)}`);
+    }
+  }
+}
+
+async function readSource(source: SourceId, context: RequestContext): Promise<Batch> {
+  const url = sources[source].endpoints[0];
+  switch (source) {
+    case "hackernews": return hackernews(context);
+    case "reddit": return collect(sources.reddit.endpoints.map((url, index) => ({
+      label: subreddits[index], run: subreddit(url, subreddits[index], context),
+    })));
+    case "producthunt":
+    case "sspai": return { items: await feed(source, url, context), warnings: [] };
+    case "devto": {
+      const items = rows(await json(url, context)).flatMap((article) => item(source, {
+        id: article.id, title: article.title, url: article.url, description: article.description,
+        points: article.positive_reactions_count ?? article.public_reactions_count, comments: article.comments_count,
+        publishedAt: article.published_at, tags: Array.isArray(article.tag_list) ? article.tag_list : [],
+      }));
+      return { items, warnings: [] };
+    }
+    case "v2ex": {
+      const items = rows(await json(url, context)).flatMap((topic) => item(source, {
+        id: topic.id, title: topic.title, url: topic.url, description: topic.content,
+        publishedAt: topic.created, comments: topic.replies, tags: [row(topic.node).title],
+      }));
+      return { items, warnings: [] };
+    }
+  }
+}
+
+async function fetchSource(source: SourceId, fetcher: Fetch) {
+  const start = performance.now();
+  const signal = AbortSignal.timeout(5000);
+  let batch: Batch;
+  try {
+    batch = await readSource(source, { fetcher, signal });
+  } catch (error) {
+    batch = { items: [], warnings: [message(error)] };
+  }
+  const items = [...new Map(batch.items.map((item) => [item.id, item])).values()];
+  const noItems = items.length === 0;
+  const health: SourceHealth = {
+    source, itemCount: items.length, latencyMs: Math.round(performance.now() - start),
+    status: batch.warnings.length ? (noItems ? "error" : "degraded") : (noItems ? "degraded" : "ok"),
+    ...(batch.warnings.length ? { error: batch.warnings.join("; ") } : noItems ? { error: "Empty feed" } : {}),
+  };
+  return { items, health };
+}
+
+export async function fetchAllSources(fetcher: Fetch = fetch) {
+  const enabled = Object.values(sources).filter((source) => source.defaultEnabled);
+  const results = await Promise.all(enabled.map(({ id }) => fetchSource(id, fetcher)));
+  return { items: results.flatMap((r) => r.items), sourceHealth: results.map((r) => r.health) };
+}
