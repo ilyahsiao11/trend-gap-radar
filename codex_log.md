@@ -1044,3 +1044,21 @@
     - `让 Claude Code 重构了一个 1500 多行的函数，测试全过了，但我还是不太放心` now gets a spot-on engineering reliability & rollback verification editorial brief with zero cross-cluster bleed.
     - Detail Drawer sticky header fits `话题详情 ‹ 304 / 304 › ↗ 原帖 📋 复制 ×` on a single crisp line even at 390px mobile with 3-digit counts.
 - **Git Commit**: Committing Round 44 and restarting local preview server before dispatching Round 45.
+
+---
+
+## Round 45: Mainstream Dev-Stack Categorization Completeness & Mobile Topbar Source-Subset Badge (`1/12` / `8/12`)
+
+- **Dispatched At**: 2026-11-28 05:19 CST
+- **Queued Message ID**: `01a21ee0-9960-7152-b4cd-fb05c6b12c74`
+- **Baseline Rollout Lines**: 15061
+- **Directive Summary** (dispatched in Chinese):
+  1. Expand `categoryTerms.development` in `src/lib/engine/keywords.ts` with mainstream developer stack terms (`php`, `java`, `swift`, `kotlin`, `ruby`, `cpp`, `csharp`, `sql`, `mysql`, `mongodb`, `redis`, `sqlite`, `graphql`, `wasm`, `flutter`, `vue`, `svelte`, `angular`, `tailwind`, `nginx`, `vite`, `deno`, `bun`, `cli`, `sdk`, `vscode`, `cursor`, `copilot`, `terraform`, `xcode`) so dev tools classify accurately into `开发技术`.
+  2. Add a restrained source-subset badge (`1/12`, `8/12`) on the 390px mobile hamburger button whenever enabled sources `< 12` (hidden at `12/12`), with descriptive `aria-label`.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 45 Stop-Loss (Codex Usage Limit Reached)
+- **Observed At**: 2026-11-28 05:21 CST (Rollout line 15067, `task_complete` with `error`)
+- **Reason**: Codex Desktop returned `You’ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 4th, 2026 5:23 PM.`
+- **Action**: Stopped the autonomous dispatch loop cleanly per stop-loss rules. Repository remains on verified Round 44 (`ff14903`: 12 live sources, **1,103/1,103 tests passed**, 0 bytes stderr, production build green), and local preview server remains live at `http://localhost:3000`.
