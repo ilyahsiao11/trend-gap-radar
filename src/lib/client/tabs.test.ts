@@ -5,12 +5,18 @@ const site = "https://example.test";
 
 describe("workspace tab URLs", () => {
   it.each([
-    ["feed", "featured"], ["ranking", "ranking"], ["digest", "digest"], ["library", "library"],
-  ] as const)("uses the same %s destination for navigation, links and reloads", (view, tab) => {
+    ["feed", ""], ["ranking", "?tab=ranking"], ["digest", "?tab=digest"], ["library", "?tab=library"],
+  ] as const)("uses the same %s destination for navigation, links and reloads", (view, search) => {
     const target = new URL(tabLink(view), site);
-    expect(target.search).toBe("?tab=" + tab);
+    expect(target.search).toBe(search);
     expect(viewFromUrl(target)).toBe(view);
     expect(urlForView(new URL(site), view)).toEqual(target);
+  });
+
+  it.each(["feed", "featured"])("opens explicit %s links and writes the default as a clean path", tab => {
+    const source = new URL("/?tab=" + tab + "#library", site);
+    expect(viewFromUrl(source)).toBe("feed");
+    expect(urlForView(source, "feed").href).toBe(site + "/");
   });
 
   it("migrates old hash bookmarks while giving an explicit tab precedence", () => {

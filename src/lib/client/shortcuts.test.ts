@@ -88,8 +88,25 @@ describe("workspace shortcuts", () => {
     }
   });
 
+  it.each([["s", "toggle-save"], ["c", "copy-topic"]])("runs %s in a drawer with or without a reading sequence", (key, action) => {
+    const event = { ...plainKey, key };
+    for (const hasSequence of [true, false]) {
+      expect(workspaceShortcut(event, "detail", hasSequence)).toBe(action);
+      for (const guard of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true },
+        { repeat: true }, { isComposing: true }, { keyCode: 229 }, { defaultPrevented: true }]) {
+        expect(workspaceShortcut({ ...event, ...guard }, "detail", hasSequence)).toBeNull();
+      }
+    }
+  });
+
+  it.each(["s", "c", "[", "]"])("preserves %s as text when editing a drawer note", key => {
+    const event = { ...plainKey, key };
+    expect(workspaceShortcut(event, "editor", true)).toBeNull();
+    expect(workspaceShortcut(event, "dialog", true)).toBeNull();
+  });
+
   it("keeps native Escape and page actions out of drawer navigation", () => {
-    for (const key of ["Escape", "j", "k", "s", "c", "Enter", "/", "?", "1"]) {
+    for (const key of ["Escape", "j", "k", "Enter", "/", "?", "1"]) {
       expect(workspaceShortcut({ ...plainKey, key }, "detail", true)).toBeNull();
     }
   });

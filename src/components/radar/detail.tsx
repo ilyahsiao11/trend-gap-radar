@@ -17,6 +17,7 @@ interface DetailProps {
   navigation?: { index: number; total: number; onStep: (direction: -1 | 1) => void };
   status?: WritingStatus;
   note: string;
+  shortcutNotice?: string;
   onClose: () => void;
   onSave: (topic: IdeaTopic) => void;
   onNote: (topic: IdeaTopic, note: string) => void;
@@ -29,10 +30,11 @@ interface DetailProps {
 
 const count = new Intl.NumberFormat("zh-CN");
 
-export function DetailDrawer({ topic, navigation, status, note, onClose, onSave, onNote, onStatus,
+export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, onClose, onSave, onNote, onStatus,
   onGap, onCategory, onKeyword, keywordChoices = [] }: DetailProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const element = dialog.current;
     if (!element) return;
@@ -58,6 +60,12 @@ export function DetailDrawer({ topic, navigation, status, note, onClose, onSave,
       title.current?.focus({ preventScroll: true });
     }
   }, [topic.id]);
+  useLayoutEffect(() => {
+    // Unsaving can remove the focused writing-status radio from the dialog.
+    if (!status && dialog.current?.open && document.activeElement === document.body) {
+      saveButton.current?.focus({ preventScroll: true });
+    }
+  }, [status]);
 
   const archived = isArchived(topic);
   const description = archived ? "" : itemDescription(topic.primaryItem);
@@ -91,7 +99,7 @@ export function DetailDrawer({ topic, navigation, status, note, onClose, onSave,
             </div>}
         </div>
         <div className="idea-header-actions">
-          <CopyTopic key={topic.id} topic={topic} />
+          <CopyTopic key={topic.id} topic={topic} writing={status ? { status, note } : undefined} shortcut="c" />
           <button type="button" autoFocus className="idea-close" onClick={onClose} aria-label="关闭详情"><X size={19} /></button>
         </div>
       </header>
@@ -139,7 +147,7 @@ export function DetailDrawer({ topic, navigation, status, note, onClose, onSave,
         </section>
         <section className="idea-drawer-library">
           <div className="idea-library-heading"><h3>我的选题</h3>
-            <button type="button" className="idea-action" aria-pressed={saved} onClick={() => onSave(topic)}>
+            <button ref={saveButton} type="button" className="idea-action" aria-keyshortcuts="s" aria-pressed={saved} onClick={() => onSave(topic)}>
               <SaveIcon size={16} />{saved ? "已收藏" : "收藏到选题库"}
             </button></div>
           <label className="idea-notes">
@@ -160,5 +168,6 @@ export function DetailDrawer({ topic, navigation, status, note, onClose, onSave,
         </section>
       </div>
     </div>
+    <div className="shortcut-notice" role="status">{shortcutNotice}</div>
   </dialog>;
 }

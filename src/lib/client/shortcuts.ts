@@ -11,6 +11,8 @@ export function workspaceShortcut(event: ShortcutEvent, scope: ShortcutScope, li
   if (scope === "detail") {
     if (listView && key === "[") return "detail-previous";
     if (listView && key === "]") return "detail-next";
+    if (!event.repeat && key === "s") return "toggle-save";
+    if (!event.repeat && key === "c") return "copy-topic";
     return null;
   }
   if (event.repeat && key !== "j" && key !== "k") return null;

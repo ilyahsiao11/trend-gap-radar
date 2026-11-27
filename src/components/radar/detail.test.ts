@@ -1,7 +1,7 @@
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { writingStatuses, type WritingStatus } from "@/lib/client/library";
+import { topicBriefMarkdown, writingStatuses, type WritingStatus } from "@/lib/client/library";
 import type { ArchivedTopic, IdeaTopic } from "@/lib/client/model";
 import { summarizeTopic } from "@/lib/engine/summary";
 import { DetailDrawer } from "./detail";
@@ -32,6 +32,24 @@ it("cleans the stored Product Hunt summary in the drawer body and the original-p
 });
 
 describe("writing status in the topic drawer", () => {
+  it("exposes both topic shortcuts even in a standalone archive drawer", () => {
+    const html = renderDrawer("drafting");
+    expect(html).toContain('aria-keyshortcuts="s"');
+    expect(html).toContain('aria-keyshortcuts="c"');
+    expect(html).toContain("复制选题简报、创作状态与备注");
+  });
+
+  it("puts the visible drawer topic and current personal notes in the copied brief", () => {
+    const current = { ...topic, title: "今天的 SQLite 讨论", velocityScore: 89 };
+    const saved = { topic, status: "drafting" as const, note: "补上查询计划对比。", savedAt: topic.date };
+    const brief = topicBriefMarkdown(current, saved);
+    expect(brief).toContain("# 今天的 SQLite 讨论");
+    expect(brief).toContain("流速 89/100");
+    expect(brief).toContain("创作状态 · 起稿中");
+    expect(brief).toContain("> 补上查询计划对比。");
+    expect(brief).not.toContain(topic.title);
+  });
+
   it("shows notes but hides writing status until a topic is saved", () => {
     const html = renderDrawer();
     expect(html).toContain("<textarea");

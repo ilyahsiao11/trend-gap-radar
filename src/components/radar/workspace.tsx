@@ -14,7 +14,8 @@ import { detailNeighbors, moveTopicCursor, workspaceShortcut } from "@/lib/clien
 import { copyText } from "@/lib/client/clipboard";
 import { savedStatusesById, topicBriefMarkdown } from "@/lib/client/library";
 import { hidePublishedKey, readHidePublished, writeHidePublished } from "@/lib/client/preferences";
-import { tabLink, urlForView, viewFromUrl } from "@/lib/client/tabs";
+import { tabLink } from "@/lib/client/tabs";
+import { parseUrlState, urlForState, type RadarUrlState } from "@/lib/client/url-state";
 import { highlightTerms } from "@/lib/client/highlight";
 import { filterWatchedTopics, watchwordMatches } from "@/lib/client/watchwords";
 import { HIGH_GAP_SCORE } from "@/lib/engine/gaps";
@@ -37,6 +38,12 @@ const sortLabels: Record<FeaturedSort, string> = { combined: "综合", velocity:
 const dateLabel = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Shanghai" });
 const emptyTopics: TopicCluster[] = [];
 type CursorOrigin = "list" | "rail";
+
+function replaceViewUrl(state: RadarUrlState) {
+  const current = new URL(window.location.href);
+  const next = urlForState(current, state);
+  if (next.href !== current.href) window.history.replaceState(window.history.state, "", next);
+}
 
 function Loading() {
   return <div className="radar-skeleton" role="status" aria-label="正在加载情报">{[0,1,2].map(i=>
@@ -70,7 +77,7 @@ function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, fe
       <button type="button" key={key} aria-pressed={mode === key && (key !== "all" || !featured?.filter)}
         onClick={() => { onMode(key); if (key === "all") featured?.onFilter(null); }}>{quickLabels[key]}</button>
     )}{featured && <span className="featured-pills">{(Object.keys(featuredLabels) as FeaturedFilter[])
-      .filter(key => key !== "new" || featured.hasNewTopics).map(key => (
+      .filter(key => key !== "new" || featured.hasNewTopics || featured.filter === "new").map(key => (
       <button type="button" key={key} className="featured-pill" data-empty={featured.counts[key] === 0}
         aria-pressed={featured.filter === key} onClick={() => featured.onFilter(key)}>
         {featuredLabels[key]} <span className="filter-count">{key === "new" ? `(${featured.counts[key]})` : featured.counts[key]}</span>
@@ -100,28 +107,17 @@ function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, fe
 
 export function RadarWorkspace() {
   const [view, setView] = useState<View>("feed");
+  const [urlReady, setUrlReady] = useState(false);
   const [cursor, setCursor] = useState<{ id: string; origin: CursorOrigin } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [shortcutNotice, setShortcutNotice] = useState<{ text: string } | null>(null);
+  const [shortcutNotice, setShortcutNotice] = useState<{ text: string; detailId?: string } | null>(null);
   const navigate = useCallback((next: View) => {
-    const url = urlForView(new URL(window.location.href), next);
-    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
     setCursor(null);
     setView(next);
   }, []);
-  useEffect(() => {
-    const sync = () => navigate(viewFromUrl(new URL(window.location.href)));
-    sync();
-    window.addEventListener("popstate", sync);
-    window.addEventListener("hashchange", sync);
-    return () => {
-      window.removeEventListener("popstate", sync);
-      window.removeEventListener("hashchange", sync);
-    };
-  }, [navigate]);
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingSearch = useRef(false);
-  const { data, deltas, deltasReady, busy, error, cache, local, refresh: requestRefresh, autoRefresh, setAutoRefresh } = useRadar();
+  const { data, deltas, busy, error, cache, local, refresh: requestRefresh, autoRefresh, setAutoRefresh } = useRadar();
   const library = useLibrary();
   const savedStatuses = useMemo(() => savedStatusesById(library.entries), [library.entries]);
   const hasPublished = library.entries.some(entry => entry.status === "published");
@@ -151,6 +147,8 @@ export function RadarWorkspace() {
   const [category, setCategory] = useState<string | null>(null);
   const [gap, setGap] = useState<GapType | null>(null);
   const [digestGap, setDigestGap] = useState<GapType | null>(null);
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const [libraryGap, setLibraryGap] = useState<GapType | null>(null);
   const [detail, setDetail] = useState<IdeaTopic | null>(null);
   const [railOpen, setRailOpen] = useState(false);
   const [resetId, setResetId] = useState(0);
@@ -158,6 +156,44 @@ export function RadarWorkspace() {
   const listView = onFeed || view === "ranking";
   const mode = onFeed ? feedMode : rankMode;
   const query = onFeed ? feedQuery : rankQuery;
+  useEffect(() => {
+    function restore() {
+      const state = parseUrlState(new URL(window.location.href));
+      navigate(state.view);
+      setDetail(null);
+      switch (state.view) {
+        case "feed":
+        case "ranking":
+          if (state.view === "feed") {
+            setFeedMode(state.mode);
+            setFeedFilter(state.featured);
+            setFeedQuery(state.q);
+          } else {
+            setRankMode(state.mode);
+            setRankQuery(state.q);
+          }
+          setGap(state.gap);
+          setKeyword(state.keyword);
+          break;
+        case "digest":
+          setDigestGap(state.gap);
+          break;
+        case "library":
+          setLibraryGap(state.gap);
+          setLibraryQuery(state.q);
+          break;
+      }
+      replaceViewUrl(state);
+    }
+    restore();
+    setUrlReady(true);
+    window.addEventListener("popstate", restore);
+    window.addEventListener("hashchange", restore);
+    return () => {
+      window.removeEventListener("popstate", restore);
+      window.removeEventListener("hashchange", restore);
+    };
+  }, [navigate]);
   const topics = useMemo(()=>projectTopics(data?.topics ?? emptyTopics, enabled, data ? Date.parse(data.fetchedAt) : 0),[data,enabled]);
   const hidingPublished = listView && hasPublished && hidePublished;
   const streamTopics = useMemo(() => filterPublishedTopics(topics, savedStatuses, hidingPublished), [topics, savedStatuses, hidingPublished]);
@@ -175,9 +211,11 @@ export function RadarWorkspace() {
   const chartSelection = useMemo(() => ({ keyword, category, gap }), [keyword, category, gap]);
   const hasNewTopics = useMemo(() => Array.from(deltas.values()).some(delta => delta.kind === "new"), [deltas]);
   const filter = onFeed ? feedFilter : null;
+  const activeGap = listView ? gap : view === "digest" ? digestGap : libraryGap;
+  const activeQuery = listView ? query : view === "library" ? libraryQuery : "";
   useEffect(() => {
-    if (deltasReady && !hasNewTopics && feedFilter === "new") setFeedFilter(null);
-  }, [deltasReady, hasNewTopics, feedFilter]);
+    if (urlReady) replaceViewUrl({ view, mode, featured: filter, gap: activeGap, keyword, q: activeQuery });
+  }, [urlReady, view, mode, filter, activeGap, keyword, activeQuery]);
   const filteredBase = useMemo(() => filterFeaturedTopics(base, filter, deltas), [base, filter, deltas]);
   const slices = useMemo(() => insightSlices(filteredBase, chartSelection), [filteredBase, chartSelection]);
   const shown = slices.shown;
@@ -240,7 +278,7 @@ export function RadarWorkspace() {
     setFeedFilter(null);
     watch.setSelection(null);
     setFeedMode("all"); setRankMode("all"); setFeedQuery(""); setRankQuery(""); setKeyword("");
-    setGap(null); setDigestGap(null); setCategory(null);
+    setGap(null); setDigestGap(null); setCategory(null); setLibraryGap(null); setLibraryQuery("");
     setEnabled(sourceIds); setResetId(value=>value+1);
   }
   function toggleSource(id:SourceId) {
@@ -288,7 +326,7 @@ export function RadarWorkspace() {
     if (view === "feed" || view === "ranking") return data?.topics.find(candidate=>candidate.id===topic.id) ?? topic;
     return topic;
   }
-  function save(topic: IdeaTopic) { library.toggle(forStorage(topic)); }
+  function save(topic: IdeaTopic) { return library.toggle(forStorage(topic)); }
   function note(topic: IdeaTopic, value:string) { library.setNote(forStorage(topic),value); }
   function refresh() {
     const result = requestRefresh();
@@ -300,12 +338,14 @@ export function RadarWorkspace() {
     const editing = target?.closest("input, textarea, select, [role=textbox], [role=combobox]")
       || (target instanceof HTMLElement && target.isContentEditable);
     const control = target?.closest("button, a[href], summary, [role=button], [role=link], [role=switch]");
-    const inReader = !helpOpen && neighbors && target?.closest("dialog.idea-dialog[open]")
+    const inReader = !helpOpen && detail && target?.closest("dialog.idea-dialog[open]")
       && (!editing || target?.matches('input[type="radio"]'));
     const scope = inReader ? "detail" : helpOpen || detail || document.querySelector("dialog[open]") ? "dialog"
       : search && target === search ? "search" : editing ? "editor" : control ? "control" : "page";
-    const action = workspaceShortcut(event, scope, listView);
+    const action = workspaceShortcut(event, scope, inReader ? !!neighbors : listView);
     if (!action) return;
+    const activeTopic = inReader ? detail : cursorTopic;
+    const detailId = inReader ? detail.id : undefined;
     switch (action) {
       case "detail-next":
       case "detail-previous":
@@ -325,15 +365,14 @@ export function RadarWorkspace() {
         openListTopic(cursorTopic);
         break;
       case "toggle-save":
-        if (!cursorTopic) return;
-        save(cursorTopic);
-        setShortcutNotice({ text: savedStatuses.has(cursorTopic.id) ? "已从选题库移除" : "已收藏到选题库" });
+        if (!activeTopic) return;
+        setShortcutNotice({ detailId, text: save(activeTopic) ? "已收藏到选题库" : "已从选题库移除" });
         break;
       case "copy-topic":
-        if (!cursorTopic) return;
-        void copyText(topicBriefMarkdown(cursorTopic)).then(
-          () => setShortcutNotice({ text: "已复制选题简报" }),
-          () => setShortcutNotice({ text: "复制失败，请检查浏览器剪贴板权限" }),
+        if (!activeTopic) return;
+        void copyText(topicBriefMarkdown(activeTopic, inReader ? selectedEntry : undefined)).then(
+          () => setShortcutNotice({ detailId, text: "已复制选题简报" }),
+          () => setShortcutNotice({ detailId, text: "复制失败，请检查浏览器剪贴板权限" }),
         );
         break;
       case "show-help":
@@ -387,6 +426,7 @@ export function RadarWorkspace() {
             featured={onFeed ? { filter, counts, hasNewTopics, sort: feedSort, onFilter: chooseFeaturedFilter, onSort: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
           {view === "library" ? <Library key={resetId} entries={savedVisible} allEntries={library.entries} watchwords={watch.words}
+            query={libraryQuery} gap={libraryGap} onQuery={setLibraryQuery} onGap={setLibraryGap}
             searchRef={searchRef} onClearPublished={library.clearPublished} onBrowseGolden={browseGolden}
             onRestore={raw => {
               const result = library.restore(raw, watch.sessionOnly ? watch.words : undefined);
@@ -423,9 +463,10 @@ export function RadarWorkspace() {
       </div>
     </main>
     <BackToTop />
-    <div className="shortcut-notice" role="status">{shortcutNotice?.text}</div>
+    {!detail && <div className="shortcut-notice" role="status">{!shortcutNotice?.detailId && shortcutNotice?.text}</div>}
     {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
     {detail && <DetailDrawer topic={detail} status={selectedEntry?.status} note={selectedEntry?.note ?? ""} onClose={()=>setDetail(null)}
+      shortcutNotice={shortcutNotice?.detailId === detail.id ? shortcutNotice.text : undefined}
       navigation={neighbors ? { index: neighbors.index, total: neighbors.total, onStep: stepDetail } : undefined}
       onSave={save} onNote={note} onStatus={library.setStatus}
       onCategory={listView ? value => { setCategory(value); setDetail(null); } : undefined}

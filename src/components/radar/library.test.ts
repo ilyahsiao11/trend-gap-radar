@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { LibraryEntry } from "@/lib/client/library";
@@ -13,9 +13,10 @@ const saved: LibraryEntry = {
   savedAt: "2026-11-27T06:00:00Z", note: "", status: "planned",
 };
 
-function renderLibrary(allEntries: LibraryEntry[], entries = allEntries) {
+function renderLibrary(allEntries: LibraryEntry[], entries = allEntries, filters: Partial<Pick<ComponentProps<typeof Library>, "query" | "gap">> = {}) {
   return renderToStaticMarkup(createElement(Library, {
     entries, allEntries, watchwords: ["SQLite"], searchRef: { current: null },
+    query: "", gap: null, ...filters, onQuery: vi.fn(), onGap: vi.fn(),
     onBrowseGolden: vi.fn(), onOpen: vi.fn(), onSave: vi.fn(), onNote: vi.fn(), onStatus: vi.fn(),
     onReset: vi.fn(), onClearPublished: vi.fn(), onRestore: vi.fn(),
   }));
@@ -54,6 +55,16 @@ describe("library progress and ordering", () => {
     savedAt: "2026-11-21T09:00:00Z", updatedAt: "2026-11-28T07:12:30Z",
     note: "研究读写模式", status: "drafting",
   };
+
+  it("restores the visible search and gap controls and filters saved ideas by both", () => {
+    const alternative = { ...saved, topic: { ...saved.topic, id: "other", gapType: "alternative" as const } };
+    const entries = [saved, revised, alternative];
+    const html = renderLibrary(entries, entries, { query: "SQLite", gap: "tutorial" });
+    expect(html).toContain('value="SQLite"');
+    expect(html).toContain('<option value="tutorial" selected="">');
+    expect(html.match(/class="idea-record"/g)).toHaveLength(1);
+    expect(html).toMatch(/<mark\b[^>]*>SQLite<\/mark>/);
+  });
 
   it("keeps the whole collection in the overview when a source filter hides a draft", () => {
     const html = renderLibrary([saved, revised], [saved]);

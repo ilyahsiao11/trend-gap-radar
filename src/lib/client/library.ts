@@ -138,7 +138,7 @@ function outlineLines(topic: IdeaTopic, heading: string) {
   return outline.length ? ["", heading, "", ...outline.map((step, index) => `${index + 1}. ${singleLine(step)}`)] : [];
 }
 
-export function topicBriefMarkdown(topic: IdeaTopic) {
+export function topicBriefMarkdown(topic: IdeaTopic, writing?: Pick<LibraryEntry, "status" | "note">) {
   const type = topic.gapType ? gapLabels[topic.gapType] : "普通热点";
   const lines = [`# ${singleLine(topic.title)}`, "",
     `流速 ${topic.velocityScore}/100 · 缺口分 ${topic.gapScore}/100 · ${type}`,
@@ -155,6 +155,10 @@ export function topicBriefMarkdown(topic: IdeaTopic) {
       lines.push("", heading, "", ...topic.relatedItems.map(sourceLine));
     }
   }
+  if (writing) {
+    lines.push("", "## 我的选题", "", `创作状态 · ${statusLabels[writing.status]}`,
+      ...noteLines(writing.note, "### 灵感备注"));
+  }
   return lines.join("\n") + "\n";
 }
 
@@ -164,11 +168,8 @@ function noteLines(note: string, heading: string) {
   return ["", heading, "", ...trimmed.split(/\r\n?|\n/u).map(line => `> ${literal(line)}`)];
 }
 
-export function libraryEntryMarkdown({ topic, status, note }: LibraryEntry) {
-  return [
-    topicBriefMarkdown(topic), "## 我的选题", "", `创作状态 · ${statusLabels[status]}`,
-    ...noteLines(note, "### 灵感备注"), "",
-  ].join("\n");
+export function libraryEntryMarkdown(entry: LibraryEntry) {
+  return topicBriefMarkdown(entry.topic, entry);
 }
 
 function entryLines({ topic, note }: LibraryEntry) {

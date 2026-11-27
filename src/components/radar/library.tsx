@@ -71,6 +71,7 @@ export function useLibrary() {
       unsaved.current.add(topic.id);
       setError("本次更改仅保存在当前页面。浏览器存储不可用，可导出简报留存。");
     }
+    return next;
   }, [update]);
   const restore = useCallback((raw: string, words?: string[]) => {
     let storage: Storage;
@@ -103,6 +104,10 @@ export function useLibrary() {
 }
 
 interface LibraryProps {
+  query: string;
+  gap: GapType | null;
+  onQuery: (query: string) => void;
+  onGap: (gap: GapType | null) => void;
   searchRef: RefObject<HTMLInputElement | null>;
   entries: LibraryEntry[];
   allEntries: LibraryEntry[];
@@ -170,11 +175,10 @@ function NotePreview({ note, terms }: { note: string; terms: HighlightTerms }) {
   </span>;
 }
 
-export function Library({ entries, allEntries, searchRef, watchwords, onRestore, onClearPublished, onOpen, onSave, onNote, onStatus, onBrowseGolden, onReset }: LibraryProps) {
-  const [type, setType] = useState<GapType | "all">("all");
+export function Library({ entries, allEntries, query, gap, onQuery, onGap, searchRef, watchwords, onRestore, onClearPublished, onOpen, onSave, onNote, onStatus, onBrowseGolden, onReset }: LibraryProps) {
+  const type = gap ?? "all";
   const [status, setStatus] = useState<WritingStatus | "all">("all");
   const [sort, setSort] = useState<LibrarySort>("updated");
-  const [query, setQuery] = useState("");
   const [editor, setEditor] = useState<{ id: string; index: number }>();
   const highlights = useMemo(() => highlightTerms(query, "", null, []), [query]);
   const [copyState, setCopyState] = useState<"ready" | "copied" | "error">("ready");
@@ -251,7 +255,7 @@ export function Library({ entries, allEntries, searchRef, watchwords, onRestore,
         <div className="idea-search-sort">
           <label className="search-field idea-search"><Search size={15} aria-hidden="true" />
             <input ref={searchRef} type="search" aria-label="搜索选题库" placeholder="搜索标题、切入理由或备注"
-              aria-keyshortcuts="/" value={query} onChange={event => setQuery(event.target.value)} />
+              aria-keyshortcuts="/" value={query} onChange={event => onQuery(event.target.value)} />
             <kbd aria-hidden="true">/</kbd>
           </label>
           <label className="stream-sort idea-sort">
@@ -265,7 +269,7 @@ export function Library({ entries, allEntries, searchRef, watchwords, onRestore,
           </label>
         </div>
         <label className="idea-filter">缺口类型
-          <select value={type} onChange={event => setType(event.target.value as typeof type)}>
+          <select value={type} onChange={event => onGap(event.target.value === "all" ? null : event.target.value as GapType)}>
             <option value="all">全部类型</option>
             {(Object.keys(gapLabels) as GapType[]).map(key => <option key={key} value={key}>{gapLabels[key]}</option>)}
           </select>
@@ -361,7 +365,7 @@ export function Library({ entries, allEntries, searchRef, watchwords, onRestore,
       <Bookmark size={26} strokeWidth={1.5} aria-hidden="true" />
       {allEntries.length ? <>
         <h2>没有符合筛选的收藏</h2>
-        <button type="button" className="idea-action" onClick={() => { setQuery(""); setType("all"); setStatus("all"); onReset(); }}>重置筛选</button>
+        <button type="button" className="idea-action" onClick={onReset}>重置筛选</button>
       </> : <>
         <h2>还没有收藏的选题</h2>
         <p>收藏感兴趣的话题，就能在这里记下切入角度、跟进写作进度。</p>

@@ -667,3 +667,28 @@
     - `r` manual refresh shortcut works cleanly with in-flight deduplication and `?` modal documentation.
     - `缺口日报` `全部收起` / `全部展开` button aligns cleanly on desktop and 390px mobile.
 - **Git Commit**: Committing Round 28 before dispatching Round 29 (switching Codex directives & responses to Chinese per user preference).
+
+---
+
+## Round 29: Detail Drawer `s`/`c` Keyboard Triage & Shareable URL Deep-Link State (Chinese Codex Directive)
+
+- **Dispatched At**: 2026-11-28 01:22 CST
+- **Queued Message ID**: `01a21e07-c221-7b20-86c8-cd9fe8f1fd8d`
+- **Baseline Rollout Lines**: 9077
+- **Directive Summary**:
+  1. Complete mouse-free Detail Drawer rapid triage: allow `s` (bookmark/unbookmark) and `c` (copy brief) while Detail Drawer is open (ignoring `<textarea>`/`<input>` focus & modifier keys), and update `?` shortcut modal.
+  2. Add hydration-safe shareable URL query state (`tab`, `filter`, `gap`, `keyword`, `q`) synced via `history.replaceState` (omitting defaults, preserving unknown params/hash).
+  3. Add Vitest unit tests (crossing 600+ tests), verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks. All Codex instructions & progress reports switched to Chinese per user preference.
+
+
+### Round 29 Verification & Visual Critique
+- **Completed At**: 2026-11-28 01:27 CST (Rollout line 9284, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (42/42 files, **618/618 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round29-qa/desktop-light-link.png` and `mobile-dark-drawer.png`:
+    - Shareable URL deep link (`/?filter=golden&q=ai`) cleanly restores `黄金选题` + `ai` search with zero hydration warnings and clean `× 清除筛选` summary strip.
+    - Detail Drawer `s`/`c` keyboard triage works cleanly alongside `[`/`]`, safely ignoring `sc[]` typed inside the notes `<textarea>`.
+- **Picky Frontend Critique (Dispatched as Round 30)**:
+  1. Now that filtered views sync to shareable URLs, adding a subtle 1-click `复制链接` button next to `× 清除筛选` makes sharing filtered intelligence effortless without touching the address bar.
+  2. In `mobile-dark-drawer.png`, the transient toast (`已复制选题简报`) overlaps the bottom `创作状态` radio buttons at the very end of the drawer — adding safe bottom breathing room inside the drawer body keeps the controls clear.
+- **Git Commit**: Committing Round 29 before dispatching Round 30.
