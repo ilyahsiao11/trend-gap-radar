@@ -20,6 +20,8 @@ export interface SurgingKeyword {
 }
 
 export interface DigestTopic {
+  // Older local archives contain the headline and peak scores only.
+  snapshot?: { topic: TopicCluster; observedAt: number };
   id: string;
   title: string;
   url: string;
@@ -108,7 +110,7 @@ interface WordStats {
   categories: Map<string, number>;
 }
 
-function buildKeywords(clusters: TopicCluster[]): SurgingKeyword[] {
+export function buildKeywords(clusters: TopicCluster[]): SurgingKeyword[] {
   const terms = new Map<string, WordStats>();
   for (const cluster of clusters) {
     const accelerating = cluster.trendStatus === "rising" || cluster.trendStatus === "surging";
@@ -142,9 +144,10 @@ function buildKeywords(clusters: TopicCluster[]): SurgingKeyword[] {
   return words.sort((a, b) => rank(b) - rank(a) || a.term.localeCompare(b.term)).slice(0, 20);
 }
 
-function digestTopic(cluster: TopicCluster): DigestTopic {
+export function digestTopic(cluster: TopicCluster, observedAt: number): DigestTopic {
   const { id, title, sourceIds, velocityScore, heatIndex, gapReason, gapScore } = cluster;
-  return { id, title, url: cluster.primaryItem.url, sourceIds, velocityScore, heatIndex, gapReason, gapScore };
+  return { id, title, url: cluster.primaryItem.url, sourceIds, velocityScore, heatIndex, gapReason, gapScore,
+    snapshot: { topic: cluster, observedAt } };
 }
 
 function escapeMarkdown(value: string) {
@@ -170,7 +173,7 @@ function emptyGaps(): DailyDigest["topGaps"] {
   return { tutorial: [], alternative: [], pain_point: [], deep_dive: [] };
 }
 
-function rankGaps(topics: DigestTopic[]) {
+export function rankGaps(topics: DigestTopic[]) {
   const byScore = [...topics].sort((a, b) => b.gapScore - a.gapScore || byVelocity(a, b));
   const distinct = new Map<string, DigestTopic>();
   for (const topic of byScore) {
@@ -180,7 +183,7 @@ function rankGaps(topics: DigestTopic[]) {
   return [...distinct.values()];
 }
 
-function renderDigest(date: string, topTrend: DigestTopic | null, topGaps: DailyDigest["topGaps"]): DailyDigest {
+export function renderDigest(date: string, topTrend: DigestTopic | null, topGaps: DailyDigest["topGaps"]): DailyDigest {
   const lines = [`# 热点与内容缺口日报 · ${date}`, "", "## 今日头号趋势", ""];
   if (topTrend) {
     lines.push(`- ${linkedTitle(topTrend)} · 增速 ${topTrend.velocityScore}/100 · 覆盖 ${topTrend.sourceIds.length} 个平台`);
@@ -198,7 +201,7 @@ function renderDigest(date: string, topTrend: DigestTopic | null, topGaps: Daily
 }
 
 function buildDigest(clusters: TopicCluster[], now: number): DailyDigest {
-  const topics = clusters.map(digestTopic);
+  const topics = clusters.map(cluster => digestTopic(cluster, now));
   const topGaps = emptyGaps();
   clusters.forEach((cluster, index) => {
     if (cluster.gapType && cluster.gapScore >= HIGH_GAP_SCORE) {

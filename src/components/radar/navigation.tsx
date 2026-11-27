@@ -1,0 +1,104 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { Activity, ArrowUpRight, Bookmark, Check, FileText, ListFilter, Menu, Monitor, Moon, RefreshCw, Rows3, Sun, X } from "lucide-react";
+import { sources } from "@/config/sources";
+import { readTheme, THEME_KEY, type Theme } from "@/lib/client/theme";
+import type { RadarSnapshot } from "@/lib/radar";
+import type { SourceId } from "@/lib/types";
+
+export const views = {
+  feed: { label: "精选", icon: Rows3 }, ranking: { label: "飙升榜", icon: Activity },
+  digest: { label: "缺口日报", icon: FileText }, library: { label: "选题库", icon: Bookmark },
+} as const;
+export type View = keyof typeof views;
+
+export function Brand() {
+  return <span className="brand"><svg viewBox="0 0 36 36" aria-hidden="true" fill="none">
+    <rect x="1" y="1" width="34" height="34" rx="9" fill="currentColor"/>
+    <g stroke="var(--brand-ink)" strokeWidth="1.6" strokeLinecap="round">
+      <path d="M8 23a12 12 0 0 1 19-13M12 23a8 8 0 0 1 12-9M16 23a4 4 0 0 1 6-5"/>
+      <path d="m11 26 15-15"/>
+    </g><circle cx="26" cy="11" r="2.2" fill="var(--brand-ink)"/>
+  </svg><span>TrendGap <strong>Radar</strong></span></span>;
+}
+
+const modes = [
+  { id: "system", label: "跟随系统", Icon: Monitor },
+  { id: "light", label: "浅色", Icon: Sun }, { id: "dark", label: "深色", Icon: Moon },
+] as const;
+
+interface NavProps {
+  view: View; enabled: SourceId[]; data: RadarSnapshot | null; busy: boolean; cache: string;
+  savedCount: number; onToggle: (id: SourceId) => void; onView: (view: View) => void; onRefresh: () => void;
+}
+
+export function Navigation(props: NavProps) {
+  const { data, busy, cache, enabled, savedCount, view, onToggle, onView, onRefresh } = props;
+  const [theme, setTheme] = useState<Theme>("system");
+  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const sync = () => {
+      const next = readTheme();
+      document.documentElement.dataset.theme = next;
+      setTheme(next);
+    };
+    sync();
+    const listen = (event: StorageEvent) => {
+      if (!event.key || event.key === THEME_KEY) sync();
+    };
+    window.addEventListener("storage", listen);
+    return () => window.removeEventListener("storage", listen);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const element = dialog.current;
+    element?.showModal();
+    const query = matchMedia("(min-width: 821px)");
+    const closeOnDesktop = () => { if (query.matches) setOpen(false); };
+    query.addEventListener("change", closeOnDesktop);
+    return () => { element?.close(); query.removeEventListener("change", closeOnDesktop); };
+  }, [open]);
+  function changeTheme(next: Theme) {
+    document.documentElement.dataset.theme = next;
+    setTheme(next);
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* Continue with the session preference. */ }
+  }
+  function navigate(next: View) { setOpen(false); onView(next); }
+  const lastFetch = data ? new Date(data.fetchedAt) : null;
+  const fullStamp = lastFetch?.toLocaleString("zh-CN", { hour12:false, timeZone:"Asia/Shanghai" });
+  const stamp = lastFetch?.toLocaleTimeString("zh-CN", {hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZone:"Asia/Shanghai"}) ?? "—";
+  const cacheLabel = busy ? "抓取中" : !data ? "待连接" : data.dataMode === "stale" ? "历史缓存" : data.dataMode === "offline" ? "离线" : cache === "hit" ? "缓存命中" : "已更新";
+  const sidebar = (mobile: boolean) => <>
+    <div className="brand-row"><Brand/>{mobile && <button className="icon-control" aria-label="关闭导航" onClick={()=>setOpen(false)}><X size={18}/></button>}</div>
+    <div className="sync-row"><div><span className="cache-state">{cacheLabel}</span><time dateTime={data?.fetchedAt} title={fullStamp && "快照时间 " + fullStamp}>{stamp}</time></div>
+      <button className="icon-control" onClick={onRefresh} disabled={busy} aria-label="手动刷新" title="重新抓取所有信源"><RefreshCw size={15} className={busy ? "refreshing" : ""}/></button></div>
+    <nav className="main-nav" aria-label="主导航">{(Object.keys(views) as View[]).map(key => {
+      const { icon: Icon, label } = views[key];
+      return <a key={key} href={"#"+key} aria-current={key === view ? "page" : undefined} onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();navigate(key);}}>
+        <Icon size={18}/><span>{label}</span>{key === "library" && <span className="nav-count">{savedCount}</span>}{key === view && key !== "library" && <ArrowUpRight className="nav-current" size={14}/>}
+      </a>;
+    })}</nav>
+    <section className="sources-panel"><h2><ListFilter size={15}/>信源监测 <span>{enabled.length} / {Object.keys(sources).length}</span></h2>
+      {Object.values(sources).map(source => {
+        const health = data?.sourceHealth.find(h=>h.source === source.id);
+        const status = health ? {ok:"正常",degraded:"部分可用",error:"异常"}[health.status] : "待检测";
+        const checked = enabled.includes(source.id);
+        return <label className="source-row" key={source.id} title={source.name+" · "+status+(health?.error ? " · "+health.error : "")}>
+          <input type="checkbox" checked={checked} onChange={()=>onToggle(source.id)} aria-label={source.name+" 信源"}/>
+          <span aria-label={status} className={"health-dot "+(health?.status ?? "unknown")}/><span className="source-name">{source.name}</span>
+          <span className="source-count">{health?.itemCount ?? "—"}</span><span className="check-box">{checked && <Check size={10} strokeWidth={3}/>}</span>
+        </label>;
+      })}
+    </section>
+    <div className="theme-footer"><div className="theme-switch" role="group" aria-label="外观">
+      {modes.map(({id,label,Icon})=><button key={id} data-mode={id} aria-pressed={id===theme} title={label} onClick={()=>changeTheme(id)}><Icon size={14}/>{id==="system"?"系统":label}</button>)}
+    </div></div>
+  </>;
+  return <>
+    <aside className="desktop-nav">{sidebar(false)}</aside>
+    <div className="mobile-bar"><button className="icon-control" aria-label="打开导航" onClick={()=>setOpen(true)}><Menu size={20}/></button><Brand/><button className="icon-control" onClick={onRefresh} disabled={busy} aria-label="手动刷新"><RefreshCw size={16} className={busy?"refreshing":""}/></button></div>
+    {open && <dialog className="mobile-nav" ref={dialog} aria-label="导航与信源" onCancel={()=>setOpen(false)} onClick={e=>{if(e.target===e.currentTarget && e.clientX >= e.currentTarget.getBoundingClientRect().right)setOpen(false);}}>
+      <div className="mobile-nav-body">{sidebar(true)}</div></dialog>}
+  </>;
+}

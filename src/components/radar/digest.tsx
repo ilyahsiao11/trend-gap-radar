@@ -1,0 +1,107 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { CalendarDays, Check, ChevronRight, Copy, FileText, TrendingUp } from "lucide-react";
+import type { DailyDigest, DigestTopic } from "@/lib/engine/reports";
+import { projectDigest } from "@/lib/client/filters";
+import { gapLabels, type IdeaTopic } from "@/lib/client/model";
+import type { GapType, SourceId, TopicCluster } from "@/lib/types";
+import { GapBadge, Score, SourceDots } from "./feed";
+import "./digest.css";
+
+const gapTypes: GapType[] = ["tutorial", "alternative", "pain_point", "deep_dive"];
+const monthDay = new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric", timeZone: "Asia/Shanghai" });
+const weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "short", timeZone: "Asia/Shanghai" });
+
+interface DigestProps {
+  digests: DailyDigest[];
+  topics: TopicCluster[];
+  enabled: SourceId[];
+  onOpen: (topic: IdeaTopic) => void;
+  onReset: () => void;
+}
+
+function archiveDetail(entry: DigestTopic, date: string, gapType: GapType | null): IdeaTopic {
+  if (entry.snapshot) return entry.snapshot.topic;
+  return { ...entry, archived: true, date, gapType };
+}
+
+function DigestDay({ report, filtered, onOpen, onReset }: {
+  report: DailyDigest; filtered: boolean; onOpen: DigestProps["onOpen"]; onReset: () => void;
+}) {
+  const [copyState, setCopyState] = useState<"ready" | "copied" | "manual">("ready");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(report.markdown);
+      setCopyState("copied");
+    } catch {
+      setCopyState("manual");
+    }
+  }
+
+  const top = report.topTrend;
+  const size = gapTypes.reduce((sum, type) => sum + report.topGaps[type].length, 0);
+  const trendGap = gapTypes.find(type => report.topGaps[type].some(entry => entry.id === top?.id)) ?? null;
+  return (
+    <>
+      <div className="digest-day-head">
+        <p><CalendarDays size={16} aria-hidden="true" /><time dateTime={report.date}>{report.date}</time></p>
+        <button className="digest-copy" aria-label={copyState === "copied" ? "已复制 Markdown" : "复制 Markdown"} onClick={copy}>
+          {copyState === "copied" ? <Check size={15} /> : <Copy size={15} />}
+          <span role="status">{copyState === "copied" ? "已复制 Markdown" : "复制 Markdown"}</span>
+        </button>
+      </div>
+      {copyState === "manual" && <label className="digest-manual">请选择并复制日报 Markdown
+        <textarea readOnly value={report.markdown} rows={6} onFocus={event => event.target.select()} />
+      </label>}
+      {top ? (
+        <button type="button" className="digest-lead" onClick={() => onOpen(archiveDetail(top, report.date, trendGap))}>
+          <span className="digest-lead-label"><TrendingUp size={16} />当日头号趋势</span>
+          <strong>{top.title}</strong>
+          <span className="digest-lead-meta"><SourceDots ids={top.sourceIds} /><span>流速</span><Score value={top.velocityScore} />
+            <ChevronRight size={16} className="digest-end" aria-hidden="true" /></span>
+        </button>
+      ) : <p className="digest-unavailable">当前信源下没有当日头号趋势。</p>}
+      {!top && !size && filtered && <button className="digest-reset" onClick={onReset}>重置筛选</button>}
+      <div className="digest-groups">
+        {gapTypes.map(type => (
+          <section key={type} className="digest-group" aria-label={gapLabels[type]}>
+            <h2><GapBadge type={type} /><span>{report.topGaps[type].length} 条</span></h2>
+            {report.topGaps[type].length ? report.topGaps[type].map(entry => (
+              <button className="digest-pick" type="button" key={entry.id}
+                onClick={() => onOpen(archiveDetail(entry, report.date, type))}>
+                <strong>{entry.title}</strong>
+                <span className="digest-pitch">{entry.gapReason}</span>
+                <span className="digest-entry-meta"><SourceDots ids={entry.sourceIds} />
+                  <span>缺口分 <b>{entry.gapScore}</b></span></span>
+              </button>
+            )) : <p>当日暂无此类选题。</p>}
+          </section>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function Digest({ digests, enabled, onOpen, onReset }: DigestProps) {
+  const [selectedDate, setSelectedDate] = useState("");
+  const days = useMemo(() => [...digests].sort((a, b) => b.date.localeCompare(a.date)), [digests]);
+  const selected = days.find(day => day.date === selectedDate) ?? days[0];
+  const report = useMemo(() => selected ? projectDigest(selected, enabled) : null, [enabled, selected]);
+  if (!report) return <div className="digest-no-days"><FileText size={22} /><p>尚无日报归档。抓取到话题后，这里会显示当日选题。</p></div>;
+  return (
+    <div className="digest-view">
+      <nav className="digest-dates" aria-label="日报日期">
+        {days.map(day => {
+          const date = new Date(day.date + "T12:00:00+08:00");
+          return <button type="button" key={day.date} onClick={() => setSelectedDate(day.date)}
+            aria-label={day.date} aria-current={day.date === report.date ? "date" : undefined}>
+            <time dateTime={day.date}>{monthDay.format(date)}</time><span>{weekday.format(date)}</span>
+          </button>;
+        })}
+      </nav>
+      <DigestDay key={report.date + enabled.join(",") + report.markdown} report={report}
+        filtered={enabled.length < 6} onOpen={onOpen} onReset={onReset} />
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { SourceItem, TopicCluster } from '../types';
-import { classifyGap } from './gaps';
-import { categorizeKeywords, extractKeywords } from './keywords';
+import { summarizeTopic } from './summary';
+import { extractKeywords } from './keywords';
 import { calculateVelocity } from './velocity';
 
 function canonicalUrl(value: string): string {
@@ -93,20 +93,9 @@ export function clusterTopics(items: SourceItem[], now = Date.now()): TopicClust
 
   return groups.map(group => {
     const members = group.map(entry => entry.item);
-    const [primaryItem, ...relatedItems] = members;
     const keywords = [...new Set(group.flatMap(entry => [...entry.tokens]))];
-    const tagKeywords = members.flatMap(item => item.tags.flatMap(extractKeywords));
     const stableKey = group.map(entry => entry.key).sort()[0];
-    return {
-      id: createHash('sha256').update(stableKey).digest('hex').slice(0, 16),
-      title: primaryItem.title,
-      primaryItem,
-      relatedItems,
-      sourceIds: [...new Set(members.map(item => item.source))],
-      category: categorizeKeywords([...keywords, ...tagKeywords]),
-      keywords,
-      ...calculateVelocity(members, now),
-      ...classifyGap(members),
-    };
+    const id = createHash('sha256').update(stableKey).digest('hex').slice(0, 16);
+    return summarizeTopic(id, members, now, keywords);
   }).sort((a, b) => b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex || a.id.localeCompare(b.id));
 }

@@ -1,0 +1,213 @@
+"use client";
+
+import { useMemo, useState, type CSSProperties, type MouseEvent } from "react";
+import {
+  ArrowDownRight, ArrowRight, ArrowUpRight, BookOpen, Bookmark, Check,
+  ChevronDown, ExternalLink, Flame, GitCompareArrows, Layers, Lightbulb,
+  MessageSquare, Minus, ThumbsUp, TrendingUp, TriangleAlert,
+} from "lucide-react";
+import { sources } from "@/config/sources";
+import type { SurgingKeyword } from "@/lib/engine/reports";
+import type { GapType, SourceId, SourceItem, TopicCluster } from "@/lib/types";
+import { gapLabels, trendLabels } from "@/lib/client/model";
+import "./feed.css";
+
+export const categoryLabels: Record<string, string> = {
+  ai: "人工智能", development: "开发技术", business: "商业创业", productivity: "效率工具",
+  technology: "科技", science: "科学", general: "综合",
+};
+const gapIcons = { tutorial: BookOpen, alternative: GitCompareArrows, pain_point: TriangleAlert, deep_dive: Layers };
+const numberFormat = new Intl.NumberFormat("zh-CN");
+const dateFormat = new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric", timeZone: "Asia/Shanghai" });
+const pageSize = 24;
+
+type TopicAction = (topic: TopicCluster) => void;
+type TopicList = { topics: TopicCluster[]; onOpen: TopicAction };
+
+export function SourceDots({ ids }: { ids: SourceId[] }) {
+  return <span className="feed-dots" role="img" aria-label={ids.map(id => sources[id].name).join("、")}>
+    {ids.map(id => <span key={id} title={sources[id].name} className="feed-dot" style={{ backgroundColor: sources[id].color }} />)}
+  </span>;
+}
+
+export function GapBadge({ type }: { type: GapType }) {
+  const Icon = gapIcons[type];
+  return <span className="feed-gap-badge" style={{ "--gap-color": `var(--${type})` } as CSSProperties}>
+    <Icon size={12} aria-hidden="true" />{gapLabels[type]}
+  </span>;
+}
+
+export function Score({ value }: { value: number }) {
+  return <span className="feed-score" role="img" title={`流速 ${value} / 100`} aria-label={`流速 ${value} 分`}>
+    <Flame aria-hidden="true" size={13} strokeWidth={2.1} />{value}
+  </span>;
+}
+
+export function Sparkline({ values }: { values: number[] }) {
+  const points = values.map((n, i) => [
+    2 + i * 92 / Math.max(1, values.length - 1), 26 - Math.max(0, Math.min(100, n)) * 0.24,
+  ]);
+  const last = points.at(-1);
+  return <svg className="feed-sparkline" viewBox="0 0 96 28" preserveAspectRatio="none" role="img"
+    aria-label={`24 小时估算流速：${values.join("、") || "暂无数据"}`}>
+    <path d="M2 26H94" stroke="var(--line)" strokeDasharray="2 3" />
+    <polyline points={points.map(point => point.join(",")).join(" ")} fill="none" stroke="currentColor"
+      strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    {last && <circle cx={last[0]} cy={last[1]} r="2" fill="currentColor" />}
+  </svg>;
+}
+
+function timeLabel(value: string | null) {
+  if (!value) return "时间未知";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "时间未知";
+  const minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60000));
+  if (minutes < 1) return "刚刚";
+  if (minutes < 60) return `${minutes} 分钟前`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} 小时前`;
+  if (minutes < 10080) return `${Math.floor(minutes / 1440)} 天前`;
+  return dateFormat.format(date);
+}
+
+export function discussionUrl(item: SourceItem) {
+  const hnId = item.source === "hackernews" && item.id.match(/^(?:hackernews:)?(\d+)$/u)?.[1];
+  return hnId ? "https://news.ycombinator.com/item?id=" + hnId : item.url;
+}
+
+function RelatedDiscussion({ topic }: { topic: TopicCluster }) {
+  const others = topic.sourceIds.filter(id => id !== topic.primaryItem.source);
+  return <details className="feed-related">
+    <summary>
+      <span>{others.length ? `另外 ${others.length} 个社区也在讨论` : `同社区还有 ${topic.relatedItems.length} 条讨论`}</span>
+      <ChevronDown size={13} aria-hidden="true" />
+    </summary>
+    <ul>{topic.relatedItems.map(item => <li key={`${item.source}-${item.id}`}>
+      <span>{sources[item.source].name}</span>
+      <a href={discussionUrl(item)} target="_blank" rel="noopener noreferrer">{item.title} <ExternalLink size={11} /></a>
+    </li>)}</ul>
+  </details>;
+}
+
+function compactSummary(topic: TopicCluster) {
+  const entries = [topic.primaryItem, ...topic.relatedItems];
+  for (const entry of entries) {
+    const description = entry.description.trim().replace(/\s+/g, " ");
+    if (description && description.toLowerCase() !== entry.title.toLowerCase()) {
+      return description.length > 210 ? description.slice(0, 209).trimEnd() + "…" : description;
+    }
+  }
+  // Some feeds only publish headlines. The origin is still useful context.
+  try {
+    const origin = new URL(topic.primaryItem.url).hostname.replace(/^www\./, "");
+    const tags = topic.primaryItem.tags.slice(0, 3).join("、");
+    return tags ? `来自 ${origin}，主题涉及${tags}。` : `来自 ${origin}，收录于 ${sources[topic.primaryItem.source].name}。`;
+  } catch { return ""; }
+}
+
+function TopicCard({ topic, saved, onOpen, onSave }: {
+  topic: TopicCluster; saved: boolean; onOpen: TopicAction; onSave: TopicAction;
+}) {
+  const primary = topic.primaryItem;
+  const summary = compactSummary(topic);
+  const totals = [primary, ...topic.relatedItems].reduce((sum, item) => ({
+    points: sum.points + item.points, comments: sum.comments + item.comments,
+  }), { points: 0, comments: 0 });
+  function openFromSurface(event: MouseEvent<HTMLElement>) {
+    if ((event.target as Element).closest("button, a, details") || window.getSelection()?.toString()) return;
+    onOpen(topic);
+  }
+  return <article className="feed-card" onClick={openFromSurface}>
+    <div className="feed-meta">
+      <Score value={topic.velocityScore} />
+      <span className="feed-primary-source"><i style={{ backgroundColor: sources[primary.source].color }} />{sources[primary.source].name}</span>
+      <span className="feed-meta-sep" aria-hidden="true">·</span>
+      <time dateTime={primary.publishedAt ?? undefined} title={primary.publishedAt ?? undefined}>{timeLabel(primary.publishedAt)}</time>
+      <span className="feed-domain">{categoryLabels[topic.category] ?? topic.category}</span>
+    </div>
+    <h2 className="feed-title"><button type="button" onClick={() => onOpen(topic)}>{topic.title}</button></h2>
+    {summary && <p className="feed-summary">{summary}</p>}
+    {topic.gapType && <div className="feed-opportunity" data-priority={topic.gapScore >= 80 ? "high" : undefined}>
+      <div className="feed-opportunity-head"><Lightbulb size={14} aria-hidden="true" />
+        <strong>选题切入点</strong><GapBadge type={topic.gapType} />
+        <span className="feed-gap-score">缺口 {topic.gapScore}</span>
+      </div>
+      <p>{topic.gapReason}</p>
+    </div>}
+    {topic.relatedItems.length > 0 && <RelatedDiscussion topic={topic} />}
+    <footer className="feed-card-foot">
+      <span className="feed-coverage" title="覆盖平台"><SourceDots ids={topic.sourceIds} />{topic.sourceIds.length} 个平台</span>
+      <span className="feed-interaction" aria-label={`获赞 ${totals.points}`} title="已采集的赞数"><ThumbsUp size={13} />{numberFormat.format(totals.points)}</span>
+      <span className="feed-interaction" aria-label={`评论 ${totals.comments}`} title="已采集的评论数"><MessageSquare size={13} />{numberFormat.format(totals.comments)}</span>
+      <button className="feed-save" type="button" onClick={() => onSave(topic)} aria-pressed={saved}
+        title={saved ? "从选题库移除" : "收藏到选题库"}>{saved ? <Check size={14} /> : <Bookmark size={14} />}{saved ? "已收藏" : "收藏"}</button>
+    </footer>
+  </article>;
+}
+
+function More({ remaining, onClick }: { remaining: number; onClick: () => void }) {
+  return remaining > 0 && <button type="button" className="feed-more" onClick={onClick}>
+    加载更多（{remaining}）<ChevronDown size={14} /></button>;
+}
+
+export function Feed({ topics, savedIds, onOpen, onSave }: TopicList & { savedIds: Set<string>; onSave: TopicAction }) {
+  const [limit, setLimit] = useState(pageSize);
+  return <div className="feed-stream">
+    {topics.slice(0, limit).map(topic => <TopicCard key={topic.id} topic={topic} saved={savedIds.has(topic.id)} onOpen={onOpen} onSave={onSave} />)}
+    <More remaining={topics.length - limit} onClick={() => setLimit(size => size + pageSize)} />
+  </div>;
+}
+
+export function Ranking({ topics, onOpen }: TopicList) {
+  const [limit, setLimit] = useState(pageSize);
+  const ranked = useMemo(() => [...topics].sort((a, b) => b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex), [topics]);
+  return <div className="feed-ranking">
+    <div className="feed-rank-columns feed-rank-head" aria-hidden="true">
+      <span>排名</span><span>话题</span><span>覆盖平台</span><span>24h 估算走势</span><span>热度</span><span>流速</span>
+    </div>
+    <ol>{ranked.slice(0, limit).map((topic, index) => {
+      const TrendIcon = topic.trendStatus === "cooling" ? ArrowDownRight : topic.trendStatus === "steady" ? Minus : ArrowUpRight;
+      return <li key={topic.id}><button type="button" className="feed-rank-columns feed-rank-row" onClick={() => onOpen(topic)}>
+        <span className="feed-rank-num">{index + 1}</span>
+        <span className="feed-rank-title">{topic.title}{topic.gapType && <GapBadge type={topic.gapType} />}</span>
+        <span className="feed-rank-sources"><SourceDots ids={topic.sourceIds} />{topic.sourceIds.length} 个平台</span>
+        <span className="feed-rank-trend" data-trend={topic.trendStatus}><Sparkline values={topic.sparkline} />
+          <span><TrendIcon size={12} />{trendLabels[topic.trendStatus]}</span></span>
+        <span className="feed-rank-heat" aria-label={`热度指数 ${topic.heatIndex}`}><span>热度 </span>{topic.heatIndex}</span>
+        <Score value={topic.velocityScore} />
+      </button></li>;
+    })}</ol>
+    <More remaining={topics.length - limit} onClick={() => setLimit(size => size + pageSize)} />
+  </div>;
+}
+
+export function RightRail({ topics, keywords, keyword, onOpen, onRank, onKeyword }: TopicList & {
+  keywords: SurgingKeyword[]; keyword: string; onKeyword: (term: string) => void; onRank: () => void;
+}) {
+  const top = useMemo(() => [...topics].sort((a, b) => b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex).slice(0, 5), [topics]);
+  return <aside className="radar-rail" aria-label="热点与飙升词">
+    <section className="feed-rail-panel">
+      <div className="feed-rail-head"><h2>{top.length > 0 && <span className="feed-rank-bars" aria-hidden="true">
+        {top.map(topic => <i key={topic.id} style={{ height: `${Math.max(2, topic.velocityScore * 0.16)}px` }} />)}
+      </span>}当前热点 <small>Top 5</small></h2>
+        <button type="button" className="feed-rail-link" onClick={onRank} aria-label="查看完整飙升榜" title="查看完整飙升榜"><ArrowRight size={16} /></button>
+      </div>
+      {top.length ? <ol className="feed-top-list">{top.map((topic, index) => <li key={topic.id}>
+        <button type="button" onClick={() => onOpen(topic)}>
+          <span className="feed-top-index">{String(index + 1).padStart(2, "0")}</span>
+          <span className="feed-top-title">{topic.title}</span><Score value={topic.velocityScore} />
+        </button>
+      </li>)}</ol> : <p className="feed-rail-empty">当前信源暂无热点。</p>}
+    </section>
+    <section className="feed-rail-panel">
+      <div className="feed-rail-head"><h2><span className="feed-hash" aria-hidden="true">#</span>跨平台飙升词</h2></div>
+      {keywords.length ? <div className="feed-word-list">{keywords.map(word => {
+        const active = keyword === word.term;
+        return <button key={word.term} type="button" className="feed-word" aria-pressed={active}
+          title={`${word.term}，出现 ${word.frequency} 次，平均流速 ${word.averageVelocity}`}
+          onClick={() => onKeyword(active ? "" : word.term)}>
+          <strong>{word.term}</strong><span>{word.frequency} 次 <TrendingUp size={11} /> {word.averageVelocity}</span>
+        </button>;
+      })}</div> : <p className="feed-rail-empty">当前信源暂无跨平台飙升词。</p>}
+    </section>
+  </aside>;
+}

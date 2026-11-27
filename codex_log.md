@@ -38,3 +38,28 @@
   - Checked `src/lib/types.ts` and `src/lib/archive.ts`: clean TypeScript contracts, Vercel-safe disk-to-memory fallback (`archiveStorage: "memory"`).
   - **Review Notes for later polish**: Cross-platform clustering threshold had 0 merges in the live sample (will tune entity/fuzzy matching in a dedicated optimization round); Reddit/少数派 resilience can also be tuned later (e.g., alternate RSS/headers).
 - **Git Commit**: Committing Round 1 baseline before dispatching Round 2 (Core UI Shell & 4 Tabs).
+
+---
+
+## Round 2: AIHOT-Style 3-Column Core UI, 4 Tabs, Theme, Drawer & LocalStorage Topic Vault
+
+- **Dispatched At**: 2026-11-27 20:21 CST
+- **Queued Message ID**: `01a21cf4-6f92-7632-8778-adb3fcbd7368`
+- **Baseline Rollout Lines**: 468
+- **Directive Summary**:
+  - Follow `.agents/skills/frontend-design/SKILL.md` restraint & editorial density guidelines.
+  - 3-column desktop / collapsible mobile layout, Light/Dark/System theme toggle at bottom-left, live source health switches at bottom of left sidebar.
+  - Implement all 4 tabs (`精选`, `飙升榜` w/ SVG Sparklines, `缺口日报` w/ date timeline & copy Markdown, `选题库` w/ `localStorage` persistence, inline notes & `.md` export).
+  - Implement AIHOT-style cards (velocity flame, gap callout box, collapsible multi-community cluster, bottom Source Dots, bookmark) + Right Top 5 / Surging Keywords rail + Slide-over Detail Drawer.
+  - Add unit tests for topic vault & filtering; verify `npm test` and `npm run build`.
+
+### Round 2 Verification & Visual Review
+- **Completed At**: 2026-11-27 20:34 CST (Rollout line 917, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (9/9 files, 56/56 tests passed in 245ms) and `npm run build` (clean production build).
+  - Visually inspected desktop (1440px) and mobile (390px) screenshots: crisp AIHOT-inspired density, 3-column layout, hairline borders, tabular numerals, zero horizontal overflow, clean theme switcher and source toggles.
+- **Picky PM / Frontend Critique (queued for Round 4 data/UX polish)**:
+  1. Raw Markdown tokens (`**bold**`) leak into V2EX card descriptions — strip Markdown formatting during text normalization.
+  2. Gap classifier false-positive & template phrasing: `"比较可以"` triggered `"比较"` (`alternative`), and splicing full question titles into `《...时该看哪些指标？》` creates awkward Chinese grammar (`...相机吗时...`).
+  3. Surging keywords include generic words like `think`, `down` — tighten English/Chinese stopword filtering.
+- **Git Commit**: Committing Round 2 before dispatching Round 3 (Rich Data Visualizations).
