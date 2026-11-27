@@ -71,4 +71,34 @@ describe("shareable radar views", () => {
     expect(ranking).toEqual({ ...defaults, view: "ranking", mode: "gap", q: "claude" });
     expect(urlForState(input, { ...ranking, featured: "golden" }).search).toBe("?tab=ranking&filter=gap&q=claude");
   });
+
+  it("reopens a literal watchword and a search together on another device", () => {
+    const input = new URL("?ref=team#review", home);
+    const state = { ...defaults, watch: { word: " Ｃ++　& AI " }, q: "编译" };
+    const link = urlForState(input, state);
+    expect(link.searchParams.get("watch")).toBe("C++ & AI");
+    expect(parseUrlState(link)).toEqual({ ...state, watch: { word: "C++ & AI" } });
+    expect(urlForState(link, defaults).href).toBe(input.href);
+  });
+
+  it("shares personal filter switches without including stored words or saved topic IDs", () => {
+    const link = urlForState(new URL(home), { ...defaults, watch: "any", hidePublished: true });
+    expect(link.search).toBe("?watchlist=1&hidePublished=1");
+    expect(parseUrlState(link)).toEqual({ ...defaults, watch: "any", hidePublished: true });
+    expect(urlForState(link, { ...defaults, view: "digest" }).search).toBe("?tab=digest");
+  });
+
+  it("round-trips a heatmap category and source selection in registry order", () => {
+    const state: RadarUrlState = { ...defaults, view: "ranking", category: "development", enabledSources: ["v2ex", "devto"] };
+    const link = urlForState(new URL(home), state);
+    expect(link.searchParams.get("sources")).toBe("devto,v2ex");
+    expect(parseUrlState(link)).toEqual({ ...state, enabledSources: ["devto", "v2ex"] });
+  });
+
+  it("distinguishes no enabled sources from missing or invalid filters", () => {
+    const empty = urlForState(new URL(home), { ...defaults, enabledSources: [] });
+    expect(parseUrlState(empty).enabledSources).toEqual([]);
+    expect(parseUrlState(new URL("?sources=unknown&category=__proto__&watchlist=maybe", home))).toEqual(defaults);
+    expect(urlForState(empty, defaults).href).toBe(home);
+  });
 });

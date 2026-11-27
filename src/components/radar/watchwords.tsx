@@ -16,11 +16,13 @@ export function useWatchwords() {
   const current = useRef<string[]>([]);
 
   const update = useCallback((next: string[]) => {
+    const previous = current.current;
     current.current = next;
     setWords(next);
     setSelection(active => {
-      if (!active || !next.length) return null;
-      return active === "any" || next.includes(active.word) ? active : null;
+      if (!active) return null;
+      if (active === "any") return previous.length && !next.length ? null : active;
+      return previous.includes(active.word) && !next.includes(active.word) ? null : active;
     });
   }, []);
 

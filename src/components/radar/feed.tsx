@@ -267,7 +267,10 @@ export function Ranking({ topics, deltas, savedStatuses, highlights, onOpen, cur
               {delta?.kind === "new" && <NewBadge />}<HighlightedText text={topic.title} terms={highlights} />
               {status && <> <WritingStatusBadge status={status} /></>}
             </button>
-            {topic.gapType && <GapBadge type={topic.gapType} />}
+            {(topic.gapType || topic.resonance) && <span className="feed-rank-badges">
+              {topic.gapType && <GapBadge type={topic.gapType} />}
+              {topic.resonance && <span className="feed-rank-resonance" title={`跨平台共振 · ${topic.resonance.entity}`}>共振</span>}
+            </span>}
           </span>
           <span role="cell" className="feed-rank-sources"><SourceDots ids={topic.sourceIds} />{topic.sourceIds.length} 个平台</span>
           <span role="cell" className="feed-rank-trend" data-trend={topic.trendStatus}><Sparkline values={topic.sparkline} />

@@ -1,7 +1,12 @@
-import type { GapType } from "../types";
+import type { GapType, SourceId } from "../types";
 import type { FeaturedFilter, QuickFilter } from "./filters";
 import { gapTypes } from "./gap-distribution";
+import { categoryLabels } from "./model";
+import { sourcesForPreset } from "./source-presets";
 import { urlForView, viewFromUrl, type WorkspaceView } from "./tabs";
+import { normalizeWatchword, type WatchFilter } from "./watchwords";
+
+const allSources = sourcesForPreset("all");
 
 export interface RadarUrlState {
   view: WorkspaceView;
@@ -10,6 +15,10 @@ export interface RadarUrlState {
   gap: GapType | null;
   keyword: string;
   q: string;
+  category?: string | null;
+  enabledSources?: SourceId[];
+  watch?: WatchFilter;
+  hidePublished?: boolean;
 }
 
 function isListView(view: WorkspaceView) {
@@ -27,7 +36,7 @@ export function parseUrlState(url: URL): RadarUrlState {
   const list = isListView(view);
   const mode = filters.find(value => value === "gap" || value === "overseas" || value === "cn");
   const featured = filters.find(value => value === "golden" || value === "resonance" || value === "new");
-  return {
+  const state: RadarUrlState = {
     view,
     mode: list && mode ? mode : "all",
     featured: view === "feed" && featured ? featured : null,
@@ -35,12 +44,28 @@ export function parseUrlState(url: URL): RadarUrlState {
     keyword: list ? cleanKeyword(params.get("keyword") ?? "") : "",
     q: view === "digest" ? "" : (params.get("q") ?? "").trim(),
   };
+  const category = params.get("category");
+  if (list && category && Object.hasOwn(categoryLabels, category)) state.category = category;
+  if (list && params.get("hidePublished") === "1") state.hidePublished = true;
+  const sourceList = params.get("sources");
+  if (sourceList === "none") state.enabledSources = [];
+  else if (sourceList) {
+    const requested = sourceList.split(",");
+    const enabled = allSources.filter(id => requested.includes(id));
+    if (enabled.length && enabled.length < allSources.length) state.enabledSources = enabled;
+  }
+  if (view === "feed") {
+    const word = normalizeWatchword(params.get("watch") ?? "");
+    if (word) state.watch = { word };
+    else if (params.get("watchlist") === "1") state.watch = "any";
+  }
+  return state;
 }
 
 export function urlForState(url: URL, state: RadarUrlState): URL {
   const next = urlForView(url, state.view);
   const params = next.searchParams;
-  for (const key of ["filter", "gap", "keyword", "q"]) params.delete(key);
+  for (const key of ["filter", "gap", "keyword", "q", "category", "sources", "watch", "watchlist", "hidePublished"]) params.delete(key);
   // The quick filter and the featured pill can be active together in the feed.
   if (isListView(state.view) && state.mode !== "all") params.append("filter", state.mode);
   if (state.view === "feed" && state.featured) params.append("filter", state.featured);
@@ -49,5 +74,16 @@ export function urlForState(url: URL, state: RadarUrlState): URL {
   if (isListView(state.view) && keyword) params.set("keyword", keyword);
   const q = state.q.trim();
   if (state.view !== "digest" && q) params.set("q", q);
+  if (isListView(state.view) && state.category && Object.hasOwn(categoryLabels, state.category)) params.set("category", state.category);
+  const requested = state.enabledSources;
+  if (requested) {
+    const enabled = allSources.filter(source => requested.includes(source));
+    if (enabled.length < allSources.length) params.set("sources", enabled.join(",") || "none");
+  }
+  if (state.view === "feed" && state.watch) {
+    if (state.watch === "any") params.set("watchlist", "1");
+    else params.set("watch", normalizeWatchword(state.watch.word));
+  }
+  if (isListView(state.view) && state.hidePublished) params.set("hidePublished", "1");
   return next;
 }

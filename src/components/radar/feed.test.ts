@@ -47,6 +47,29 @@ it.each(["claude agent", "Ｃｌａｕｄｅ　ａｇｅｎｔ"])("marks title a
   expect(marks(ranking)).toEqual(["Claude", "agent"]);
 });
 
+it("labels entity resonance on ranking rows independently of gap type or platform count", () => {
+  const post: SourceItem = {
+    id: "codex", title: "Codex", source: "devto", region: "overseas", publishedAt: null,
+    url: "https://example.org/codex", description: "", tags: [], points: 0, comments: 0,
+  };
+  const crossPost = summarizeTopic("cross-post", [post, { ...post, id: "mirror", source: "v2ex", region: "cn" }], 0);
+  const shared: TopicCluster = { ...crossPost, id: "shared", gapType: null,
+    resonance: { entity: "Codex & MCP", sourceGroups: [["devto"], ["v2ex"]] } };
+  function render(topic: TopicCluster) {
+    return renderToStaticMarkup(createElement(Ranking, {
+      topics: [topic], cursor: null, sort: defaultRankingSort, onSort: vi.fn(), onOpen: vi.fn(),
+      highlights: highlightTerms("", "", null, []), deltas: new Map(), savedStatuses: new Map(),
+    }));
+  }
+  const badge = 'title="跨平台共振 · Codex &amp; MCP">共振</span>';
+  expect(render(shared)).toContain(badge);
+  const tutorial = render({ ...shared, gapType: "tutorial" });
+  expect(tutorial).toContain(badge);
+  expect(tutorial).toContain("求教程");
+  expect(crossPost.sourceIds).toHaveLength(2);
+  expect(render(crossPost)).not.toContain("共振");
+});
+
 it.each(["feed", "ranking"])("makes the next page's %s title available for focus when the drawer closes", view => {
   const topic = summarizeTopic("example", [{
     id: "post", source: "devto", region: "overseas", publishedAt: null, title: "SQLite indexes",

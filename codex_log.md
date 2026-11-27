@@ -692,3 +692,27 @@
   1. Now that filtered views sync to shareable URLs, adding a subtle 1-click `复制链接` button next to `× 清除筛选` makes sharing filtered intelligence effortless without touching the address bar.
   2. In `mobile-dark-drawer.png`, the transient toast (`已复制选题简报`) overlaps the bottom `创作状态` radio buttons at the very end of the drawer — adding safe bottom breathing room inside the drawer body keeps the controls clear.
 - **Git Commit**: Committing Round 29 before dispatching Round 30.
+
+---
+
+## Round 30: 1-Click Copy Share Link, Mobile Drawer Toast Clearance & Ranking Resonance Micro-Badge
+
+- **Dispatched At**: 2026-11-28 01:28 CST
+- **Queued Message ID**: `01a21e0d-5eed-7131-a776-ebfcf65d5970`
+- **Baseline Rollout Lines**: 9285
+- **Directive Summary** (dispatched in Chinese):
+  1. Add compact 1-click `复制链接` button next to `× 清除筛选` in `精选`/`飙升榜` active filter summary strip to copy the canonical shareable URL.
+  2. Add comfortable bottom breathing room + safe-area inset inside `.idea-body` so mobile bottom shortcut toasts never overlap the `创作状态` radio group.
+  3. Add restrained `共振` micro-badge (with entity tooltip) on `飙升榜` rows when `topic.resonance` is present.
+  4. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 30 Verification & Visual Review
+- **Completed At**: 2026-11-28 01:33 CST (Rollout line 9495, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (43/43 files, **630/630 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round30-qa/mobile-dark-drawer.png` and `desktop-light-resonance.png`:
+    - `复制链接` button sits cleanly beside `× 清除筛选` on `精选` & `飙升榜`, copying the canonical shareable URL (preserving extra query params/hash).
+    - Mobile Detail Drawer `创作状态` radio buttons now sit **20.92px** above the bottom copy toast with zero overlap.
+    - `飙升榜` displays restrained `共振` micro-badges with entity tooltips (`跨平台共振 · Codex`) without disturbing table column alignment.
+- **Git Commit**: Committing Round 30 (Milestone 1.0 release-candidate checkpoint).

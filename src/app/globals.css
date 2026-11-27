@@ -146,7 +146,15 @@ body:has(dialog[open]) { overflow: hidden; }
 .search-field kbd { flex-shrink:0; border:1px solid var(--line); border-radius:3px; padding:0 4px; font:11px/16px ui-monospace,monospace; color:var(--muted); }
 @media (pointer:coarse) { .search-field kbd { display:none; } }
 .filter-summary { flex-wrap:wrap; gap:7px; color:var(--muted); padding-top:9px; font-size:12px; overflow-wrap:anywhere; }
-.filter-summary button { margin-left:auto; gap:3px; color:var(--text); }
+.filter-summary button { gap:3px; color:var(--text); }
+.filter-summary-terms, .filter-summary-actions { display:flex; align-items:center; flex-wrap:wrap; min-width:0; max-width:100%; gap:4px 7px; }
+.filter-summary-terms .remove-chart-filter { max-width:100%; text-align:start; }
+.filter-summary-count, .filter-summary-actions button { white-space:nowrap; }
+.filter-summary-actions { margin-inline-start:auto; justify-content:flex-end; column-gap:12px; }
+.filter-summary-actions button { min-height:26px; color:var(--muted); }
+.filter-summary-actions button:hover, .filter-summary-actions button:focus-visible { color:var(--text); }
+.filter-link-fallback { display:flex; flex-wrap:wrap; align-items:center; gap:5px 8px; width:100%; }
+.filter-link-fallback input { flex:1 1 14rem; min-width:0; padding:3px 6px; border:1px solid var(--line); border-radius:4px; background:var(--card); }
 .source-notice { align-items:flex-start; gap:7px; padding:8px 10px; margin:0 0 12px; border:1px solid var(--line); border-radius:5px; color:var(--muted); font-size:12px; line-height:1.5; }
 .source-notice svg { margin-top:2px; }
 .source-notice button { margin-left:auto; white-space:nowrap; text-decoration:underline; }

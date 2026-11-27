@@ -78,7 +78,7 @@
 .idea-pager button:enabled:hover { background: var(--soft); }
 .idea-pager button:disabled { color: var(--muted); opacity: .45; cursor: default; }
 .idea-pager-position { min-width: 6ch; padding-inline: 12px; text-align: center; white-space: nowrap; font-size: .75rem; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
-.idea-dialog-content { padding: 1.4rem 1.5rem 2rem; }
+.idea-dialog-content { padding: 1.4rem 1.5rem calc(4.5rem + env(safe-area-inset-bottom, 0px)); }
 .idea-header-actions { display: flex; align-items: center; gap: .75rem; }
 .idea-dialog-content h2 { font-size: clamp(1.45rem, 3vw, 1.8rem); font-weight: 700; letter-spacing: -.025em; line-height: 1.35; overflow-wrap: anywhere; margin: .55rem 0 .85rem; }
 .idea-dialog h3 { color: var(--text); font-size: .94rem; font-weight: 650; }
@@ -126,7 +126,7 @@
   .idea-filters { width: 100%; }
   .idea-search-sort, .idea-progress { width: 100%; }
   .idea-library .idea-search { flex: 1; }
-  .idea-dialog-content { padding: 1.15rem 1rem 2rem; }
+  .idea-dialog-content { padding-block-start: 1.15rem; padding-inline: 1rem; }
   .idea-dialog-header { padding-inline: 1rem; }
   .idea-record { padding-inline: .9rem; }
   .idea-record-scores { flex-basis: 100%; }
