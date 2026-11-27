@@ -152,11 +152,11 @@
 .feed-rank-head { background: var(--soft); color: var(--muted); font-size: 11px; }
 .feed-rank-row { border-top: 1px solid var(--line); min-height: 63px; }
 .feed-rank-row:hover { background: var(--soft); }
-.feed-card, .feed-rank-row { scroll-margin-block: 12px; }
-.feed-card[data-cursor], .feed-rank-row[data-cursor] { position: relative; }
-.feed-card[data-cursor]::before, .feed-rank-row[data-cursor]::before {
-  content: ""; position: absolute; inset-block: 7px; inset-inline-start: 0;
-  border-inline-start: 3px solid var(--accent); pointer-events: none;
+.feed-card, .feed-rank-row {
+  --cursor-line: color-mix(in srgb, var(--accent) 48%, var(--line));
+  --cursor-edge: var(--accent);
+  position: relative;
+  scroll-margin-block: 12px;
 }
 .feed-rank-num { font-size: 15px; }
 .feed-rank-title { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; line-height: 1.5; }
@@ -201,7 +201,28 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.feed-rank-row:focus-visible { outline-offset: -3px; }
+/* The primary button borrows the card perimeter. Secondary actions keep their own focus rings. */
+.feed-stream .feed-open-topic:focus-visible { outline: none; }
+.feed-card:has(.feed-open-topic:focus-visible),
+.feed-ranking .feed-rank-row:focus-visible,
+.feed-stream:not(:focus-within) .feed-card[data-cursor],
+.feed-ranking:not(:focus-within) .feed-rank-row[data-cursor] {
+  background-color: color-mix(in srgb, var(--accent) 4%, var(--card));
+  outline: 1px solid var(--cursor-line);
+  outline-offset: -1px;
+
+  &::before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset-block: 7px;
+    inset-inline-start: 0;
+    border-inline-start: 3px solid var(--cursor-edge);
+  }
+}
+@media (forced-colors: active) {
+  .feed-card, .feed-rank-row { --cursor-line: Highlight; --cursor-edge: Highlight; }
+}
 @media (max-width: 360px) {
   .feed-card { padding-inline: 11px; }
   .feed-card-foot { gap: 7px; }

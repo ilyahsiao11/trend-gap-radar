@@ -94,15 +94,15 @@ export function Navigation(props: NavProps) {
   const sidebar = (mobile: boolean) => <>
     <div className="brand-row"><Brand/>{mobile && <button className="icon-control" aria-label="关闭导航" onClick={()=>setOpen(false)}><X size={18}/></button>}</div>
     <div className="sync-row">
-      <div role="status"><span className="cache-state">{freshnessLabel()}</span><time dateTime={data?.fetchedAt} title={fullStamp && "快照时间 " + fullStamp}>{stamp}</time></div>
-      <div className="sync-actions">
-        <button className="auto-refresh" type="button" role="switch" aria-checked={props.autoRefresh}
-          aria-label="15 分钟自动刷新" title="页面可见时，每 15 分钟自动刷新"
-          onClick={() => props.onAutoRefresh(!props.autoRefresh)}>
-          <span className="auto-track" aria-hidden="true" />自动
-        </button>
-        <button className="icon-control" onClick={onRefresh} disabled={busy} aria-label="手动刷新" title="重新抓取所有信源"><RefreshCw size={15} className={busy ? "refreshing" : ""}/></button>
+      <div className="sync-status" role="status">
+        <span className="cache-state">{freshnessLabel()}</span>
+        <time dateTime={data?.fetchedAt} title={fullStamp && "快照时间 " + fullStamp}>{stamp}</time>
       </div>
+      <button className="icon-control" onClick={onRefresh} disabled={busy} aria-label="手动刷新" title="重新抓取所有信源"><RefreshCw size={15} className={busy ? "refreshing" : ""}/></button>
+      <button className="auto-refresh" type="button" role="switch" aria-checked={props.autoRefresh}
+        title="页面可见时，每 15 分钟自动刷新" onClick={() => props.onAutoRefresh(!props.autoRefresh)}>
+        15 分钟自动刷新<span className="auto-track" aria-hidden="true" />
+      </button>
     </div>
     <nav className="main-nav" aria-label="主导航">{shortcutViews.map((key, index) => {
       const { icon: Icon, label } = views[key];

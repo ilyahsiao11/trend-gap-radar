@@ -58,15 +58,14 @@ body:has(dialog[open]) { overflow: hidden; }
 .skip-link:focus { top: 12px; }
 .desktop-nav, .mobile-nav-body { display: flex; flex-direction: column; background: var(--card); color: var(--text); }
 .desktop-nav { position: fixed; inset: 0 auto 0 0; z-index: 5; width: 228px; border-right: 1px solid var(--line); padding: 28px 17px 16px; overflow-y: auto; }
-.brand-row, .brand, .icon-control, .sync-row, .sync-row>div, .main-nav a, .sources-panel h2, .source-row, .theme-switch, .theme-switch button, .page-mast, .page-date, .filter-row, .quick-filters, .search-field, .filter-summary, .filter-summary button, .source-notice { display: flex; align-items: center; }
+.brand-row, .brand, .icon-control, .sync-status, .main-nav a, .sources-panel h2, .source-row, .theme-switch, .theme-switch button, .page-mast, .page-date, .filter-row, .quick-filters, .search-field, .filter-summary, .filter-summary button, .source-notice { display: flex; align-items: center; }
 .brand-row { justify-content: space-between; padding: 0 5px; }
 .brand { gap: 8px; white-space: nowrap; font-size: 19px; letter-spacing: -.95px; font-weight: 740; line-height: 1; }
 .brand svg { height: 31px; width: 31px; flex-shrink: 0; }
 .brand strong { font-weight: 460; }
-.sync-row { justify-content: space-between; gap: 5px; margin: 17px 3px 21px; padding: 0 3px 15px; border-bottom: 1px solid var(--line); }
-.sync-row>div { gap: 9px; color: var(--muted); font-size: 12px; }
-.sync-row .sync-actions { gap: 4px; }
-.auto-refresh { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 3px; border: 0; border-radius: 4px; color: var(--muted); background: transparent; font-size: 11px; white-space: nowrap; }
+.sync-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; margin: 15px 3px 17px; padding: 0 3px 10px; border-bottom: 1px solid var(--line); }
+.sync-status { gap: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.auto-refresh { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; min-height: 28px; padding: 0 5px 0 0; border: 0; border-radius: 4px; color: var(--muted); background: transparent; font-size: 12px; white-space: nowrap; }
 .auto-refresh:hover { background: var(--soft); color: var(--text); }
 .auto-track { display: flex; align-items: center; width: 19px; height: 11px; padding: 1px; border: 1px solid currentColor; border-radius: 9px; }
 .auto-track::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }

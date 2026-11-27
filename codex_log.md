@@ -346,3 +346,22 @@
   1. In left sidebar top status row (`desktop-light.png`), `缓存命中` wraps mid-word (`缓存命` / `中`) because the `自动` toggle + refresh icon squeeze it horizontally — reorganize into a clean non-wrapping two-row status block or compact layout.
   2. When `j`/`k` moves keyboard focus onto a card, the bright orange focus box hugs only the `<h2>` text inside the card instead of highlighting the card cleanly as a unified unit — refine focus/active styling on `.feed-card` & `.ranking-row` for sleek keyboard scanning.
 - **Git Commit**: Committing Round 13 before dispatching Round 14.
+
+---
+
+## Round 14: Left Sidebar Status Row No-Wrap Polish & Unified Card-Level Keyboard Focus
+
+- **Dispatched At**: 2026-11-27 23:14 CST
+- **Queued Message ID**: `01a21d92-82b9-7263-ae94-dc454fcd4171`
+- **Baseline Rollout Lines**: 5089
+- **Directive Summary**:
+  1. Fix mid-word wrapping of `缓存命中` in the 228px left sidebar top status block (clean two-row or nowrap layout across all sync states).
+  2. Unify `j`/`k` keyboard focus highlight at the full `.feed-card` / `.ranking-row` level instead of a tight inner orange box around `<h2>`.
+  3. Verify `npm test`, `npm run build`, and Chrome light/dark screenshots.
+
+### Round 14 Verification & Visual Review
+- **Completed At**: 2026-11-27 23:19 CST (Rollout line 5269, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (28/28 files, 369/369 tests passed in 624ms) and `npm run build` (clean production build).
+  - Visually inspected `sidebar-light.png`, `card-light.png`, `card-dark.png`: zero mid-word wrapping in left sidebar across all 11 status strings, and sleek unified card-level keyboard focus in both Light and Dark modes.
+- **Git Commit**: Committing Round 14 and redeploying to Vercel public HTTPS preview.

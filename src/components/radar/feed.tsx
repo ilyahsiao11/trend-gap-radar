@@ -142,7 +142,7 @@ function TopicCard({ topic, saved, highlights, onOpen, onSave, cursorRef }: {
       <time dateTime={primary.publishedAt ?? undefined} title={primary.publishedAt ?? undefined}>{timeLabel(primary.publishedAt)}</time>
       <span className="feed-domain">{categoryLabels[topic.category] ?? topic.category}</span>
     </div>
-    <h2 className="feed-title"><button ref={cursorRef} type="button" aria-current={cursorRef ? true : undefined}
+    <h2 className="feed-title"><button className="feed-open-topic" ref={cursorRef} type="button" aria-current={cursorRef ? true : undefined}
       onClick={() => onOpen(topic)}><HighlightedText text={topic.title} terms={highlights} /></button></h2>
     {summary && <p className="feed-summary"><HighlightedText text={summary} terms={highlights} /></p>}
     {topic.gapType && <div className="feed-opportunity" data-priority={topic.gapScore >= 80 ? "high" : undefined}>
