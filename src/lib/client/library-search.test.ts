@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { libraryMarkdown, libraryOverview, sortLibrary, type LibraryEntry } from "./library";
-import { filterLibrary, nextLibraryFilter, type LibraryFilter } from "./library-search";
+import { filterLibrary, libraryEntriesFrom, librarySourceOptions, nextLibraryFilter, type LibraryFilter } from "./library-search";
+import type { SourceId } from "../types";
 
 const guide = {
   topic: {
@@ -17,6 +18,51 @@ const comparison = {
   status: "published", note: "核对预算",
 } satisfies LibraryEntry;
 const entries = [comparison, guide];
+
+describe("library platform filters", () => {
+  function savedTopic(title: string, sources: SourceId[], score: number, changes: Partial<Omit<LibraryEntry, "topic">> = {}): LibraryEntry {
+    return { ...guide, ...changes, topic: { ...guide.topic, id: title, title, sourceIds: sources, gapScore: score } };
+  }
+  const shared = savedTopic("Claude migration", ["v2ex", "zhihu", "zhihu"], 78);
+  const high = savedTopic("Claude guide", ["zhihu"], 91);
+  const published = savedTopic("Claude launch", ["zhihu"], 96, { status: "published" });
+  const noNote = savedTopic("Claude draft", ["zhihu"], 86, { note: "　 " });
+  const other = savedTopic("Claude runtime", ["hackernews"], 92);
+  const records = [other, shared, noNote, high, published, comparison];
+
+  it("counts each saved topic once per covered platform and follows the registry order", () => {
+    expect(librarySourceOptions(records)).toEqual([
+      { id: "hackernews", name: "Hacker News", count: 1 },
+      { id: "v2ex", name: "V2EX", count: 2 },
+      { id: "zhihu", name: "知乎热榜", count: 4 },
+    ]);
+    expect(librarySourceOptions([])).toEqual([]);
+  });
+
+  it("includes related-platform coverage, preserves input order and can return to all platforms", () => {
+    expect(libraryEntriesFrom(records, "zhihu")).toEqual([shared, noNote, high, published]);
+    expect(libraryEntriesFrom(records, "v2ex")).toEqual([shared, comparison]);
+    expect(libraryEntriesFrom(records, "reddit")).toEqual([]);
+    expect(libraryEntriesFrom(records, null)).toEqual(records);
+  });
+
+  it.each([
+    ["drafting", ["Claude guide", "Claude draft", "Claude migration"]],
+    ["withNotes", ["Claude guide", "Claude migration", "Claude launch"]],
+  ] as const)("exports the source, text, gap and %s intersection in selected order within each status", (filter, titles) => {
+    const sorted = sortLibrary(libraryEntriesFrom(records, "zhihu"), "gap");
+    const visible = filterLibrary(sorted, "tutorial", filter, "Ｃｌａｕｄｅ 窗口");
+    const markdown = libraryMarkdown(visible, "2026-11-28");
+    expect([...markdown.matchAll(/^### (.*)$/gm)].map(match => match[1])).toEqual(titles);
+    expect(markdown).toContain(`共 ${visible.length} 条选题`);
+    expect(markdown).toContain("V2EX、知乎热榜");
+  });
+
+  it("cannot reinsert the focused note editor when its platform is excluded", () => {
+    const visible = libraryEntriesFrom(records, "hackernews");
+    expect(filterLibrary(visible, "tutorial", "withNotes", "不存在", shared.topic.id)).toEqual([]);
+  });
+});
 
 describe("library text search", () => {
   it.each([

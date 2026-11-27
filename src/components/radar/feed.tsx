@@ -12,7 +12,7 @@ import type { GapType, SourceId, SourceItem, TopicCluster } from "@/lib/types";
 import type { TopicDelta, TopicDeltas } from "@/lib/client/deltas";
 import { nextRankingSort, type RankingSort, type RankingSortKey } from "@/lib/client/filters";
 import { saveButtonLabel, statusLabels, type SavedStatuses, type WritingStatus } from "@/lib/client/library";
-import { categoryLabels, discussionLabel, discussionUrl, gapLabels, itemDescription, trendLabels } from "@/lib/client/model";
+import { categoryLabels, discussionLabel, discussionUrl, gapLabels, isArchived, itemDescription, trendLabels, type IdeaTopic } from "@/lib/client/model";
 import { splitHighlights, type HighlightTerms } from "@/lib/client/highlight";
 import { CopyTopic } from "./copy-topic";
 import { DiscussionLink } from "./discussion-link";
@@ -35,6 +35,14 @@ export function SourceDots({ ids }: { ids: SourceId[] }) {
     {ids.map(id => <span key={id} className="feed-dot" title={ids.length > 1 ? sources[id].name + " · " + label : label}
       style={{ "--source-color": sources[id].color } as CSSProperties} />)}
   </span>;
+}
+
+export function TopicSources({ topic }: { topic: IdeaTopic }) {
+  const ids = [...new Set(topic.sourceIds)];
+  // Summary-only archives store the primary source first.
+  const primary = isArchived(topic) ? ids[0] : topic.primaryItem.source;
+  return <><SourceDots ids={ids} />
+    <span>{sources[primary].name}{ids.length > 1 && ` 等 ${ids.length} 个平台`}</span></>;
 }
 
 export function GapBadge({ type }: { type: GapType }) {

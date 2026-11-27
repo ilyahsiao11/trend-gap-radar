@@ -1,4 +1,5 @@
-import type { GapType } from "../types";
+import { sources } from "../../config/sources";
+import type { GapType, SourceId } from "../types";
 import type { LibraryEntry, WritingStatus } from "./library";
 import { matchesSearchTerms, searchTerms } from "./literal-match";
 
@@ -10,6 +11,21 @@ export function nextLibraryFilter(current: LibraryFilter, selected: LibraryFilte
 
 export function hasLibraryNote(note: string) {
   return note.trim().length > 0;
+}
+
+export function libraryEntriesFrom(entries: readonly LibraryEntry[], source: SourceId | null) {
+  return source ? entries.filter(({ topic }) => topic.sourceIds.includes(source)) : entries;
+}
+
+export function librarySourceOptions(entries: readonly LibraryEntry[]) {
+  const counts = new Map<SourceId, number>();
+  for (const { topic } of entries) {
+    for (const id of new Set(topic.sourceIds)) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return Object.values(sources).flatMap(({ id, name }) => {
+    const count = counts.get(id);
+    return count ? [{ id, name, count }] : [];
+  });
 }
 
 export function filterLibrary(

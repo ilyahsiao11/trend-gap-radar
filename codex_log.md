@@ -955,3 +955,24 @@
     - `缺口日报` single-item `复制` button sits cleanly beside `收藏`/`起稿中`, carrying status & notes when bookmarked.
     - Keyboard shortcut `o` safely opens validated primary links (`noopener,noreferrer`) from `精选`, `飙升榜`, and Detail Drawer, documented cleanly in `?` shortcut modal.
 - **Git Commit**: Committing Round 40 and restarting local preview server before dispatching Round 41.
+
+---
+
+## Round 41: Reddit 2.2s Fast-Fail Budget (~50% Faster Cold Refresh) & Topic Vault Source Name + Dynamic Source Filter
+
+- **Dispatched At**: 2026-11-28 04:19 CST
+- **Queued Message ID**: `01a21ea9-c8ee-7e40-b715-59cbb37ad625`
+- **Baseline Rollout Lines**: 13692
+- **Directive Summary** (dispatched in Chinese):
+  1. Tighten Reddit multi-fallback total timeout budget from 5,000ms to 2,200ms with clean `AbortSignal` propagation so cold `/api/radar?refresh=1` latency drops nearly in half while remaining responsive on non-blocked IPs.
+  2. Display explicit primary source names (e.g. `V2EX 等 3 个平台`) on `选题库` cards, and dynamically surface a compact `来源平台` filter dropdown when saved entries span 2+ platforms (synced with search, gap/status/notes filters, sort, and Markdown export).
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, live `/api/radar?refresh=1` latency measurement, and Chrome light/dark/mobile checks.
+
+
+### Round 41 Verification & Visual Review
+- **Completed At**: 2026-11-28 04:26 CST (Rollout line 14085, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (47/47 files, **1,044/1,044 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Benchmark confirmed `/api/radar?refresh=1` median cold refresh time dropped **54.8%** (`5.108s → 2.311s`) with all 20 hanging Reddit fallback sub-requests cleanly aborted via `AbortSignal`.
+  - Visually inspected `/tmp/trendgap-round41-qa/desktop-light-source-filter.png` and `mobile-dark-source-filter.png`: `选题库` cards display explicit source names (`V2EX 等 3 个平台`, `稀土掘金`), and the dynamic `来源平台` dropdown aligns cleanly on both desktop and 390px mobile.
+- **Git Commit**: Committing Round 41 and restarting local preview server before dispatching Round 42.

@@ -12,7 +12,7 @@ import { gapTypes } from "@/lib/client/gap-distribution";
 import { statusLabels, type LibraryEntry } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
-import { GapBadge, ResonanceBadge, Score, SourceDots } from "./feed";
+import { GapBadge, ResonanceBadge, Score, TopicSources } from "./feed";
 import { CopyTopic } from "./copy-topic";
 import { GapDistribution } from "./charts/distribution";
 import { RssSubscription } from "./rss-subscription";
@@ -43,8 +43,6 @@ function DigestCard({ entry, date, gapType, lead = false, saved, onOpen, onSave 
   entry: DigestTopic; date: string; gapType: GapType | null; lead?: boolean; saved?: LibraryEntry;
 } & Pick<DigestProps, "onOpen" | "onSave">) {
   const topic = archiveDetail(entry, date, gapType);
-  // Summary-only archives preserve the primary source first in sourceIds.
-  const primarySource = entry.snapshot?.topic.primaryItem.source ?? topic.sourceIds[0];
   const resonance = entry.snapshot?.topic.resonance;
   const status = saved?.status;
   const SaveIcon = status ? BookmarkCheck : Bookmark;
@@ -61,8 +59,7 @@ function DigestCard({ entry, date, gapType, lead = false, saved, onOpen, onSave 
     <footer className="digest-entry-footer">
       <span className={lead ? "digest-lead-meta" : "digest-entry-meta"}>
         <span className="digest-sources">
-          <SourceDots ids={topic.sourceIds} />
-          <span>{sources[primarySource].name}{topic.sourceIds.length > 1 && ` 等 ${topic.sourceIds.length} 个平台`}</span>
+          <TopicSources topic={topic} />
         </span>
         {resonance && <ResonanceBadge entity={resonance.entity} />}
         <span className="digest-metric">

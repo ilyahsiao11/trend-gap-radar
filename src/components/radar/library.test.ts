@@ -2,6 +2,8 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { LibraryEntry } from "@/lib/client/library";
+import { summarizeTopic } from "@/lib/engine/summary";
+import type { SourceItem } from "@/lib/types";
 import { Library } from "./library";
 
 const saved: LibraryEntry = {
@@ -102,6 +104,38 @@ describe("library progress and ordering", () => {
 });
 
 describe("saved topic card metadata", () => {
+  it("labels a live topic with its primary discussion's platform even when the source IDs are reordered", () => {
+    const primary: SourceItem = { id: "a", source: "v2ex", region: "cn", title: "数据库迁移", description: "",
+      url: "https://www.v2ex.com/t/1", publishedAt: saved.savedAt, points: 0, comments: 42, tags: [] };
+    const related: SourceItem = { ...primary, id: "b", source: "zhihu", url: "https://www.zhihu.com/question/2" };
+    const cluster = summarizeTopic("db", [primary, related], Date.parse(saved.savedAt));
+    const html = renderLibrary([{ ...saved, topic: { ...cluster, sourceIds: ["zhihu", "v2ex"] } }]);
+    expect(html).toContain("<span>V2EX 等 2 个平台</span>");
+    expect(html).toContain('aria-label="覆盖社区 · 知乎热榜、V2EX"');
+    expect(html).toContain('<option value="v2ex">V2EX (1)</option>');
+    expect(html).toContain('<option value="zhihu">知乎热榜 (1)</option>');
+  });
+
+  it("shows a single platform's name next to the dots and omits the source selector", () => {
+    const html = renderLibrary([saved]);
+    expect(html).toContain("<span>Dev.to</span>");
+    expect(html).not.toContain("等 1 个平台");
+    expect(html).not.toContain("idea-filter-source");
+    expect(renderLibrary([])).not.toContain("idea-filter-source");
+  });
+
+  it("labels a summary-only archive and keeps its source options and counts when a search yields no matches", () => {
+    const archived: LibraryEntry = { ...saved, topic: { ...saved.topic, id: "archive", sourceIds: ["zhihu", "devto"] } };
+    const entries = [saved, archived];
+    const html = renderLibrary(entries);
+    expect(html).toContain("<span>知乎热榜 等 2 个平台</span>");
+    const empty = renderLibrary(entries, [saved], { query: "无此关键词" });
+    expect(empty).toContain('<option value="devto">Dev.to (2)</option>');
+    expect(empty).toContain('<option value="zhihu">知乎热榜 (1)</option>');
+    expect(empty).not.toContain('<option value="reddit">');
+    expect(empty).toContain("显示全部选题</button>");
+  });
+
   it("displays the velocity and gap scores of the visible topic beside its gap type", () => {
     const visible = { ...saved, topic: { ...saved.topic, velocityScore: 86, gapScore: 77 } };
     const html = renderLibrary([saved], [visible]);

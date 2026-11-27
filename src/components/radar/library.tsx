@@ -7,14 +7,14 @@ import { copyText } from "@/lib/client/clipboard";
 import { downloadMarkdown, downloadTextFile } from "@/lib/client/download";
 import { highlightTerms, type HighlightTerms } from "@/lib/client/highlight";
 import { clearPublishedEntries } from "@/lib/client/library-cleanup";
-import { filterLibrary, nextLibraryFilter, type LibraryFilter } from "@/lib/client/library-search";
+import { filterLibrary, libraryEntriesFrom, librarySourceOptions, nextLibraryFilter, type LibraryFilter } from "@/lib/client/library-search";
 import { changeEntry, libraryMarkdown, libraryOverview, libraryPrefix, libraryStatusCounts, parseEntry,
   readLibrary, sortLibrary, statusLabels, writeEntry, writingStatuses, type LibraryEntry, type LibrarySort,
   type WritingStatus } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
-import type { GapType } from "@/lib/types";
+import type { GapType, SourceId } from "@/lib/types";
 import { CopyTopic } from "./copy-topic";
-import { GapBadge, HighlightedText, Score, SourceDots } from "./feed";
+import { GapBadge, HighlightedText, Score, TopicSources } from "./feed";
 import "./library.css";
 
 export type { LibraryEntry } from "@/lib/client/library";
@@ -186,6 +186,7 @@ function NotePreview({ note, terms }: { note: string; terms: HighlightTerms }) {
 export function Library({ entries, allEntries, query, gap, onQuery, onGap, searchRef, watchwords, onRestore, onClearPublished, onOpen, onSave, onNote, onStatus, onBrowseGolden, onReset }: LibraryProps) {
   const type = gap ?? "all";
   const [filter, setFilter] = useState<LibraryFilter>("all");
+  const [source, setSource] = useState<SourceId | null>(null);
   const [sort, setSort] = useState<LibrarySort>("updated");
   const [editor, setEditor] = useState<{ id: string; index: number }>();
   const highlights = useMemo(() => highlightTerms(query, "", null, []), [query]);
@@ -194,7 +195,10 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const publishedIds = allEntries.filter(entry => entry.status === "published").map(entry => entry.topic.id);
-  const ordered = useMemo(() => sortLibrary(entries, sort), [entries, sort]);
+  const sourceOptions = useMemo(() => librarySourceOptions(allEntries), [allEntries]);
+  // Forget a removed option, including when the whole control disappears.
+  if (source && (sourceOptions.length < 2 || !sourceOptions.some(option => option.id === source))) setSource(null);
+  const ordered = useMemo(() => sortLibrary(libraryEntriesFrom(entries, source), sort), [entries, source, sort]);
   const eligible = filterLibrary(ordered, type, "all", query);
   const counts = libraryStatusCounts(eligible);
   const visible = filter === "all" ? eligible : filterLibrary(eligible, "all", filter);
@@ -216,6 +220,7 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
 
   function showAll() {
     setFilter("all");
+    setSource(null);
     onReset();
   }
 
@@ -281,18 +286,26 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
             <ChevronDown size={12} aria-hidden="true" />
           </label>
         </div>
-        <label className="idea-filter">缺口类型
-          <select value={type} onChange={event => onGap(event.target.value === "all" ? null : event.target.value as GapType)}>
-            <option value="all">全部类型</option>
-            {(Object.keys(gapLabels) as GapType[]).map(key => <option key={key} value={key}>{gapLabels[key]}</option>)}
-          </select>
-        </label>
-        <label className="idea-filter">创作状态
-          <select value={filter === "withNotes" ? "all" : filter} onChange={event => setFilter(event.target.value as WritingStatus | "all")}>
-            <option value="all">全部状态 ({eligible.length})</option>
-            {writingStatuses.map(key => <option key={key} value={key}>{statusLabels[key]} ({counts[key]})</option>)}
-          </select>
-        </label>
+        <div className="idea-filter-group">
+          <label className="idea-filter">缺口类型
+            <select value={type} onChange={event => onGap(event.target.value === "all" ? null : event.target.value as GapType)}>
+              <option value="all">全部类型</option>
+              {(Object.keys(gapLabels) as GapType[]).map(key => <option key={key} value={key}>{gapLabels[key]}</option>)}
+            </select>
+          </label>
+          <label className="idea-filter">创作状态
+            <select value={filter === "withNotes" ? "all" : filter} onChange={event => setFilter(event.target.value as WritingStatus | "all")}>
+              <option value="all">全部状态 ({eligible.length})</option>
+              {writingStatuses.map(key => <option key={key} value={key}>{statusLabels[key]} ({counts[key]})</option>)}
+            </select>
+          </label>
+          {sourceOptions.length >= 2 && <label className="idea-filter idea-filter-source">来源平台
+            <select value={source ?? "all"} onChange={event => setSource(event.target.value === "all" ? null : event.target.value as SourceId)}>
+              <option value="all">全部平台</option>
+              {sourceOptions.map(option => <option key={option.id} value={option.id}>{option.name} ({option.count})</option>)}
+            </select>
+          </label>}
+        </div>
       </div>
       <div className="idea-toolbar-group">
         <button type="button" className="idea-action" onClick={copyVisible}
@@ -325,7 +338,7 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
       </div>
     </div>
     {allEntries.length > 0 && <LibraryOverview entries={allEntries}
-      active={filter === "all" && (query.trim() || gap || entries.length < allEntries.length) ? null : filter}
+      active={filter === "all" && (query.trim() || gap || source || entries.length < allEntries.length) ? null : filter}
       onSelect={selected => selected === "all" ? showAll() : setFilter(current => nextLibraryFilter(current, selected))} />}
     {feedback && <p className="idea-backup-feedback" role={feedback.error ? "alert" : "status"}>
       {feedback.error ? <CircleAlert size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
@@ -347,7 +360,7 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
               </>}
             </div>
             <div className="idea-record-origin">
-              <SourceDots ids={topic.sourceIds} />
+              <span className="idea-record-sources"><TopicSources topic={topic} /></span>
               <time dateTime={savedAt}>{savedDate.format(new Date(savedAt))} 收藏</time>
             </div>
             <div className="idea-record-actions">

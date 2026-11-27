@@ -262,7 +262,7 @@ describe("multi-source fetch", () => {
     expect(sourceHealth).toContainEqual(expect.objectContaining({ source: "producthunt", status: "ok" }));
   });
 
-  it("reserves time for PullPush and stops all four stages at the original five-second deadline", async () => {
+  it.each([false, true])("aborts every stalled Reddit request at its stage or 2200ms overall (partial success: %s)", async partial => {
     vi.useFakeTimers();
     const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => {
       const controller = new AbortController();
@@ -270,21 +270,31 @@ describe("multi-source fetch", () => {
       return controller.signal;
     });
     const finalSignals: AbortSignal[] = [];
+    const firstPartySignals: AbortSignal[] = [];
     const finished = vi.fn();
     try {
       const pending = fetchAllSources(async (input, init) => {
         const url = new URL(String(input));
         if (url.host === "www.producthunt.com") return new Response(atomFeed("ph"));
         if (!url.host.endsWith(".reddit.com") && url.host !== "api.pullpush.io") return new Response(null, { status: 503 });
+        if (partial && url.pathname === "/r/artificial/hot.json") {
+          return Response.json({ data: { children: [{ data: {
+            id: "ready", title: "Ready immediately", permalink: "/r/artificial/comments/ready/",
+          } }] } });
+        }
         const signal = init!.signal!;
         if (url.host === "api.pullpush.io") finalSignals.push(signal);
+        else firstPartySignals.push(signal);
         return new Promise<Response>((_, reject) => {
           signal.throwIfAborted();
           signal.addEventListener("abort", () => reject(signal.reason), { once: true });
         });
       }).then(result => { finished(); return result; });
-      await vi.advanceTimersByTimeAsync(4999);
-      expect(finalSignals).toHaveLength(5);
+      const blockedCommunities = partial ? 4 : 5;
+      await vi.advanceTimersByTimeAsync(2199);
+      expect(firstPartySignals).toHaveLength(3 * blockedCommunities);
+      expect(firstPartySignals.every(signal => signal.aborted)).toBe(true);
+      expect(finalSignals).toHaveLength(blockedCommunities);
       expect(new Set(finalSignals).size).toBe(1);
       expect(finalSignals[0].aborted).toBe(false);
       expect(finished).not.toHaveBeenCalled();
@@ -292,11 +302,51 @@ describe("multi-source fetch", () => {
       expect(finished).toHaveBeenCalledOnce();
       const result = await pending;
       expect(finalSignals[0].aborted).toBe(true);
-      expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(Object.keys(sources).length);
+      expect(timeout.mock.calls.filter(([ms]) => ms === 2200)).toHaveLength(1);
+      expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(Object.keys(sources).length - 1);
       expect(result.sourceHealth).toContainEqual(expect.objectContaining({
-        source: "reddit", status: "error", error: expect.stringContaining("PullPush: Request timed out"),
+        source: "reddit", status: partial ? "degraded" : "error", itemCount: partial ? 1 : 0,
+        error: expect.stringContaining("PullPush: Request timed out"),
       }));
+      expect(result.items.filter(item => item.source === "reddit").map(item => item.id)).toEqual(partial ? ["reddit:t3_ready"] : []);
       expect(result.sourceHealth).toContainEqual(expect.objectContaining({ source: "producthunt", status: "ok", itemCount: 1 }));
+    } finally {
+      timeout.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives an early PullPush fallback the remaining budget and accepts a later response from another source", async () => {
+    vi.useFakeTimers();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("Timeout", "TimeoutError")), ms);
+      return controller.signal;
+    });
+    const mirrors: AbortSignal[] = [];
+    try {
+      const pending = fetchAllSources(async (input, init) => {
+        const url = new URL(String(input));
+        if (url.host === "api.pullpush.io") {
+          mirrors.push(init!.signal!);
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          init!.signal!.throwIfAborted();
+          return Response.json({ data: [{ id: url.searchParams.get("subreddit"), title: "Mirror discussion", url: "https://example.org/post" }] });
+        }
+        if (url.host === "www.producthunt.com") {
+          await new Promise(resolve => setTimeout(resolve, 3000));
+          init!.signal!.throwIfAborted();
+          return new Response(atomFeed("ph"));
+        }
+        return new Response(null, { status: 403 });
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mirrors).toHaveLength(5);
+      await vi.advanceTimersByTimeAsync(3000);
+      const { sourceHealth } = await pending;
+      expect(sourceHealth).toContainEqual(expect.objectContaining({ source: "reddit", status: "degraded", itemCount: 5,
+        latencyMs: 2000, error: expect.stringContaining("PullPush fallback") }));
+      expect(sourceHealth).toContainEqual(expect.objectContaining({ source: "producthunt", status: "ok", latencyMs: 3000 }));
     } finally {
       timeout.mockRestore();
       vi.useRealTimers();
@@ -345,7 +395,7 @@ describe("multi-source fetch", () => {
         if (String(url).includes("producthunt.com")) return new Response(atomFeed("ph"));
         return new Response(null, { status: 503 });
       });
-      expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(Object.keys(sources).length);
+      expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(Object.keys(sources).length - 1);
       for (const source of ["baidu", "ithome"]) {
         expect(result.sourceHealth).toContainEqual(expect.objectContaining({ source, status: "error", error: "Request timed out" }));
       }

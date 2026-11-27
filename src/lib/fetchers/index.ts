@@ -155,12 +155,13 @@ async function pullPush(name: string, context: RequestContext): Promise<SourceIt
 
 async function subreddit(url: string, name: string, context: RequestContext): Promise<Batch> {
   const attempts: string[] = [];
-  // Stage caps (1.5s + 0.9s + 0.9s) leave the archive the rest of the original 5s.
+  // Leave the mirror 500ms even if all three first-party stages stall.
+  // Fast failures pass the unused time to the next stage.
   const within = (ms: number) => ({
     ...context, signal: AbortSignal.any([context.signal, AbortSignal.timeout(ms)]),
   });
   try {
-    const listing = row(await json(`${url}.json?limit=20&raw_json=1`, within(1500)));
+    const listing = row(await json(`${url}.json?limit=20&raw_json=1`, within(800)));
     const items = rows(row(listing.data).children).flatMap((child) => {
       const post = row(child.data);
       return redditPost(post, name, post.name ?? post.id, post.permalink ?? post.url);
@@ -171,7 +172,7 @@ async function subreddit(url: string, name: string, context: RequestContext): Pr
     attempts.push(`JSON: ${message(error)}`);
   }
   const readFeed = async (feedUrl: string) => {
-    const posts = await feed("reddit", feedUrl, within(900));
+    const posts = await feed("reddit", feedUrl, within(450));
     if (!posts.length) throw new Error("Empty feed");
     return posts.map(post => ({ ...post, tags: [...new Set([name, ...post.tags])] }));
   };
@@ -222,7 +223,7 @@ async function readSource(source: SourceId, context: RequestContext): Promise<Ba
 
 async function fetchSource(source: SourceId, fetcher: Fetch) {
   const start = performance.now();
-  const signal = AbortSignal.timeout(5000);
+  const signal = AbortSignal.timeout(source === "reddit" ? 2200 : 5000);
   let batch: Batch;
   try {
     batch = await readSource(source, { fetcher, signal });
