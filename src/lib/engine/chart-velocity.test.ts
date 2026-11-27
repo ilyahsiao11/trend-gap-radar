@@ -4,7 +4,7 @@ import { calculateVelocity } from './velocity';
 
 const now = Date.UTC(2026, 10, 28);
 const hoursAgo = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
-const chartSources = ['douyin', 'zhihu', 'bilibili', 'juejin'] as const;
+const chartSources = ['douyin', 'zhihu', 'bilibili', 'juejin', 'baidu'] as const;
 
 function entry(source: SourceItem['source'], fields: Partial<SourceItem> = {}): SourceItem {
   return {
@@ -34,6 +34,21 @@ describe('platform chart calibration', () => {
     expect(score('zhihu', fields).velocityScore).toBeGreaterThan(score('douyin', fields).velocityScore);
     expect(score('zhihu', { ...fields, comments: 200 }).velocityScore).toBeGreaterThan(score('zhihu', fields).velocityScore);
     expect(score('zhihu', { feedRank: 5, comments: 100_000 }).velocityScore).toBeLessThan(score('zhihu', fields).velocityScore);
+  });
+
+  it('spreads Baidu’s 25 organic positions below a viral discussion without inferring historical growth', () => {
+    const board = Array.from({ length: 25 }, (_, i) => score('baidu', { feedRank: i + 1 }));
+    const scores = board.map(entry => entry.velocityScore);
+    expect(scores[0]).toBeGreaterThanOrEqual(55);
+    expect(scores[0]).toBeLessThan(score('hackernews', { points: 500, comments: 150, publishedAt: hoursAgo(8) }).velocityScore);
+    expect(scores.at(-1)).toBeGreaterThanOrEqual(20);
+    expect(scores.at(-1)).toBeLessThan(45);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+    expect(new Set(scores).size).toBeGreaterThan(20);
+    for (const row of board) {
+      expect(row.trendStatus).toBe('steady');
+      expect(new Set(row.sparkline)).toEqual(new Set([row.velocityScore]));
+    }
   });
 
   it('reads the age of Douyin’s chart independently of the publication age of Zhihu questions', () => {

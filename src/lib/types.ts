@@ -1,6 +1,6 @@
 export type Region = "overseas" | "cn";
 export type SourceId = "hackernews" | "reddit" | "producthunt" | "devto" | "v2ex" | "sspai"
-  | "douyin" | "zhihu" | "bilibili" | "juejin";
+  | "douyin" | "zhihu" | "bilibili" | "juejin" | "baidu" | "ithome";
 export type GapType = "tutorial" | "alternative" | "pain_point" | "deep_dive";
 export type TrendStatus = "surging" | "rising" | "steady" | "cooling";
 

@@ -114,8 +114,15 @@ describe("shareable radar views", () => {
   });
 
   it("retains explicit old and new source IDs in shared selections", () => {
-    const state = parseUrlState(new URL("?sources=juejin,zhihu,v2ex,unknown", home));
-    expect(state.enabledSources).toEqual(["v2ex", "zhihu", "juejin"]);
+    const state = parseUrlState(new URL("?sources=ithome,juejin,zhihu,baidu,v2ex,unknown", home));
+    expect(state.enabledSources).toEqual(["v2ex", "zhihu", "juejin", "baidu", "ithome"]);
     expect(parseUrlState(urlForState(new URL(home), state))).toEqual(state);
+  });
+
+  it("keeps a literal ten-source shared link scoped to its original IDs", () => {
+    const ids = "hackernews,reddit,producthunt,devto,v2ex,sspai,douyin,zhihu,bilibili,juejin";
+    const state = parseUrlState(new URL("?sources=" + ids, home));
+    expect(state.enabledSources).toEqual(ids.split(","));
+    expect(urlForState(new URL(home), state).searchParams.get("sources")).toBe(ids);
   });
 });

@@ -768,3 +768,27 @@
   1. In `mobile-dark-douyin-stream.png`, `稀土掘金` cards show `· 时间未知` because Juejin's hot-rank API returns `ctime: 0` — replace `时间未知` with `实时热榜` (or omit when `publishedAt` is null) so no card displays an awkward "时间未知".
   2. Further enrich Chinese mainstream & tech coverage by adding **百度热搜 (`baidu`)** and **IT之家 (`ithome`)** (both verified HTTP 200 public endpoints), bringing TrendGap Radar to **12 live sources (4 overseas + 8 CN)** for even stronger cross-platform Chinese & Overseas-vs-CN resonance.
 - **Git Commit**: Committing Round 32 and restarting local preview server before dispatching Round 33.
+
+---
+
+## Round 33: Expand to 12 Live Sources (+百度热搜 & +IT之家 → 4 Overseas + 8 CN) & Eliminate "时间未知" Meta Label
+
+- **Dispatched At**: 2026-11-28 02:38 CST
+- **Queued Message ID**: `01a21e4d-6085-7720-bd1d-2e14927f9328`
+- **Baseline Rollout Lines**: 10272
+- **Directive Summary** (dispatched in Chinese):
+  1. Add **百度热搜 (`baidu`)** (`top.baidu.com/api/board`, skipping `isTop: true` pinned banner) and **IT之家 (`ithome`)** (`ithome.com/rss/`, reusing RSS parser & HTML sanitizer), expanding to **12 live sources (4 overseas + 8 CN)** with calibrated velocity, brand colors, and seamless 10→12 preference/snapshot migration.
+  2. Replace awkward `· 时间未知` on real-time rank sources with `publishedAt: null` (e.g. `稀土掘金`, `百度热搜`) with clean `实时热榜` (or omit separator cleanly) across cards & detail drawer.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and live Chrome light/dark/mobile/short-viewport checks.
+
+
+### Round 33 Verification & Visual Critique
+- **Completed At**: 2026-11-28 02:53 CST (Rollout line 10686, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (45/45 files, **759/759 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Live data confirmed **11/12 sources returning 310 raw items → 303 topics** (`百度热搜 25`, `IT之家 25`, `抖音热榜 25`, `知乎热榜 25`, `B站热门 25`, `稀土掘金 25`, `V2EX 30`, `少数派 10`, `HN 50`, `PH 40`, `Dev.to 30`); `时间未知` completely eliminated (replaced with `实时热榜`).
+  - Visually inspected `/tmp/trendgap-round33-qa/desktop-light-short.png` and `mobile-light-baidu-feed.png`: 12-source sidebar scrolls cleanly even on 1440×600 short viewport with zero overlap and 0px overflow.
+- **Picky PM Critique (Dispatched as Round 34)**:
+  1. In `desktop-light-short.png`, 74% of Chinese topics fall into `综合` (`general`) in the Cross-Platform Heatmap because `categoryTerms` in `src/lib/engine/keywords.ts` lacks mainstream Chinese finance/auto/hardware/tech/science terms (`A股`, `大额存单`, `股市`, `楼市`, `新能源`, `汽车`, `电动车`, `内存`, `算力`, `机器人`, `人形机器人`, `气象`, `地震`, `厄尔尼诺`, etc.). Enriching Chinese domain categorization will sharpen both card domain badges and the Overseas-vs-CN Heatmap.
+  2. On Baidu/Douyin hot-search cards without excerpts (`mobile-light-baidu-feed.png`), fallback copy `来自 m.baidu.com，收录于 百度热搜。` exposes raw mobile subdomain `m.baidu.com` — polish fallback summaries for rank-only search boards (e.g. concise editorial rank context) and strip `m.` mobile subdomain prefixes in generic fallback summaries.
+- **Git Commit**: Committing Round 33 and restarting local preview server before dispatching Round 34.

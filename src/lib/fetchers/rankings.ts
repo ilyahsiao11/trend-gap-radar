@@ -1,7 +1,7 @@
+import type { BoardSource } from "../../config/sources";
+import { httpUrl } from "../http-url";
 import type { SourceItem } from "../types";
 import { item, row, rows, type Row } from "./json-item";
-
-type Ranking = "douyin" | "zhihu" | "bilibili" | "juejin";
 
 // JSON.parse rounds unquoted 19-digit question IDs before a reviver sees the
 // number. Node 22+ supplies the original numeric token in the reviver context.
@@ -46,8 +46,15 @@ function zhihuHeat(value: unknown) {
   return popularity(Math.round(Number(match[1]) * scale));
 }
 
-function parseEntry(source: Ranking, entry: Row, feedRank: number, activeTime: unknown): SourceItem[] {
+function parseEntry(source: BoardSource, entry: Row, feedRank: number, activeTime: unknown): SourceItem[] {
   switch (source) {
+    case "baidu": {
+      const word = typeof entry.word === "string" ? entry.word.trim() : "";
+      if (!word || /\p{Surrogate}/u.test(word)) return [];
+      const url = httpUrl(entry.url) ?? `https://www.baidu.com/s?wd=${encodeURIComponent(word)}`;
+      return item(source, { id: word, title: word, url, publishedAt: null,
+        feedRank: popularity(entry.index) || feedRank });
+    }
     case "douyin": {
       const word = typeof entry.word === "string" ? entry.word.trim() : "";
       if (!word || /\p{Surrogate}/u.test(word)) return [];
@@ -90,11 +97,27 @@ function parseEntry(source: Ranking, entry: Row, feedRank: number, activeTime: u
   }
 }
 
-export function parseRanking(source: Ranking, body: string): SourceItem[] {
+export function parseRanking(source: BoardSource, body: string): SourceItem[] {
   const response = row(JSON.parse(body, source === "zhihu" || source === "juejin" ? preserveId : undefined));
   const code = response.status_code ?? response.code ?? response.err_no;
   if (code !== undefined && code !== 0 && code !== "0") throw new Error(`Platform error (${code})`);
   let entries = response.data;
+  if (source === "baidu") {
+    if (response.success === false) throw new Error("Baidu board unavailable");
+    const [card] = rows(row(response.data).cards);
+    if (!card) return [];
+    const [section] = rows(card.content);
+    if (!section) return [];
+    const items = new Map<string, SourceItem>();
+    let position = 0;
+    for (const entry of rows(section.content)) {
+      if (entry.isTop === true || entry.isTop === "true") continue;
+      const [topic] = parseEntry(source, entry, ++position, undefined);
+      if (topic && !items.has(topic.id)) items.set(topic.id, topic);
+      if (items.size === 25) break;
+    }
+    return [...items.values()];
+  }
   if (source === "douyin") entries = response.word_list;
   if (source === "bilibili") entries = row(response.data).list;
   return rows(entries).slice(0, 25).flatMap((entry, index) => parseEntry(source, entry, index + 1, response.active_time));

@@ -5,6 +5,9 @@ import { topicBriefMarkdown, writingStatuses, type WritingStatus } from "@/lib/c
 import type { ArchivedTopic, IdeaTopic } from "@/lib/client/model";
 import { summarizeTopic } from "@/lib/engine/summary";
 import { DetailDrawer } from "./detail";
+import { Feed } from "./feed";
+import type { SourceId } from "@/lib/types";
+import { highlightTerms } from "@/lib/client/highlight";
 
 const topic: ArchivedTopic = {
   id: "archive", archived: true, date: "2026-11-27", url: "https://example.org/topic",
@@ -17,6 +20,42 @@ function renderDrawer(status?: WritingStatus, entry: IdeaTopic = topic, navigati
     topic: entry, status, note: "", navigation, onClose: vi.fn(), onSave: vi.fn(), onNote: vi.fn(), onStatus: vi.fn(),
   }));
 }
+
+describe("publication times on cards and in the drawer", () => {
+  function renderBylines(source: SourceId, publishedAt: string | null) {
+    const story = summarizeTopic("byline", [{
+      source, id: "story", region: "cn", title: "今日讨论", description: "",
+      url: "https://example.org/story", publishedAt, points: 0, comments: 0, tags: [],
+    }], 0);
+    const feed = renderToStaticMarkup(createElement(Feed, {
+      topics: [story], cursor: null, deltas: new Map(), savedStatuses: new Map(),
+      highlights: highlightTerms("", "", null, []), onOpen: vi.fn(), onSave: vi.fn(),
+    }));
+    return [feed.match(/<div class="feed-meta">(.*?)<\/div>/su)![1],
+      renderDrawer(undefined, story).match(/<div class="idea-byline">(.*?)<\/div>/su)![1]];
+  }
+
+  it.each(["baidu", "juejin", "douyin", "bilibili", "zhihu"] as const)("labels an undated %s entry as a live chart", source => {
+    for (const html of renderBylines(source, null)) {
+      expect(html).toContain("实时热榜");
+      expect(html).not.toMatch(/时间未知|<time/u);
+    }
+  });
+
+  it.each([null, "invalid"])("omits the date and its separator for a news item with timestamp %s", value => {
+    for (const html of renderBylines("ithome", value)) {
+      expect(html).not.toMatch(/时间未知|实时热榜|feed-meta-sep|<time/u);
+    }
+  });
+
+  it.each(["ithome", "juejin"] as const)("keeps the real publication time for a dated %s article", source => {
+    const date = "2025-01-01T05:00:00.000Z";
+    for (const html of renderBylines(source, date)) {
+      expect(html).toContain('dateTime="' + date + '"');
+      expect(html).not.toContain("实时热榜");
+    }
+  });
+});
 
 it("cleans the stored Product Hunt summary in the drawer body and the original-post label", () => {
   const stored = summarizeTopic("cloud-sync", [{

@@ -37,6 +37,12 @@ describe("native chart heat in the featured footer", () => {
     expect(html).not.toContain("评论");
   });
 
+  it("does not turn a Baidu chart position into votes or zero replies", () => {
+    const html = footer({ ...douyin, source: "baidu", feedRank: 1, heatValue: undefined });
+    expect(html).not.toContain('class="feed-interaction"');
+    expect(html).toContain('1 个平台');
+  });
+
   it.each([[0], [undefined]])("omits unavailable chart metrics at heat %s", (heatValue) => {
     expect(footer({ ...douyin, heatValue })).not.toContain('class="feed-interaction"');
     expect(footer({ ...chart, heatValue })).toContain('aria-label="回答或评论 134"');

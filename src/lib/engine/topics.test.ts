@@ -158,6 +158,20 @@ describe('velocity of feeds without interaction counts', () => {
     }
   });
 
+  it('weights IT Home news by placement and a shorter freshness window than a slower editorial feed', () => {
+    const lead = metrics(0, 1, { source: 'ithome' });
+    const day = metrics(24, 1, { source: 'ithome' });
+    const last = metrics(24, 25, { source: 'ithome' });
+    expect(lead.velocityScore).toBeGreaterThanOrEqual(50);
+    expect(lead.velocityScore).toBeLessThan(70);
+    expect(lead.trendStatus).toBe('steady');
+    expect(day.velocityScore).toBeGreaterThan(last.velocityScore);
+    expect(day.velocityScore).toBeLessThan(metrics(24, 1, { source: 'sspai' }).velocityScore);
+    expect(last.heatIndex).toBeLessThan(day.heatIndex);
+    expect(lead.sparkline.slice(0, -1)).toEqual(Array(8).fill(0));
+    expect(metrics(0, 1, { source: 'ithome', publishedAt: null }).velocityScore).toBeLessThan(10);
+  });
+
   it('does not promote undated, malformed or future-dated RSS entries based on feed position', () => {
     for (const publishedAt of [null, 'invalid', hoursAgo(-1)]) {
       const result = metrics(0, 1, { publishedAt });

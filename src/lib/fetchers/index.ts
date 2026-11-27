@@ -1,4 +1,4 @@
-import { sources, subreddits } from "../../config/sources";
+import { isBoardSource, sources, subreddits } from "../../config/sources";
 import type { SourceHealth, SourceId, SourceItem } from "../types";
 import { item, row, rows, type Row } from "./json-item";
 import { parseRanking } from "./rankings";
@@ -65,9 +65,10 @@ async function json(url: string, context: RequestContext): Promise<unknown> {
 
 async function feed(source: SourceId, url: string, context: RequestContext): Promise<SourceItem[]> {
   const response = await request(url, context, "xml");
-  return parseFeed(await readBody(response), response.url || url).slice(0, 40).map((entry, index) => ({
+  const entries = parseFeed(await readBody(response), response.url || url, Date.now(), source === "ithome" ? 25 : 40);
+  return entries.map(({ feedRank, ...entry }) => ({
     ...entry, id: `${source}:${entry.id}`, source, region: sources[source].region, points: 0, comments: 0,
-    ...(sources[source].type === "rss" ? { feedRank: index + 1 } : {}),
+    ...(sources[source].type === "rss" ? { feedRank } : {}),
   }));
 }
 
@@ -195,12 +196,17 @@ async function subreddit(url: string, name: string, context: RequestContext): Pr
 
 async function readSource(source: SourceId, context: RequestContext): Promise<Batch> {
   const url = sources[source].endpoints[0];
+  if (isBoardSource(source)) {
+    const body = await readBody(await request(url, context, "json"));
+    return { items: parseRanking(source, body), warnings: [] };
+  }
   switch (source) {
     case "hackernews": return hackernews(context);
     case "reddit": return collect(sources.reddit.endpoints.map((url, index) => ({
       label: subreddits[index], run: subreddit(url, subreddits[index], context),
     })));
     case "producthunt":
+    case "ithome":
     case "sspai": return { items: await feed(source, url, context), warnings: [] };
     case "devto": {
       const items = rows(await json(url, context)).flatMap((article) => item(source, {
@@ -211,13 +217,6 @@ async function readSource(source: SourceId, context: RequestContext): Promise<Ba
       return { items, warnings: [] };
     }
     case "v2ex": return v2ex(context);
-    case "douyin":
-    case "zhihu":
-    case "bilibili":
-    case "juejin": {
-      const body = await readBody(await request(url, context, "json"));
-      return { items: parseRanking(source, body), warnings: [] };
-    }
   }
 }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { sources } from "../../config/sources";
 import { projectTopics } from "../client/filters";
 import { clusterTopics } from "../engine/topics";
 import { fetchAllSources } from "./index";
@@ -6,6 +7,35 @@ import { fetchAllSources } from "./index";
 const atomFeed = (id: string) => `<feed><entry><id>${id}</id><title>Feed entry</title><link href="/posts/${id}"/></entry></feed>`;
 const v2exPost = (id: number, replies: number) => ({
   id, url: `/t/${id}`, title: `Topic ${id}`, replies, node: { title: "程序员" },
+});
+
+describe("IT Home RSS", () => {
+  it("takes 25 usable articles in feed order and keeps the original positions, timestamps and cleaned descriptions", async () => {
+    const articles = Array.from({ length: 30 }, (_, i) => `<item>
+      <title>科技资讯 ${i + 1}</title><link>https://www.ithome.com/1/033/${i}.htm</link>
+      <description>&lt;p&gt;消息 &amp;amp; &lt;strong&gt;分析&lt;/strong&gt;&lt;/p&gt;</description>
+      <pubDate>Fri, 27 Nov 2026 15:04:07 GMT</pubDate></item>`);
+    const rss = `<rss version="2.0"><channel>
+      <item><title>无效文章</title><link>javascript:alert(1)</link></item>${articles.join("")}</channel></rss>`;
+    const { items, sourceHealth } = await fetchAllSources(async input => String(input) === sources.ithome.endpoints[0]
+      ? new Response(rss) : new Response(null, { status: 503 }));
+    expect(items).toHaveLength(25);
+    expect(sourceHealth).toContainEqual(expect.objectContaining({ source: "ithome", status: "ok", itemCount: 25 }));
+    expect(items[0]).toMatchObject({ source: "ithome", region: "cn", feedRank: 2, title: "科技资讯 1",
+      description: "消息 & 分析", url: "https://www.ithome.com/1/033/0.htm",
+      publishedAt: "2026-11-27T15:04:07.000Z", points: 0, comments: 0 });
+    expect(items.at(-1)).toMatchObject({ title: "科技资讯 25", feedRank: 26 });
+  });
+
+  it.each([
+    ["<rss><channel></channel></rss>", "degraded"],
+    ["<rss><channel><item><title>无链接</title><link>data:text/html,x</link></item></channel></rss>", "degraded"],
+    ["<html>unavailable</html>", "error"],
+  ])("reports the correct health for an unusable IT Home feed %s", async (rss, status) => {
+    const { sourceHealth } = await fetchAllSources(async url => String(url) === sources.ithome.endpoints[0]
+      ? new Response(rss) : new Response(null, { status: 503 }));
+    expect(sourceHealth).toContainEqual(expect.objectContaining({ source: "ithome", itemCount: 0, status }));
+  });
 });
 
 describe("V2EX hot and latest listings", () => {
@@ -111,7 +141,7 @@ describe("multi-source fetch", () => {
       return new Response(atomFeed("product"));
     });
     const { items, sourceHealth } = await fetchAllSources(fetcher);
-    expect(sourceHealth).toHaveLength(10);
+    expect(sourceHealth).toHaveLength(Object.keys(sources).length);
     expect(items.filter((i) => i.source === "hackernews")).toHaveLength(1);
     expect(items).toContainEqual(expect.objectContaining({ source: "devto", points: 12 }));
     expect(items).toContainEqual(expect.objectContaining({ source: "v2ex", comments: 10, region: "cn" }));
@@ -261,7 +291,7 @@ describe("multi-source fetch", () => {
       expect(finished).toHaveBeenCalledOnce();
       const result = await pending;
       expect(finalSignals[0].aborted).toBe(true);
-      expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(10);
+      expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(Object.keys(sources).length);
       expect(result.sourceHealth).toContainEqual(expect.objectContaining({
         source: "reddit", status: "error", error: expect.stringContaining("PullPush: Request timed out"),
       }));
@@ -302,7 +332,8 @@ describe("multi-source fetch", () => {
     const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => original(15));
     try {
       const result = await fetchAllSources(async (url, init) => {
-        if (String(url).includes("sspai.com") || String(url).endsWith("/topics/latest.json")) {
+        if ([sources.ithome, sources.baidu, sources.sspai].some(source => source.endpoints[0] === String(url))
+          || String(url).endsWith("/topics/latest.json")) {
           const signal = init!.signal!;
           await new Promise<void>((_, reject) => {
             signal.throwIfAborted();
@@ -313,7 +344,10 @@ describe("multi-source fetch", () => {
         if (String(url).includes("producthunt.com")) return new Response(atomFeed("ph"));
         return new Response(null, { status: 503 });
       });
-      expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(10);
+      expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(Object.keys(sources).length);
+      for (const source of ["baidu", "ithome"]) {
+        expect(result.sourceHealth).toContainEqual(expect.objectContaining({ source, status: "error", error: "Request timed out" }));
+      }
       expect(result.sourceHealth).toContainEqual(expect.objectContaining({ source: "sspai", status: "error", error: "Request timed out" }));
       expect(result.sourceHealth).toContainEqual(expect.objectContaining({
         source: "v2ex", status: "degraded", itemCount: 1, error: "latest.json: Request timed out",

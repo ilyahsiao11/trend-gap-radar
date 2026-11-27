@@ -32,7 +32,7 @@ describe("RSS and Atom", () => {
       <pubDate>Sat, 13 Jun 2026 10:00:00 GMT</pubDate><category>Dev</category>
     </item></channel></rss>`;
     expect(parseFeed(xml, base)).toEqual([{
-      id: "https://example.org/story?q=a&b=2", title: "Tools & tips — A",
+      feedRank: 1, id: "https://example.org/story?q=a&b=2", title: "Tools & tips — A",
       url: "https://example.org/story?q=a&b=2", description: "Use © freely",
       publishedAt: "2026-06-13T10:00:00.000Z", tags: ["Dev"],
     }]);
@@ -46,7 +46,7 @@ describe("RSS and Atom", () => {
       <atom:category term="tech"/><atom:updated>2小时前</atom:updated></atom:entry>
     </atom:feed>`;
     expect(parseFeed(xml, base, now)).toEqual([{
-      id: "tag:example:123", title: "编译器", url: "https://example.org/posts/123",
+      feedRank: 1, id: "tag:example:123", title: "编译器", url: "https://example.org/posts/123",
       description: "原理 & 实战", tags: ["tech"], publishedAt: "2026-06-13T10:00:00.000Z",
     }]);
   });

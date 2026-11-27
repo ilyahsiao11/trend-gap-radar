@@ -7,7 +7,7 @@ import { statusLabels, writingStatuses, type WritingStatus } from "@/lib/client/
 import { discussionLabel, discussionUrl, gapLabels, isArchived, itemDescription, trendLabels, type IdeaTopic } from "@/lib/client/model";
 import { contentOutline } from "@/lib/client/outline";
 import type { GapType } from "@/lib/types";
-import { categoryLabels, GapBadge, SourceDots, Sparkline } from "./feed";
+import { categoryLabels, GapBadge, SourceDots, SourceTimestamp, Sparkline } from "./feed";
 import { CopyTopic } from "./copy-topic";
 import { DiscussionLink } from "./discussion-link";
 import "./library.css";
@@ -105,7 +105,7 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
       </header>
       <div className="idea-dialog-content" key={topic.id}>
         <div className="idea-byline"><SourceDots ids={topic.sourceIds} /><span>{topic.sourceIds.map(id => sources[id].name).join("、")}</span>
-          {archived && <time dateTime={topic.date}>{topic.date} 归档</time>}
+          {archived ? <time dateTime={topic.date}>{topic.date} 归档</time> : <SourceTimestamp item={topic.primaryItem} />}
         </div>
         <h2 id="idea-detail-title" ref={title} tabIndex={-1}>{topic.title}</h2>
         {((category && onCategory) || (type && onGap) || keywordChoices.length > 0) &&

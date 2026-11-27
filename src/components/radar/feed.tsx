@@ -6,9 +6,9 @@ import {
   ChevronDown, Flame, GitCompareArrows, Layers, Lightbulb,
   MessageSquare, Minus, ThumbsUp, TrendingUp, TriangleAlert,
 } from "lucide-react";
-import { sources } from "@/config/sources";
+import { isBoardSource, sources } from "@/config/sources";
 import type { SurgingKeyword } from "@/lib/engine/reports";
-import type { GapType, SourceId, TopicCluster } from "@/lib/types";
+import type { GapType, SourceId, SourceItem, TopicCluster } from "@/lib/types";
 import type { TopicDelta, TopicDeltas } from "@/lib/client/deltas";
 import { nextRankingSort, type RankingSort, type RankingSortKey } from "@/lib/client/filters";
 import { saveButtonLabel, statusLabels, type SavedStatuses, type WritingStatus } from "@/lib/client/library";
@@ -88,16 +88,26 @@ export function Sparkline({ values }: { values: number[] }) {
   </svg>;
 }
 
-function timeLabel(value: string | null) {
-  if (!value) return "时间未知";
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "时间未知";
+function timeLabel(date: Date) {
   const minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60000));
   if (minutes < 1) return "刚刚";
   if (minutes < 60) return `${minutes} 分钟前`;
   if (minutes < 1440) return `${Math.floor(minutes / 60)} 小时前`;
   if (minutes < 10080) return `${Math.floor(minutes / 1440)} 天前`;
   return dateFormat.format(date);
+}
+
+export function SourceTimestamp({ item }: { item: SourceItem }) {
+  const timestamp = item.publishedAt ?? undefined;
+  const date = timestamp ? new Date(timestamp) : null;
+  const hasDate = date !== null && Number.isFinite(date.getTime());
+  if (!hasDate && !isBoardSource(item.source)) return null;
+  return <>
+    <span className="feed-meta-sep" aria-hidden="true">·</span>
+    {hasDate
+      ? <time dateTime={timestamp} title={timestamp}>{timeLabel(date)}</time>
+      : <span>实时热榜</span>}
+  </>;
 }
 
 function RelatedDiscussion({ topic }: { topic: TopicCluster }) {
@@ -145,7 +155,7 @@ function CardInteractions({ topic }: { topic: TopicCluster }) {
   const { points, comments } = items.reduce((sum, item) => ({
     points: sum.points + item.points, comments: sum.comments + item.comments,
   }), { points: 0, comments: 0 });
-  const chartsOnly = items.every(item => item.source === "douyin" || item.source === "zhihu");
+  const chartsOnly = items.every(item => item.source === "douyin" || item.source === "zhihu" || item.source === "baidu");
   // Each publisher defines its own index. Prefer the primary item's reading when available.
   const heatItem = points === 0 ? items.find(item => (item.heatValue ?? 0) > 0) : undefined;
   const repliesLabel = topic.sourceIds.includes("zhihu") ? "回答或评论" : "评论";
@@ -179,8 +189,7 @@ function TopicCard({ topic, delta, status, highlights, onOpen, onSave, cursorRef
       <Score value={topic.velocityScore} increase={delta?.kind === "warming" ? delta.increase : undefined} />
       {delta?.kind === "new" && <NewBadge />}
       <span className="feed-primary-source"><i style={{ backgroundColor: sources[primary.source].color }} />{sources[primary.source].name}</span>
-      <span className="feed-meta-sep" aria-hidden="true">·</span>
-      <time dateTime={primary.publishedAt ?? undefined} title={primary.publishedAt ?? undefined}>{timeLabel(primary.publishedAt)}</time>
+      <SourceTimestamp item={primary} />
       <span className="feed-domain">{categoryLabels[topic.category] ?? topic.category}</span>
     </div>
     <h2 className="feed-title"><button className="feed-open-topic" ref={cursorRef} type="button" aria-current={cursorRef ? true : undefined}

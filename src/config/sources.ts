@@ -6,6 +6,7 @@ interface SourceConfig {
   region: Region;
   color: string;
   type: "api" | "rss" | "api-rss";
+  board?: true;
   defaultEnabled: boolean;
   endpoints: readonly string[];
 }
@@ -50,22 +51,37 @@ export const sources = {
   },
   douyin: {
     id: "douyin", name: "抖音热榜", region: "cn", color: "#A65169",
-    type: "api", defaultEnabled: true,
+    type: "api", board: true, defaultEnabled: true,
     endpoints: ["https://www.iesdouyin.com/web/api/v2/hotsearch/billboard/word/"],
   },
   zhihu: {
     id: "zhihu", name: "知乎热榜", region: "cn", color: "#347BCE",
-    type: "api", defaultEnabled: true,
+    type: "api", board: true, defaultEnabled: true,
     endpoints: ["https://api.zhihu.com/topstory/hot-lists/total?limit=30"],
   },
   bilibili: {
     id: "bilibili", name: "B站热门", region: "cn", color: "#C66791",
-    type: "api", defaultEnabled: true,
+    type: "api", board: true, defaultEnabled: true,
     endpoints: ["https://api.bilibili.com/x/web-interface/popular?ps=25&pn=1"],
   },
   juejin: {
     id: "juejin", name: "稀土掘金", region: "cn", color: "#686ECD",
-    type: "api", defaultEnabled: true,
+    type: "api", board: true, defaultEnabled: true,
     endpoints: ["https://api.juejin.cn/content_api/v1/content/article_rank?category_id=1&type=hot"],
   },
+  baidu: {
+    id: "baidu", name: "百度热搜", region: "cn", color: "#4B53B9",
+    type: "api", board: true, defaultEnabled: true,
+    endpoints: ["https://top.baidu.com/api/board?platform=wise&tab=realtime"],
+  },
+  ithome: {
+    id: "ithome", name: "IT之家", region: "cn", color: "#B34436",
+    type: "rss", defaultEnabled: true, endpoints: ["https://www.ithome.com/rss/"],
+  },
 } satisfies Record<SourceId, SourceConfig>;
+
+export type BoardSource = Extract<(typeof sources)[SourceId], { board: true }>["id"];
+
+export function isBoardSource(source: SourceId): source is BoardSource {
+  return "board" in sources[source];
+}

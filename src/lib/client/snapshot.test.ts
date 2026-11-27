@@ -75,22 +75,27 @@ describe("local SWR snapshot", () => {
     expect(readRadarSnapshot(target)).toEqual(snapshot);
   });
 
-  it("restores chart heat, rank and new source health with the prior archive intact", () => {
-    const post: SourceItem = { ...source, id: "zhihu:8", source: "zhihu", region: "cn",
-      url: "https://www.zhihu.com/question/8", points: 0, heatValue: 11_630_000, feedRank: 1 };
-    const current = summarizeTopic("chart-question", [post], now);
+  it.each([
+    { source: "zhihu", url: "https://www.zhihu.com/question/8", publishedAt: time, heatValue: 11_630_000 },
+    { source: "baidu", url: "https://www.baidu.com/s?wd=AI", publishedAt: null },
+    { source: "ithome", url: "https://www.ithome.com/0/900/001.htm", publishedAt: time },
+  ] as const)("restores $source ranks, timestamps and health with the prior archive intact", entry => {
+    const post: SourceItem = { ...source, ...entry, id: entry.source + ":8", region: "cn", points: 0, comments: 0, feedRank: 1 };
+    const current = summarizeTopic("topic-" + entry.source, [post], now);
     const today = buildReports([current], now).dailyDigest;
     const input: ClientRadarSnapshot = { ...snapshot, topics: [current], dailyDigest: today,
-      dailyDigests: [today, yesterday], sourceHealth: [{ source: "zhihu", status: "ok", itemCount: 1, latencyMs: 78 }] };
+      dailyDigests: [today, yesterday], sourceHealth: [{ source: entry.source, status: "ok", itemCount: 1, latencyMs: 78 }] };
     const target = storage();
     expect(parseRadarResponse(input)).toEqual(input);
     expect(writeRadarSnapshot(input, target)).toBe(true);
+    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(4);
     expect(readRadarSnapshot(target)).toEqual(input);
   });
 
   it.each([
     ["version", 1],
     ["version", 2],
+    ["version", 3],
     ["version", 90],
     ["data.sourceHealth.0.source", "unknown"],
     ["data.checkedAt", "invalid"],

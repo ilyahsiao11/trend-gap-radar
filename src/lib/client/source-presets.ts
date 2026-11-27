@@ -15,12 +15,14 @@ export function matchesSourcePreset(enabled: readonly SourceId[], preset: readon
 }
 
 export const sourcePreferenceKey = "trendgap.sources";
-const legacySources: SourceId[] = ["hackernews", "reddit", "producthunt", "devto", "v2ex", "sspai"];
+const preferenceVersion = 3;
+const sixSources: SourceId[] = ["hackernews", "reddit", "producthunt", "devto", "v2ex", "sspai"];
+const tenSources: SourceId[] = [...sixSources, "douyin", "zhihu", "bilibili", "juejin"];
 type SourceStorage = Pick<Storage, "getItem" | "setItem">;
 
 export function writeSourcePreference(enabled: readonly SourceId[], storage?: Pick<Storage, "setItem">) {
   try {
-    (storage ?? window.localStorage).setItem(sourcePreferenceKey, JSON.stringify({ version: 2, enabled }));
+    (storage ?? window.localStorage).setItem(sourcePreferenceKey, JSON.stringify({ version: preferenceVersion, enabled }));
   } catch { /* The selection still applies in this tab when storage is unavailable. */ }
 }
 
@@ -32,16 +34,19 @@ export function restoreSourceSelection(shared?: SourceId[], storage?: SourceStor
     const raw = target.getItem(sourcePreferenceKey);
     if (!raw) return undefined;
     const value = JSON.parse(raw);
-    const legacy = Array.isArray(value) || value?.version === 1;
-    if (!legacy && value?.version !== 2) return undefined;
+    const version = Array.isArray(value) ? 1 : value?.version;
+    if (version !== 1 && version !== 2 && version !== preferenceVersion) return undefined;
     const ids: unknown = Array.isArray(value) ? value : value.enabled;
     if (!Array.isArray(ids) || !ids.every(id => typeof id === "string")) return undefined;
     const all = sourcesForPreset("all");
     let enabled = all.filter(id => ids.includes(id));
     if (ids.length && !enabled.length) return undefined;
-    if (legacy) {
-      if (matchesSourcePreset(enabled, legacySources)) enabled = all;
-      else if (matchesSourcePreset(enabled, ["v2ex", "sspai"])) enabled = sourcesForPreset("cn");
+    if (version < preferenceVersion) {
+      // Compare with the catalog available when the preference was saved.
+      // The first six IDs in a ten-source catalog can be a deliberate subset.
+      const catalog = version === 2 ? tenSources : sixSources;
+      if (matchesSourcePreset(enabled, catalog)) enabled = all;
+      else if (matchesSourcePreset(enabled, catalog.filter(id => sources[id].region === "cn"))) enabled = sourcesForPreset("cn");
       writeSourcePreference(enabled, target);
     }
     return enabled.length === all.length ? undefined : enabled;

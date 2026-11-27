@@ -5,8 +5,12 @@ const hour = 3_600_000;
 
 // Reference hourly pace in weighted interactions (one per vote, two per reply).
 const referencePace = {
-  hackernews: 12, reddit: 10, devto: 2.5, v2ex: 5, producthunt: 10, sspai: 5,
+  hackernews: 12, reddit: 10, devto: 2.5, v2ex: 5, producthunt: 10, sspai: 5, ithome: 5,
 };
+
+const editorialFeed = { base: 42, rankBonus: 20, halfLifeHours: 30 };
+// IT Home publishes many short news updates per hour, so age matters sooner.
+const newsFeed = { base: 32, rankBonus: 28, halfLifeHours: 18 };
 
 // Reference levels use each chart's own units. Placement is a stronger signal
 // on Douyin, where heat often changes very little across the first 25 entries.
@@ -15,7 +19,7 @@ const chartScales = {
   zhihu: { reference: 1_600_000, placement: 22 },
   bilibili: { reference: 60_000, placement: 24 },
   juejin: { reference: 18, placement: 26 },
-} satisfies Record<Exclude<SourceId, keyof typeof referencePace>, { reference: number; placement: number }>;
+} satisfies Record<Exclude<SourceId, keyof typeof referencePace | 'baidu'>, { reference: number; placement: number }>;
 
 function positive(value: number) {
   return Number.isFinite(value) ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, value)) : 0;
@@ -74,6 +78,12 @@ function observe(item: SourceItem, now: number) {
   const age = published <= now ? (now - published) / hour : null;
   const interactions = positive(item.points) + 2 * positive(item.comments);
   const source = item.source;
+  if (source === 'baidu') {
+    // The public board exposes position only. One snapshot cannot establish a slope.
+    const rank = placementWeight(item.feedRank, 14);
+    const reading = rank > 0 ? 20 + 47 * rank : 0;
+    return { source, sample: () => reading, heat: reading, measured: false };
+  }
   if (isChartSource(source)) {
     return chartObservation(item, source, age, interactions);
   }
@@ -82,8 +92,9 @@ function observe(item: SourceItem, now: number) {
   const pace = age === null ? 0 : interactions / ((age + 2) * referencePace[source]);
   const rankedFeed = age !== null && sources[source].type === 'rss'
     && item.points === 0 && item.comments === 0;
-  const baseline = rankedFeed ? 42 + 20 * placementWeight(item.feedRank, 8) : 4;
-  const halfLife = rankedFeed ? 30 : 36;
+  const feed = source === 'ithome' ? newsFeed : editorialFeed;
+  const baseline = rankedFeed ? feed.base + feed.rankBonus * placementWeight(item.feedRank, 8) : 4;
+  const halfLife = rankedFeed ? feed.halfLifeHours : 36;
   const heatWeight = rankedFeed ? 0.75 * baseline : 7 + 10 * Math.log1p(interactions);
   const heat = heatWeight * 2 ** (-(age ?? 36) / halfLife);
   function sample(hoursAgo: number) {

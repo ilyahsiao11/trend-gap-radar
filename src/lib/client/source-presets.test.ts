@@ -9,7 +9,7 @@ describe("source region presets", () => {
     const cn = sourcesForPreset("cn");
     const overseas = sourcesForPreset("overseas");
     expect(all).toEqual(Object.values(sources).map(source => source.id));
-    expect(cn).toEqual(["v2ex", "sspai", "douyin", "zhihu", "bilibili", "juejin"]);
+    expect(cn).toEqual(["v2ex", "sspai", "douyin", "zhihu", "bilibili", "juejin", "baidu", "ithome"]);
     expect(overseas).toEqual(["hackernews", "reddit", "producthunt", "devto"]);
     expect(new Set([...cn, ...overseas])).toEqual(new Set(all));
   });
@@ -29,6 +29,7 @@ describe("source region presets", () => {
 });
 
 const original: SourceId[] = ["hackernews", "reddit", "producthunt", "devto", "v2ex", "sspai"];
+const previous: SourceId[] = [...original, "douyin", "zhihu", "bilibili", "juejin"];
 
 function preferences(value: unknown) {
   const entries = new Map([[sourcePreferenceKey, JSON.stringify(value)]]);
@@ -39,19 +40,23 @@ function preferences(value: unknown) {
 }
 
 describe("source preferences after catalog expansion", () => {
-  it("upgrades an older all-source selection to the ten-source default", () => {
+  it("upgrades the unversioned original selection to the twelve-source default", () => {
     const store = preferences(original);
     expect(restoreSourceSelection(undefined, store)).toBeUndefined();
-    expect(JSON.parse(store.getItem(sourcePreferenceKey)!)).toEqual({ version: 2, enabled: sourcesForPreset("all") });
-    expect(sourcesForPreset("all")).toHaveLength(10);
+    expect(JSON.parse(store.getItem(sourcePreferenceKey)!)).toEqual({ version: 3, enabled: sourcesForPreset("all") });
+    expect(sourcesForPreset("all")).toHaveLength(12);
   });
 
-  it.each(["cn", "overseas"] as const)("keeps the legacy %s region preset", region => {
-    const ids = original.filter(id => sources[id].region === region).reverse();
-    const store = preferences({ version: 1, enabled: ids });
-    expect(restoreSourceSelection(undefined, store)).toEqual(sourcesForPreset(region));
-    expect(restoreSourceSelection(undefined, store)).toEqual(sourcesForPreset(region));
-    expect(store.setItem).toHaveBeenCalledTimes(1);
+  describe.each([[1, original], [2, previous]] as const)("version %i", (version, catalog) => {
+    it.each(["all", "cn", "overseas"] as const)("restores the historical %s preset and upgrades it once", preset => {
+      const ids = catalog.filter(id => preset === "all" || sources[id].region === preset).reverse();
+      const store = preferences({ version, enabled: ids });
+      const expected = preset === "all" ? undefined : sourcesForPreset(preset);
+      expect(restoreSourceSelection(undefined, store)).toEqual(expected);
+      expect(restoreSourceSelection(undefined, store)).toEqual(expected);
+      expect(JSON.parse(store.getItem(sourcePreferenceKey)!)).toEqual({ version: 3, enabled: sourcesForPreset(preset) });
+      expect(store.setItem).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("preserves deliberate exclusions and an empty selection", () => {
@@ -59,9 +64,17 @@ describe("source preferences after catalog expansion", () => {
     for (const ids of [partial, []]) expect(restoreSourceSelection(undefined, preferences(ids))).toEqual(ids);
   });
 
-  it("retains a modern selection of exactly the old six or the original two Chinese sources", () => {
+  it("preserves custom selections from the ten-source catalog, even if they matched a six-source preset", () => {
+    for (const enabled of [original, ["v2ex", "sspai"], previous.filter(id => id !== "juejin"), []]) {
+      const store = preferences({ version: 2, enabled });
+      expect(restoreSourceSelection(undefined, store)).toEqual(enabled);
+      expect(JSON.parse(store.getItem(sourcePreferenceKey)!)).toEqual({ version: 3, enabled });
+    }
+  });
+
+  it("retains deliberate selections of just the previous catalog or its Chinese sources after upgrading", () => {
     const store = preferences(null);
-    for (const ids of [original, ["v2ex", "sspai"] as SourceId[]]) {
+    for (const ids of [previous, previous.filter(id => sources[id].region === "cn"), original, ["v2ex", "sspai"] as SourceId[]]) {
       writeSourcePreference(ids, store);
       expect(restoreSourceSelection(undefined, store)).toEqual(ids);
     }
@@ -72,8 +85,9 @@ describe("source preferences after catalog expansion", () => {
     for (const ids of [sourcesForPreset("all"), ["zhihu"] as SourceId[], []]) {
       expect(restoreSourceSelection(ids, store)).toEqual(ids);
     }
-    expect(restoreSourceSelection(undefined, store)).toEqual(["douyin", "juejin"]);
     expect(store.setItem).not.toHaveBeenCalled();
+    expect(restoreSourceSelection(undefined, store)).toEqual(["douyin", "juejin"]);
+    expect(store.setItem).toHaveBeenCalledTimes(1);
   });
 
   it("falls back to default sources for unreadable or malformed preferences", () => {
