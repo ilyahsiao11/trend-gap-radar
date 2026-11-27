@@ -43,6 +43,9 @@
 .idea-empty { display: grid; justify-items: center; gap: .65rem; padding: 3.5rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 7px; text-align: center; }
 .idea-empty h2 { font-weight: 650; font-size: 1.05rem; }
 .idea-empty p, .idea-empty > svg { color: var(--muted); font-size: .875rem; }
+.idea-empty-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: .5rem; margin-top: .25rem; }
+.idea-browse-golden { background: var(--text); border-color: var(--text); color: var(--card); }
+.idea-browse-golden:hover { background: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .idea-dialog {
   position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0; width: min(100%, 530px); max-width: 100vw;
   height: 100dvh; max-height: 100dvh; border: none; border-inline-start: 1px solid var(--line);

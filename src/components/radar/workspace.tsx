@@ -9,6 +9,7 @@ import {
 } from "@/lib/client/filters";
 import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { insightSlices } from "@/lib/client/insights";
+import { isGoldenTopic } from "@/lib/client/opportunity";
 import { moveTopicCursor, workspaceShortcut } from "@/lib/client/shortcuts";
 import { copyText } from "@/lib/client/clipboard";
 import { savedStatusesById, topicBriefMarkdown } from "@/lib/client/library";
@@ -139,7 +140,7 @@ export function RadarWorkspace() {
   const watch = useWatchwords();
   const [enabled, setEnabled] = useState<SourceId[]>(sourceIds);
   const [feedMode, setFeedMode] = useState<QuickFilter>("all");
-  const [feedFilter, setFeedFilter] = useState<FeaturedFilter | null>(null);
+  const [feedChoice, setFeedFilter] = useState<FeaturedFilter | "prefer-golden" | null>(null);
   const [feedSort, setFeedSort] = useState<FeaturedSort>("combined");
   const [rankMode, setRankMode] = useState<QuickFilter>("all");
   const [rankSort, setRankSort] = useState<RankingSort>(defaultRankingSort);
@@ -159,6 +160,12 @@ export function RadarWorkspace() {
   const topics = useMemo(()=>projectTopics(data?.topics ?? emptyTopics, enabled, data ? Date.parse(data.fetchedAt) : 0),[data,enabled]);
   const hidingPublished = listView && hasPublished && hidePublished;
   const streamTopics = useMemo(() => filterPublishedTopics(topics, savedStatuses, hidingPublished), [topics, savedStatuses, hidingPublished]);
+  const feedFilter = feedChoice === "prefer-golden"
+    ? (streamTopics.some(isGoldenTopic) ? "golden" : null) : feedChoice;
+  useEffect(() => {
+    // The empty-library action can precede the first radar response.
+    if (feedChoice === "prefer-golden" && (data || !busy)) setFeedFilter(feedFilter);
+  }, [feedChoice, feedFilter, data, busy]);
   const watchMatches = useMemo(() => watchwordMatches(streamTopics, watch.words), [streamTopics, watch.words]);
   const watchSelection = onFeed ? watch.selection : null;
   const highlights = useMemo(() => highlightTerms(query, keyword, watchSelection, watch.words), [query, keyword, watchSelection, watch.words]);
@@ -228,7 +235,17 @@ export function RadarWorkspace() {
     setDetail(null);
   }
   function chooseFeaturedFilter(selected: FeaturedFilter | null) {
-    setFeedFilter(current => nextFeaturedFilter(current, selected));
+    setFeedFilter(nextFeaturedFilter(feedFilter, selected));
+  }
+  function browseGolden() {
+    setFeedMode("all");
+    setFeedQuery("");
+    watch.setSelection(null);
+    setKeyword("");
+    setCategory(null);
+    setGap(null);
+    setFeedFilter("prefer-golden");
+    navigate("feed");
   }
   function changeRankSort(next: RankingSort) {
     setRankSort(next);
@@ -344,13 +361,13 @@ export function RadarWorkspace() {
             featured={onFeed ? { filter, counts, hasNewTopics, sort: feedSort, onFilter: chooseFeaturedFilter, onSort: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
           {view === "library" ? <Library key={resetId} entries={savedVisible} allEntries={library.entries} watchwords={watch.words}
-            searchRef={searchRef} onClearPublished={library.clearPublished}
+            searchRef={searchRef} onClearPublished={library.clearPublished} onBrowseGolden={browseGolden}
             onRestore={raw => {
               const result = library.restore(raw, watch.sessionOnly ? watch.words : undefined);
               watch.applyRestore(result.watchwords);
               return result;
             }}
-            filtered={enabled.length!==sourceIds.length} onReset={reset} onOpen={setDetail} onSave={save} onNote={note} onStatus={library.setStatus}/> :
+            onReset={reset} onOpen={setDetail} onSave={save} onNote={note} onStatus={library.setStatus}/> :
             !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled} savedStatuses={savedStatuses} onSave={save}
               selectedGap={digestGap} onGapChange={setDigestGap} onOpen={setDetail} onReset={reset}/> :
             shown.length===0 ? <section className="empty-stream"><Search size={26}/><h2>{filtered ? "没有符合筛选条件的话题" : "暂无可用话题"}</h2><button onClick={filtered ? reset : refresh}>{filtered ? "重置筛选" : "重新抓取"}</button>

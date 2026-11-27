@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { themeScript } from "@/lib/client/theme";
+import { httpUrl } from "@/lib/http-url";
 import "./globals.css";
 
 const title = "TrendGap Radar · 跨平台热点与内容缺口";
 const description = "追踪六个中外社区的热门讨论，查看哪些话题正在升温、还有哪些问题值得写，并把选题整理成 Markdown 简报。";
 const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
-const siteUrl = process.env.SITE_URL || (vercelHost ? `https://${vercelHost}` : "http://localhost:3000");
+const siteUrl = httpUrl(process.env.SITE_URL) ?? (vercelHost ? httpUrl(`https://${vercelHost}`) : undefined) ?? "http://localhost:3000";
 const shareImage = { url: "/share-card.png", width: 1200, height: 630, alt: "TrendGap Radar，跨平台热点与内容缺口" };
 
 export const metadata: Metadata = {

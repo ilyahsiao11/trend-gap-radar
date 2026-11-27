@@ -111,8 +111,8 @@ interface LibraryProps {
   onSave: (topic: IdeaTopic) => void;
   onNote: (topic: IdeaTopic, note: string) => void;
   onStatus: (topic: IdeaTopic, status: WritingStatus) => void;
+  onBrowseGolden: () => void;
   onReset: () => void;
-  filtered: boolean;
 }
 
 const savedDate = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", timeZone: "Asia/Shanghai" });
@@ -152,7 +152,7 @@ function NotePreview({ note, terms }: { note: string; terms: HighlightTerms }) {
   </span>;
 }
 
-export function Library({ entries, allEntries, searchRef, watchwords, onRestore, onClearPublished, onOpen, onSave, onNote, onStatus, onReset, filtered }: LibraryProps) {
+export function Library({ entries, allEntries, searchRef, watchwords, onRestore, onClearPublished, onOpen, onSave, onNote, onStatus, onBrowseGolden, onReset }: LibraryProps) {
   const [type, setType] = useState<GapType | "all">("all");
   const [status, setStatus] = useState<WritingStatus | "all">("all");
   const [query, setQuery] = useState("");
@@ -167,7 +167,6 @@ export function Library({ entries, allEntries, searchRef, watchwords, onRestore,
   const counts = libraryStatusCounts(eligible);
   const visible = status === "all" ? eligible : filterLibrary(eligible, "all", status);
   const displayed = highlights.literals.size && editingId ? filterLibrary(entries, type, status, query, editingId) : visible;
-  const hasFilter = filtered || type !== "all" || status !== "all" || highlights.literals.size > 0;
 
   useEffect(() => {
     if (copyState === "ready") return;
@@ -192,6 +191,10 @@ export function Library({ entries, allEntries, searchRef, watchwords, onRestore,
     } catch {
       setFeedback({ message: "无法生成备份文件，请重试。", error: true });
     }
+  }
+
+  function chooseBackup() {
+    fileInput.current?.click();
   }
 
   async function importFile(event: ChangeEvent<HTMLInputElement>) {
@@ -250,7 +253,7 @@ export function Library({ entries, allEntries, searchRef, watchwords, onRestore,
             <FileDown size={15} aria-hidden="true" />备份 JSON
           </button>
           <button type="button" className="idea-action" aria-label="导入" title="从 JSON 备份合并收藏和关注词"
-            onClick={() => fileInput.current?.click()} disabled={importing}>
+            onClick={chooseBackup} disabled={importing}>
             <Upload size={15} aria-hidden="true" />{importing ? "导入中…" : "导入"}
           </button>
           <input type="file" ref={fileInput} aria-label="导入备份文件" accept=".json,application/json" hidden onChange={importFile} />
@@ -302,9 +305,17 @@ export function Library({ entries, allEntries, searchRef, watchwords, onRestore,
       </article>)}
     </div> : <div className="idea-empty">
       <Bookmark size={26} strokeWidth={1.5} aria-hidden="true" />
-      <h2>{hasFilter ? "没有符合筛选的收藏" : "选题库还是空的"}</h2>
-      {hasFilter ? <button className="idea-action" onClick={() => { setQuery(""); setType("all"); setStatus("all"); onReset(); }}>重置筛选</button>
-        : <p>在情报卡片或话题详情中点击收藏，即可在这里整理选题。</p>}
+      {allEntries.length ? <>
+        <h2>没有符合筛选的收藏</h2>
+        <button type="button" className="idea-action" onClick={() => { setQuery(""); setType("all"); setStatus("all"); onReset(); }}>重置筛选</button>
+      </> : <>
+        <h2>还没有收藏的选题</h2>
+        <p>收藏感兴趣的话题，就能在这里记下切入角度、跟进写作进度。</p>
+        <div className="idea-empty-actions">
+          <button type="button" className="idea-action idea-browse-golden" onClick={onBrowseGolden}>去精选页看黄金选题</button>
+          <button type="button" className="idea-action" onClick={chooseBackup} disabled={importing}>导入 JSON 备份</button>
+        </div>
+      </>}
     </div>}
   </section>;
 }

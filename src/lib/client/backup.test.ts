@@ -61,6 +61,28 @@ describe("backup validation", () => {
     expect(() => restoreBackup(text, storage)).toThrow(label);
     expect(storage.records).toEqual(before);
   });
+
+  it.each([
+    { ...entry, topic: { ...archived, url: "javascript:alert(1)" } },
+    { ...second, topic: { ...live, primaryItem: { ...live.primaryItem, url: "data:text/html,hello" } } },
+    { ...second, topic: { ...live, relatedItems: [{ ...live.primaryItem, url: "vbscript:demo" }] } },
+    { ...entry, url: "data:text/html,hello" },
+    { ...entry, topic: { ...archived, relatedItems: [{ url: "javascript:alert(1)" }] } },
+  ])("rejects the whole import with a URL-specific diagnostic before writing anything", invalid => {
+    writeEntry(storage, entry.topic.id, entry);
+    writeWatchwords(storage, ["NAS"]);
+    const write = vi.spyOn(storage, "setItem");
+    const remove = vi.spyOn(storage, "removeItem");
+    expect(() => restoreBackup(file([second, invalid], ["Linux"]), storage))
+      .toThrow(/第 2 条选题.*http:\/\/.*https:\/\//u);
+    expect(write).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("accepts HTTP links and keeps notes mentioning URL schemes as ordinary text", () => {
+    const saved = { ...entry, topic: { ...archived, url: "http://example.org/guide" }, note: "对比 data: 与 javascript:" };
+    expect(restoreBackup(file([saved], []), storage).savedTopics).toEqual([saved]);
+  });
 });
 
 describe("backup merge", () => {

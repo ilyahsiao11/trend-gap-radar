@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Bookmark, BookmarkCheck, ExternalLink, Flame, MessageSquare, PencilLine, ThumbsUp, X } from "lucide-react";
+import { Bookmark, BookmarkCheck, Flame, MessageSquare, PencilLine, ThumbsUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
 import { statusLabels, writingStatuses, type WritingStatus } from "@/lib/client/library";
 import { discussionLabel, discussionUrl, gapLabels, isArchived, trendLabels, type IdeaTopic } from "@/lib/client/model";
@@ -9,6 +9,7 @@ import { contentOutline } from "@/lib/client/outline";
 import type { GapType } from "@/lib/types";
 import { categoryLabels, GapBadge, SourceDots, Sparkline } from "./feed";
 import { CopyTopic } from "./copy-topic";
+import { DiscussionLink } from "./discussion-link";
 import "./library.css";
 
 interface DetailProps {
@@ -104,10 +105,10 @@ export function DetailDrawer({ topic, status, note, onClose, onSave, onNote, onS
         </section>}
         <section className="idea-discussions">
           <h3>{archived ? "归档来源" : topic.resonance ? `关于 ${topic.resonance.entity} 的讨论` : "关联讨论"}<span>{archived ? "" : items.length}</span></h3>
-          {archived ? <a href={topic.url} target="_blank" rel="noopener noreferrer">{topic.title}<ExternalLink size={14} /></a>
-            : items.map(item => <a key={item.source + item.id} href={discussionUrl(item)} target="_blank" rel="noopener noreferrer">
-              <span><small>{sources[item.source].name}</small>{discussionLabel(item)}</span><ExternalLink size={14} />
-            </a>)}
+          {archived ? <DiscussionLink url={topic.url}>{topic.title}</DiscussionLink>
+            : items.map(item => <DiscussionLink key={item.source + item.id} url={discussionUrl(item)}>
+              <span><small>{sources[item.source].name}</small>{discussionLabel(item)}</span>
+            </DiscussionLink>)}
         </section>
         <section className="idea-drawer-library">
           <div className="idea-library-heading"><h3>我的选题</h3>

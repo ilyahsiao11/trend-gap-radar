@@ -1,5 +1,6 @@
 import { decode } from "he";
 import { Lexer, type Token, type Tokens } from "marked";
+import { httpUrl } from "../http-url";
 
 function tokenText(token: Token): string {
   if (token.type === "list") return (token as Tokens.List).items.map(tokenText).join(" ");
@@ -35,13 +36,7 @@ export function plainText(value: unknown): string {
 }
 
 export function webUrl(value: unknown, base: string): string | null {
-  if (typeof value !== "string" || !value.trim()) return null;
-  try {
-    const url = new URL(decode(value.trim()), base);
-    return ["http:", "https:"].includes(url.protocol) ? url.href : null;
-  } catch {
-    return null;
-  }
+  return typeof value === "string" ? httpUrl(decode(value.trim()), base) ?? null : null;
 }
 
 const relativeUnits = [

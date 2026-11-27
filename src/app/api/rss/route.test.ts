@@ -79,6 +79,14 @@ it("honors the configured canonical site and defaults unknown modes to gaps", as
   expect(parseFeed(xml, canonical).map(entry => entry.url)).toEqual([guide.url]);
 });
 
+it("uses the request origin when the configured canonical URL has an unsupported scheme", async () => {
+  vi.stubEnv("SITE_URL", "ftp://example.org");
+  const { GET } = await import("./route");
+  const xml = await (await GET(new Request(origin + "/api/rss"))).text();
+  expect(xml).toContain(`<link>${origin}/</link>`);
+  expect(xml).not.toContain("ftp:");
+});
+
 it("returns a readable stale feed during an outage without asking downstream caches to store it", async () => {
   const { GET } = await import("./route");
   const request = new Request(origin + "/api/rss");

@@ -1,19 +1,13 @@
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { mergeDailyDigests, type DailyDigest, type DigestTopic } from "./engine/reports";
+import { mergeDailyDigests, type DailyDigest } from "./engine/reports";
+import { validDigestTopic } from "./client/validation";
 import type { TopicCluster } from "./types";
 
 const dayFile = /^\d{4}-\d{2}-\d{2}\.json$/;
 const historyLimit = 30;
 const gapTypes = ["tutorial", "alternative", "pain_point", "deep_dive"] as const;
-
-function validTopic(topic: DigestTopic | null | undefined) {
-  return topic && typeof topic.id === "string" && typeof topic.title === "string"
-    && typeof topic.url === "string" && Array.isArray(topic.sourceIds)
-    && Number.isFinite(topic.velocityScore) && Number.isFinite(topic.heatIndex)
-    && Number.isFinite(topic.gapScore) && typeof topic.gapReason === "string";
-}
 
 export function createDigestArchive(directory: string) {
   const memory = new Map<string, DailyDigest>();
@@ -24,8 +18,8 @@ export function createDigestArchive(directory: string) {
     try {
       const digest = JSON.parse(await readFile(join(directory, date + ".json"), "utf8")) as DailyDigest;
       if (digest?.date === date && typeof digest.markdown === "string"
-        && (digest.topTrend === null || validTopic(digest.topTrend))
-        && gapTypes.every(type => Array.isArray(digest.topGaps?.[type]) && digest.topGaps[type].every(validTopic))) {
+        && (digest.topTrend === null || validDigestTopic(digest.topTrend))
+        && gapTypes.every(type => Array.isArray(digest.topGaps?.[type]) && digest.topGaps[type].every(validDigestTopic))) {
         return digest;
       }
     } catch {

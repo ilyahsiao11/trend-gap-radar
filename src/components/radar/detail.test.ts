@@ -11,9 +11,9 @@ const topic: ArchivedTopic = {
   gapType: null, gapScore: 0, gapReason: "",
 };
 
-function renderDrawer(status?: WritingStatus) {
+function renderDrawer(status?: WritingStatus, entry = topic) {
   return renderToStaticMarkup(createElement(DetailDrawer, {
-    topic, status, note: "", onClose: vi.fn(), onSave: vi.fn(), onNote: vi.fn(), onStatus: vi.fn(),
+    topic: entry, status, note: "", onClose: vi.fn(), onSave: vi.fn(), onNote: vi.fn(), onStatus: vi.fn(),
   }));
 }
 
@@ -31,5 +31,20 @@ describe("writing status in the topic drawer", () => {
     const selected = inputs.filter(input => input.includes(" checked="));
     expect(selected).toHaveLength(1);
     expect(selected[0]).toContain(`value="${status}"`);
+  });
+});
+
+describe("archived source links", () => {
+  it.each(["javascript:alert(1)", "data:text/html,example", "vbscript:example"])(
+    "keeps the discussion label as plain text for %s", url => {
+      const html = renderDrawer(undefined, { ...topic, url });
+      expect(html).toContain(`<span>${topic.title}</span>`);
+      expect(html).not.toContain("href=");
+    },
+  );
+
+  it("keeps a valid source link navigable in a separate tab", () => {
+    const html = renderDrawer();
+    expect(html).toContain(`href="${topic.url}" target="_blank" rel="noopener noreferrer"`);
   });
 });

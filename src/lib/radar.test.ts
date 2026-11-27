@@ -72,6 +72,18 @@ describe("radar service", () => {
     expect(value.dailyDigests).toEqual([value.dailyDigest]);
   });
 
+  it("skips a disk archive containing an unsafe nested discussion without discarding current data", async () => {
+    const open = () => createRadarService(async () => partial, createDigestArchive(directory), () => now);
+    const { dailyDigest } = (await open()()).value;
+    const lead = dailyDigest.topTrend!;
+    const saved = lead.snapshot!;
+    const previous = { ...dailyDigest, date: "2026-11-25", topTrend: { ...lead, snapshot: { ...saved,
+      topic: { ...saved.topic, relatedItems: [{ ...item, url: "data:text/html,hello" }] },
+    } } };
+    await writeFile(join(directory, previous.date + ".json"), JSON.stringify(previous));
+    expect((await open()()).value.dailyDigests).toEqual([dailyDigest]);
+  });
+
   it("updates legacy same-day classifications from the full feed and retains unobserved peaks", async () => {
     const camera: SourceItem = {
       ...item, id: "v2ex:1260208", source: "v2ex", region: "cn", title: "2-3k 可以买到比较可以的相机吗",

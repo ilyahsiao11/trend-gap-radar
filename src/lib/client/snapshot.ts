@@ -1,10 +1,9 @@
 import type { RadarSnapshot } from "../radar";
-import type { DailyDigest, DigestTopic } from "../engine/reports";
+import type { DailyDigest } from "../engine/reports";
 import { renderDigest } from "../engine/reports";
-import type { SourceHealth, TopicCluster } from "../types";
+import type { SourceHealth } from "../types";
 import { gapTypes } from "./gap-distribution";
-import { isArchived } from "./model";
-import { isSource, record, safeUrl, validTopic } from "./validation";
+import { isSource, record, validCluster, validDigestTopic } from "./validation";
 
 export const snapshotKey = "trendgap.radar.snapshot";
 const version = 1;
@@ -15,10 +14,6 @@ export type ClientRadarSnapshot = Pick<RadarSnapshot, "topics" | "sourceHealth" 
   | "fetchedAt" | "checkedAt" | "dataMode" | "itemCount" | "dailyDigest" | "dailyDigests">;
 type SnapshotCore = Omit<ClientRadarSnapshot, "dailyDigest" | "dailyDigests">;
 type CompactDay = Pick<DailyDigest, "date" | "topTrend" | "topGaps">;
-
-function validCluster(value: unknown): value is TopicCluster {
-  return validTopic(value) && !isArchived(value);
-}
 
 function timestamp(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
@@ -38,15 +33,6 @@ function validCore(value: Record<string, unknown>): value is Record<string, unkn
     && Array.isArray(value.surgingKeywords) && value.surgingKeywords.every(word => record(word)
       && typeof word.term === "string" && typeof word.category === "string" && Number.isFinite(word.frequency)
       && Number.isFinite(word.averageVelocity) && Array.isArray(word.sourceIds) && word.sourceIds.every(isSource));
-}
-
-function validDigestTopic(value: unknown): value is DigestTopic {
-  return record(value) && typeof value.id === "string" && typeof value.title === "string" && safeUrl(value.url)
-    && Array.isArray(value.sourceIds) && value.sourceIds.length > 0 && value.sourceIds.every(isSource)
-    && Number.isFinite(value.velocityScore) && Number.isFinite(value.heatIndex)
-    && Number.isFinite(value.gapScore) && typeof value.gapReason === "string"
-    && (value.snapshot === undefined || (record(value.snapshot) && Number.isFinite(value.snapshot.observedAt)
-      && validCluster(value.snapshot.topic)));
 }
 
 function validDay(day: unknown): day is CompactDay {

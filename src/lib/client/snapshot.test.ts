@@ -64,9 +64,11 @@ describe("local SWR snapshot", () => {
     ["data.checkedAt", "invalid"],
     ["data.dataMode", ["live"]],
     ["data.topics.0.primaryItem.url", "javascript:alert(1)"],
+    ["data.topics.0.relatedItems", [{ ...source, url: "data:text/html,hello" }]],
     ["days.0.date", "??"],
     ["days.0.topTrend.url", "javascript:alert(1)"],
     ["days.0.topTrend.snapshot.topic", {}],
+    ["days.0.topTrend.snapshot.topic.relatedItems", [{ ...source, url: "vbscript:demo" }]],
     ["data.surgingKeywords", [{ term: { bad: true } }]],
   ] as const)("discards an invalid %s", (path, replacement) => {
     const target = storage();

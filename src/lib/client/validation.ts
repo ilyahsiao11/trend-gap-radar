@@ -1,6 +1,8 @@
 import { sources } from "@/config/sources";
-import type { SourceId } from "../types";
-import { gapLabels, type IdeaTopic } from "./model";
+import type { DigestTopic } from "../engine/reports";
+import { httpUrl } from "../http-url";
+import type { SourceId, TopicCluster } from "../types";
+import { gapLabels, isArchived, type IdeaTopic } from "./model";
 
 export function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -10,13 +12,8 @@ export function isSource(value: unknown): value is SourceId {
   return typeof value === "string" && Object.hasOwn(sources, value);
 }
 
-export function safeUrl(value: unknown) {
-  if (typeof value !== "string") return false;
-  try {
-    return ["http:", "https:"].includes(new URL(value).protocol);
-  } catch {
-    return false;
-  }
+export function safeUrl(value: unknown): value is string {
+  return httpUrl(value) !== undefined;
 }
 
 function stringList(value: unknown) {
@@ -48,4 +45,17 @@ export function validTopic(topic: unknown): topic is IdeaTopic {
     && Array.isArray(topic.sparkline) && topic.sparkline.every(Number.isFinite)
     && typeof topic.trendStatus === "string" && ["surging", "rising", "steady", "cooling"].includes(topic.trendStatus)
     && stringList(topic.keywords) && typeof topic.category === "string";
+}
+
+export function validCluster(value: unknown): value is TopicCluster {
+  return validTopic(value) && !isArchived(value);
+}
+
+export function validDigestTopic(value: unknown): value is DigestTopic {
+  return record(value) && typeof value.id === "string" && typeof value.title === "string" && safeUrl(value.url)
+    && Array.isArray(value.sourceIds) && value.sourceIds.length > 0 && value.sourceIds.every(isSource)
+    && Number.isFinite(value.velocityScore) && Number.isFinite(value.heatIndex)
+    && Number.isFinite(value.gapScore) && typeof value.gapReason === "string"
+    && (value.snapshot === undefined || (record(value.snapshot) && Number.isFinite(value.snapshot.observedAt)
+      && validCluster(value.snapshot.topic)));
 }

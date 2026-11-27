@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { plainText } from "./normalize";
+import { plainText, webUrl } from "./normalize";
+
+describe("feed URL normalization", () => {
+  const base = "https://feed.example/news/index.xml";
+  it.each(["javascript:alert(1)", "data:text/html,hello", "vbscript:demo", "file:///tmp/item",
+    "  JaVaScRiPt:demo", "javascript&#58;demo", "ftp://feed.example/item"])
+  ("drops non-HTTP destinations after decoding feed entities: %s", value => {
+    expect(webUrl(value, base)).toBeNull();
+  });
+
+  it("resolves HTTP(S) and feed-relative links and keeps encoded query values", () => {
+    expect(webUrl("item?q=a&amp;page=2", base)).toBe("https://feed.example/news/item?q=a&page=2");
+    expect(webUrl("http://www.example/item", base)).toBe("http://www.example/item");
+    expect(webUrl("//www.example/item", base)).toBe("https://www.example/item");
+    expect(webUrl("item", "file:///tmp/feed.xml")).toBeNull();
+  });
+});
 
 describe("feed text normalization", () => {
   it("cleans V2EX device headings even when Markdown lists were flattened", () => {

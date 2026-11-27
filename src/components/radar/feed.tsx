@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import {
   ArrowDown, ArrowDownRight, ArrowRight, ArrowUp, ArrowUpDown, ArrowUpRight, BookOpen, Bookmark, Check,
-  ChevronDown, ExternalLink, Flame, GitCompareArrows, Layers, Lightbulb,
+  ChevronDown, Flame, GitCompareArrows, Layers, Lightbulb,
   MessageSquare, Minus, ThumbsUp, TrendingUp, TriangleAlert,
 } from "lucide-react";
 import { sources } from "@/config/sources";
@@ -15,6 +15,7 @@ import { saveButtonLabel, statusLabels, type SavedStatuses, type WritingStatus }
 import { discussionLabel, discussionUrl, gapLabels, trendLabels } from "@/lib/client/model";
 import { splitHighlights, type HighlightTerms } from "@/lib/client/highlight";
 import { CopyTopic } from "./copy-topic";
+import { DiscussionLink } from "./discussion-link";
 import "./feed.css";
 
 export const categoryLabels: Record<string, string> = {
@@ -111,7 +112,7 @@ function RelatedDiscussion({ topic }: { topic: TopicCluster }) {
     </summary>
     <ul>{topic.relatedItems.map(item => <li key={`${item.source}-${item.id}`}>
       <span>{sources[item.source].name}</span>
-      <a href={discussionUrl(item)} target="_blank" rel="noopener noreferrer">{discussionLabel(item)} <ExternalLink size={11} /></a>
+      <DiscussionLink url={discussionUrl(item)} iconSize={11}>{discussionLabel(item)}</DiscussionLink>
     </li>)}</ul>
   </details>;
 }

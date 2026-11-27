@@ -471,3 +471,26 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (37/37 files, 436/436 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 19 before dispatching Round 20.
+
+---
+
+## Round 20: Public Security Hardening (URL Protocol Whitelist & Security Headers), Actionable Empty State & README Sync
+
+- **Dispatched At**: 2026-11-28 00:08 CST
+- **Queued Message ID**: `01a21dc3-bc9c-7d03-b676-3f3f7846a0dd`
+- **Baseline Rollout Lines**: 6666
+- **Directive Summary**:
+  1. Audit & enforce strict `http:`/`https:` URL protocol whitelist across backup import, snapshot validation, fetchers, and external link rendering (reject `javascript:`/`data:`/`vbscript:`).
+  2. Add global security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`) across app & API routes.
+  3. Upgrade `选题库` empty state with actionable CTAs ("去精选页看黄金选题" + "导入 JSON 备份").
+  4. Sync `README.md` with full feature set & deployment guide; verify `npm test` (0 stderr), `npm run build`, and Chrome checks.
+
+### Round 20 Verification & Results
+- **Completed At**: 2026-11-28 00:14 CST (Rollout line 6931, `task_complete`)
+- **Highlights**:
+  - Enforced strict `http:`/`https:` URL whitelist across fetchers, backup import (atomic whole-file rejection pointing to exact failing index), snapshot validation, archives, and external link rendering (`discussion-link.tsx`).
+  - Added global security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`) verified on `/api/radar`, `/api/rss`, `/api/health`.
+  - Upgraded `选题库` empty state with actionable CTAs ("去精选页看黄金选题" + "导入 JSON 备份") and synced `README.md`.
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (39/39 files, 465/465 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 20 before dispatching Round 21.

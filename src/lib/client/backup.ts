@@ -1,6 +1,6 @@
 import { libraryPrefix, readLibrary, writingStatuses, type LibraryEntry } from "./library";
 import { isArchived } from "./model";
-import { record, validTopic } from "./validation";
+import { record, safeUrl, validTopic } from "./validation";
 import { normalizeWatchword, readWatchwords, watchwordKey, watchwordLimit } from "./watchwords";
 
 interface Backup {
@@ -46,6 +46,22 @@ function validEntry(value: unknown): value is LibraryEntry {
     && item.points >= 0 && item.comments >= 0);
 }
 
+// Entries round-trip as JSON, including optional fields from other versions.
+// Check every URL field before retaining the entry or merging any storage keys.
+function validateBackupUrls(entry: unknown, index: number) {
+  const pending = [entry];
+  while (pending.length) {
+    const node = pending.pop();
+    if (!node || typeof node !== "object") continue;
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "url" && !safeUrl(value)) {
+        throw new Error(`第 ${index + 1} 条选题含无效链接，请使用 http:// 或 https:// 开头的绝对地址。`);
+      }
+      if (value !== null && typeof value === "object") pending.push(value);
+    }
+  }
+}
+
 export function parseBackup(text: string): Backup {
   let data: unknown;
   try { data = JSON.parse(text.replace(/^\uFEFF/u, "")); }
@@ -56,6 +72,7 @@ export function parseBackup(text: string): Backup {
     throw new Error("备份格式无效，savedTopics 和 watchwords 必须是数组。");
   }
   const savedTopics = data.savedTopics.map((entry: unknown, index) => {
+    validateBackupUrls(entry, index);
     if (!validEntry(entry)) throw new Error(`第 ${index + 1} 条选题无效，请检查话题、日期、状态与备注。`);
     return entry;
   });
