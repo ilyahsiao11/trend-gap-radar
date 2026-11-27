@@ -29,7 +29,13 @@ function platformNames(topic: TopicCluster) {
   return topic.sourceIds.map(id => sources[id].name).join("、");
 }
 
-interface OpportunityChartProps {
+export interface GoldenFilterProps {
+  goldenCount: number;
+  goldenSelected: boolean;
+  onToggleGolden: () => void;
+}
+
+interface OpportunityChartProps extends GoldenFilterProps {
   topics: TopicCluster[];
   selectedId: string | null;
   onOpen: (topic: TopicCluster) => void;
@@ -98,7 +104,7 @@ const ChartCanvas = memo(function ChartCanvas({ width, points }: { width: number
         </ScatterChart>;
 });
 
-export function OpportunityChart({ topics, selectedId, onOpen }: OpportunityChartProps) {
+export function OpportunityChart({ topics, selectedId, onOpen, goldenCount, goldenSelected, onToggleGolden }: OpportunityChartProps) {
   const titleId = useId();
   const tipId = useId();
   const frame = useRef<HTMLDivElement>(null);
@@ -137,9 +143,9 @@ export function OpportunityChart({ topics, selectedId, onOpen }: OpportunityChar
   return <section className="opportunity-chart" aria-labelledby={titleId}>
     <header className="opportunity-head">
       <h3 id={titleId}>选题机会</h3>
-      <span title={`黄金选题需要流速 ≥ ${opportunityThresholds.velocity} 且缺口分 ≥ ${opportunityThresholds.gap}`}>
-        {points.filter(point => point.golden).length} 个黄金选题
-      </span>
+      <button type="button" className="opportunity-golden" aria-pressed={goldenSelected}
+        title={`筛选黄金选题（流速 ≥ ${opportunityThresholds.velocity} 且缺口分 ≥ ${opportunityThresholds.gap}）`}
+        onClick={onToggleGolden}>{goldenCount} 个黄金选题</button>
     </header>
     <div className="opportunity-axis">缺口密度（分）</div>
     <div ref={frame} className="opportunity-frame" style={{ height: chartHeight }}>

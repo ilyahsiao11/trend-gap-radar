@@ -2,7 +2,7 @@
 
 import { useId, useMemo, type CSSProperties } from "react";
 import { buildHeatmap } from "@/lib/engine/reports";
-import { heatmapCells } from "@/lib/client/heatmap";
+import { heatmapCells, heatmapReading } from "@/lib/client/heatmap";
 import type { TopicCluster } from "@/lib/types";
 import { categoryLabels } from "../feed";
 import "./heatmap.css";
@@ -21,6 +21,7 @@ function thermalTint(cell: ReturnType<typeof heatmapCells>["difference"]): CSSPr
 export function Heatmap({ topics, selected, onSelect }: HeatmapProps) {
   const id = useId();
   const rows = useMemo(() => buildHeatmap(topics), [topics]);
+  const selectedRow = rows.find(row => row.category === selected);
   const missingRegion = rows.length > 0 && rows[0].tempDiff === null
     ? (rows[0].cnHeat === null ? "中文社区" : "海外社区") : "";
   return (
@@ -32,11 +33,13 @@ export function Heatmap({ topics, selected, onSelect }: HeatmapProps) {
           <thead><tr><th scope="col">领域</th><th scope="col">海外热度</th><th scope="col">中文热度</th><th scope="col">温差</th></tr></thead>
           <tbody>{rows.map(row => {
             const cells = heatmapCells(row);
+            const reading = heatmapReading(row);
             const label = categoryLabels[row.category] ?? row.category;
             return (
-              <tr key={row.category} data-selected={row.category === selected}>
+              <tr key={row.category} data-selected={row.category === selected} title={reading}>
                 <th scope="row"><button type="button" aria-pressed={row.category === selected}
-                  aria-label={`筛选领域：${label}`} onClick={() => onSelect(selected === row.category ? null : row.category)}>
+                  aria-label={`筛选领域：${label}`} aria-description={reading}
+                  onClick={() => onSelect(selected === row.category ? null : row.category)}>
                   {label}
                 </button></th>
                 <td style={thermalTint(cells.overseas)} title={`海外讨论 ${row.overseasItemCount} 条`}>
@@ -52,7 +55,8 @@ export function Heatmap({ topics, selected, onSelect }: HeatmapProps) {
             );
           })}</tbody>
         </table>
-        {missingRegion && <p className="region-heatmap-missing">单侧暂无数据 · {missingRegion}缺少观测</p>}
+        {selectedRow && <p className="region-heatmap-reading">{categoryLabels[selectedRow.category] ?? selectedRow.category} · {heatmapReading(selectedRow)}</p>}
+        {missingRegion && !selectedRow && <p className="region-heatmap-missing">单侧暂无数据 · {missingRegion}缺少观测</p>}
       </> : <p className="region-heatmap-empty">当前筛选下暂无领域热度数据。</p>}
     </section>
   );

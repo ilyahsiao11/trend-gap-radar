@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { insightSlices } from "./insights";
 import type { TopicDeltas } from "./deltas";
+import type { WritingStatus } from "./library";
 import type { SourceId, SourceItem } from "../types";
 import { buildReports } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
 import {
-  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterTopics, nextRankingSort, projectDigest,
+  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterPublishedTopics, filterTopics, nextRankingSort, projectDigest,
   projectTopics, sortFeaturedTopics, sortRankingTopics, visibleKeywords,
 } from "./filters";
 
@@ -44,6 +45,39 @@ describe("source and feed filters", () => {
   it("requires actual cross-platform mentions for keyword chips after toggling a source off", () => {
     expect(visibleKeywords([shared])).toContainEqual(expect.objectContaining({ term: "postgres", frequency: 2 }));
     expect(visibleKeywords(projectTopics([shared], ["v2ex"], now))).toEqual([]);
+  });
+});
+
+describe("hide published topics", () => {
+  const unsaved = { ...shared, id: "unsaved" };
+  const draft = { ...solo, id: "draft" };
+  const topics = [unsaved, shared, solo, draft];
+  const statuses = new Map<string, WritingStatus>([[solo.id, "planned"], [draft.id, "drafting"], [shared.id, "published"]]);
+
+  it("keeps the original feed when the switch is off", () => {
+    expect(filterPublishedTopics(topics, statuses, false)).toBe(topics);
+  });
+
+  it("filters only published IDs, preserving order, same-title topics and library records", () => {
+    expect(filterPublishedTopics(topics, statuses, true)).toEqual([unsaved, solo, draft]);
+    expect(topics).toEqual([unsaved, shared, solo, draft]);
+    expect(statuses.get(shared.id)).toBe("published");
+  });
+
+  it("restores the topic when the last published entry changes status or is removed", () => {
+    const updated = new Map(statuses);
+    updated.set(shared.id, "drafting");
+    expect(filterPublishedTopics(topics, updated, true)).toEqual(topics);
+    updated.delete(shared.id);
+    expect(filterPublishedTopics(topics, updated, true)).toEqual(topics);
+    expect(filterPublishedTopics(topics, new Map(), true)).toEqual(topics);
+  });
+
+  it("matches IDs after source projection and removes them before chart counts and ranking", () => {
+    const golden = { ...projectTopics([shared], ["v2ex"], now)[0], velocityScore: 90, gapScore: 75 };
+    const eligible = filterPublishedTopics([golden, solo], statuses, true);
+    expect(featuredCounts(eligible).golden).toBe(0);
+    expect(sortRankingTopics(eligible)).toEqual([solo]);
   });
 });
 

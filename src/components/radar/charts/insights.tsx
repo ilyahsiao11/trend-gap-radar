@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useId, useMemo, useState, useSyncExternalStore } from "react";
 import { ChartNoAxesCombined, ChevronDown } from "lucide-react";
+import type { GoldenFilterProps } from "./opportunity";
 import type { GapType, TopicCluster } from "@/lib/types";
 import type { SurgingKeyword } from "@/lib/engine/reports";
 import type { insightSlices } from "@/lib/client/insights";
@@ -22,7 +23,7 @@ function listenViewport(update: () => void) {
   return () => media.removeEventListener("change", update);
 }
 
-interface InsightsProps {
+interface InsightsProps extends GoldenFilterProps {
   ranking: boolean;
   slices: ReturnType<typeof insightSlices>;
   words: SurgingKeyword[];
@@ -37,7 +38,7 @@ interface InsightsProps {
 }
 
 export function Insights({ ranking, slices, words, keyword, category, gap, selectedId,
-  onKeyword, onCategory, onGap, onOpen }: InsightsProps) {
+  goldenCount, goldenSelected, onToggleGolden, onKeyword, onCategory, onGap, onOpen }: InsightsProps) {
   const desktop = useSyncExternalStore(listenViewport, () => matchMedia(desktopQuery).matches, () => false);
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const [pane, setPane] = useState<"matrix" | "words">("matrix");
@@ -69,7 +70,8 @@ export function Insights({ ranking, slices, words, keyword, category, gap, selec
           ) : (
             <div className="insight-pair">
               <div className="insight-panel" data-visualization-slot="opportunity">
-                <OpportunityChart topics={slices.shown} selectedId={selectedId} onOpen={onOpen} />
+                <OpportunityChart topics={slices.shown} selectedId={selectedId} onOpen={onOpen}
+                  goldenCount={goldenCount} goldenSelected={goldenSelected} onToggleGolden={onToggleGolden} />
               </div>
               <div className="insight-panel" data-visualization-slot="heatmap">
                 <Heatmap topics={slices.heatmap} selected={category} onSelect={onCategory} />

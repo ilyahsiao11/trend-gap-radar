@@ -74,7 +74,7 @@ export function Sparkline({ values }: { values: number[] }) {
   const label = "24 小时估算流速 · " + (labels.join("，") || "暂无数据");
   return <svg className="feed-sparkline" viewBox="0 0 96 28" preserveAspectRatio="none" role="img"
     aria-label={label}>
-    <title>{label}</title>
+    <title>{`${label}`}</title>
     <path d="M2 26H94" stroke="var(--line)" strokeDasharray="2 3" />
     <polyline points={points.map(point => point.join(",")).join(" ")} fill="none" stroke="currentColor"
       strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
@@ -83,7 +83,7 @@ export function Sparkline({ values }: { values: number[] }) {
       const left = index === 0 ? 0 : (points[index - 1][0] + x) / 2;
       const right = index === points.length - 1 ? 96 : (x + points[index + 1][0]) / 2;
       return <rect key={index} x={left} width={right-left} height="28" fill="transparent">
-        <title>{labels[index]}（估算流速）</title>
+        <title>{`${labels[index]}（估算流速）`}</title>
       </rect>;
     })}
   </svg>;

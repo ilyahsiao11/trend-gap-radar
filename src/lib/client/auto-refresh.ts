@@ -1,19 +1,5 @@
-export const autoRefreshKey = "trendgap.auto-refresh.v1";
+export { autoRefreshKey, readAutoRefresh, writeAutoRefresh } from "./preferences";
 export const autoRefreshInterval = 15 * 60 * 1000;
-
-export function readAutoRefresh(storage?: Pick<Storage, "getItem">): boolean {
-  try {
-    return (storage ?? window.localStorage).getItem(autoRefreshKey) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function writeAutoRefresh(enabled: boolean, storage?: Pick<Storage, "setItem">) {
-  try {
-    (storage ?? window.localStorage).setItem(autoRefreshKey, enabled ? "1" : "0");
-  } catch { /* The preference still applies in this tab. */ }
-}
 
 type Visibility = EventTarget & { readonly hidden: boolean };
 

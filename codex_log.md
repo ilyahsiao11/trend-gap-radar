@@ -448,3 +448,26 @@
   - Independently ran `npm test` (34/34 files, 421/421 tests passed in 810ms) and `npm run build` (clean production build).
   - **Caught React 19 Warning in `npm test` stderr**: SVG `<title>` elements in `feed.tsx` / `digest.tsx` pass multi-child JSX arrays instead of a single template string — queued for immediate cleanup in Round 19!
 - **Git Commit**: Committing Round 18 before dispatching Round 19.
+
+---
+
+## Round 19: Zero React 19 `<title>` Warnings, Clickable Golden Zone Badge, Heatmap Tooltips & Hide-Published Toggle
+
+- **Dispatched At**: 2026-11-27 23:59 CST
+- **Queued Message ID**: `01a21dbb-827d-7790-8c79-3fa9df644db1`
+- **Baseline Rollout Lines**: 6400
+- **Directive Summary**:
+  1. Convert all SVG `<title>` multi-child JSX to single template strings (`<title>{`...`}</title>`) across `src/components/radar/` for 0 stderr React 19 warnings in `npm test`.
+  2. Make the scatter plot's `N 个黄金选题` header badge a clickable toggle synced with the `黄金选题` filter, and add editorial differential explanations on heatmap rows.
+  3. Add `localStorage`-persisted `隐藏已发布` toggle on `精选` & `飙升榜` (visible only when >= 1 published topic exists).
+  4. Add Vitest unit tests, verify `npm test` (0 stderr warnings), `npm run build`, and Chrome checks.
+
+### Round 19 Verification & Results
+- **Completed At**: 2026-11-28 00:06 CST (Rollout line 6666, `task_complete`)
+- **Highlights**:
+  - Eliminated all React 19 SVG `<title>` warnings & fixed empty SVG tooltip rendering (`vitest_stderr_bytes = 0`, 0 dev-mode console warnings/errors in Chrome).
+  - Clickable Golden Zone count toggle in Scatter Plot synced with `精选` filter + editorial temperature differential tooltips on Heatmap rows.
+  - `localStorage`-persisted `隐藏已发布` toggle synced across `精选`, `飙升榜`, insight charts, and cross-tab updates.
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (37/37 files, 436/436 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 19 before dispatching Round 20.

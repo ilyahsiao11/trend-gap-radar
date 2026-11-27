@@ -5,7 +5,10 @@
 }
 .opportunity-head { justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .opportunity-head h3 { margin: 0; font-size: 15px; font-weight: 670; }
-.opportunity-head span, .opportunity-axis { font-size: 12px; color: var(--muted); }
+.opportunity-axis, .opportunity-golden { font-size: 12px; color: var(--muted); }
+.opportunity-golden { min-height: 26px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; white-space: nowrap; }
+.opportunity-golden:hover { background: var(--soft); color: var(--text); }
+.opportunity-golden[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); font-weight: 650; }
 .opportunity-frame { position: relative; min-width: 0; width: 100%; }
 .opportunity-x { text-align: right; }
 .opportunity-foot { justify-content: space-between; gap: 6px; flex-wrap: wrap; margin-top: 7px; }

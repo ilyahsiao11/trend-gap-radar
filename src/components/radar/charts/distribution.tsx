@@ -31,7 +31,7 @@ export function GapDistribution({ types, selected, onSelect, title = "缺口类�
               fill={`var(--${type})`} onClick={() => toggle(type)}
               data-muted={!!selected && selected !== type}
               stroke="var(--card)" strokeWidth={1} vectorEffect="non-scaling-stroke">
-              <title>{gapLabels[type]} · {count} 条 · {percentage.format(share)}</title>
+              <title>{`${gapLabels[type]} · ${count} 条 · ${percentage.format(share)}`}</title>
             </rect>
           )}
         </svg>

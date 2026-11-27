@@ -3,6 +3,7 @@
 .region-heatmap-note, .region-heatmap-missing, .region-heatmap-empty { color: var(--muted); font-size: 12px; line-height: 1.5; }
 .region-heatmap-note { margin: 4px 0 10px; }
 .region-heatmap-missing, .region-heatmap-empty { margin: 8px 0 0; }
+.region-heatmap-reading { margin: 8px 0 0; color: var(--text); font-size: 12px; line-height: 1.5; }
 .region-heatmap table { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; font-size: 13px; font-variant-numeric: tabular-nums; }
 .region-heatmap th, .region-heatmap td { padding: 4px 6px; text-align: right; line-height: 1.45; }
 .region-heatmap thead th { color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }

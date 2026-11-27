@@ -4,6 +4,7 @@ import { digestTopic, rankGaps, renderDigest, type DailyDigest, type DigestTopic
 import { HIGH_GAP_SCORE } from "../engine/gaps";
 import { isGoldenTopic } from "./opportunity";
 import type { TopicDeltas } from "./deltas";
+import type { SavedStatuses } from "./library";
 
 export { buildKeywords as visibleKeywords } from "../engine/reports";
 export type QuickFilter = "all" | "gap" | "overseas" | "cn";
@@ -19,8 +20,16 @@ const featuredPredicates = {
   new: (topic: TopicCluster, deltas?: TopicDeltas) => deltas?.get(topic.id)?.kind === "new",
 };
 
+export function nextFeaturedFilter(current: FeaturedFilter | null, selected: FeaturedFilter | null) {
+  return selected === current ? null : selected;
+}
+
 export function filterFeaturedTopics(topics: TopicCluster[], filter: FeaturedFilter | null, deltas?: TopicDeltas) {
   return filter ? topics.filter(topic => featuredPredicates[filter](topic, deltas)) : topics;
+}
+
+export function filterPublishedTopics(topics: TopicCluster[], savedStatuses: SavedStatuses, hidePublished: boolean) {
+  return hidePublished ? topics.filter(topic => savedStatuses.get(topic.id) !== "published") : topics;
 }
 
 export function featuredCounts(topics: TopicCluster[], deltas?: TopicDeltas): Record<FeaturedFilter, number> {

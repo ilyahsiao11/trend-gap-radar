@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TopicCluster } from "../types";
+import { filterFeaturedTopics, nextFeaturedFilter, type FeaturedFilter } from "./filters";
+import { insightSlices } from "./insights";
 import { opportunityPoints } from "./opportunity";
 
 function topic(id: string, velocityScore: number, gapScore: number): TopicCluster {
@@ -37,5 +39,23 @@ describe("opportunity scatter data", () => {
       topic("infinite", Infinity, 25), topic("outside", 101, 90), valid];
     expect(opportunityPoints(input).map(point => point.topic)).toEqual([valid]);
     expect(opportunityPoints([])).toEqual([]);
+  });
+
+  it("switches from resonance to golden and back to all while keeping the heatmap selection", () => {
+    const golden = topic("golden", 50, 55);
+    const resonant: TopicCluster = { ...topic("resonant", 49, 55), sourceIds: ["v2ex", "devto"] };
+    const otherCategory = { ...golden, id: "ai", category: "ai" };
+    const topics = [golden, resonant, otherCategory];
+    const chartSelection = { category: golden.category, keyword: "", gap: null };
+    const results = (filter: FeaturedFilter | null) => insightSlices(filterFeaturedTopics(topics, filter), chartSelection).shown;
+
+    const before = nextFeaturedFilter(null, "resonance");
+    expect(results(before)).toEqual([resonant]);
+    const firstClick = nextFeaturedFilter(before, "golden");
+    expect(firstClick).toBe("golden");
+    expect(results(firstClick)).toEqual([golden]);
+    const secondClick = nextFeaturedFilter(firstClick, "golden");
+    expect(secondClick).toBeNull();
+    expect(results(secondClick)).toEqual([golden, resonant]);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gapDistribution } from "./gap-distribution";
-import { heatmapCells } from "./heatmap";
+import { heatmapCells, heatmapReading } from "./heatmap";
 import { digestMarkdown, type DailyDigest, type HeatmapRow } from "../engine/reports";
 
 describe("gap distribution", () => {
@@ -48,6 +48,18 @@ describe("heatmap display data", () => {
     expect(cells.overseas).toMatchObject({ text: "0%", tint: 0 });
     expect(cells.cn).toMatchObject({ text: "—", tint: 0 });
     expect(cells.difference).toMatchObject({ text: "—", tint: 0 });
+  });
+
+  it("describes the hotter region with the absolute difference in percentage points", () => {
+    expect(heatmapReading(row)).toContain("海外热度占比高出中文社区 23.1 个百分点");
+    expect(heatmapReading({ ...row, overseasHeat: 20, cnHeat: 43.1, tempDiff: -23.1 }))
+      .toContain("中文热度占比高出海外社区 23.1 个百分点");
+  });
+
+  it("distinguishes equal shares from missing regional observations", () => {
+    expect(heatmapReading({ ...row, cnHeat: 43.1, tempDiff: 0 })).toContain("热度占比持平");
+    expect(heatmapReading({ ...row, cnHeat: null, tempDiff: null })).toContain("中文社区暂无数据");
+    expect(heatmapReading({ ...row, overseasHeat: null, tempDiff: null })).toContain("海外社区暂无数据");
   });
 });
 

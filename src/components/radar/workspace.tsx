@@ -4,7 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type
 import { ArrowDownWideNarrow, CalendarDays, ChevronDown, CircleAlert, ListFilter, Search, TrendingUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
 import {
-  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterTopics, projectTopics, sortFeaturedTopics, sortRankingTopics,
+  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterPublishedTopics, filterTopics, nextFeaturedFilter, projectTopics, sortFeaturedTopics, sortRankingTopics,
   visibleKeywords, type FeaturedFilter, type FeaturedSort, type QuickFilter, type RankingSort,
 } from "@/lib/client/filters";
 import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
@@ -12,6 +12,7 @@ import { insightSlices } from "@/lib/client/insights";
 import { moveTopicCursor, workspaceShortcut } from "@/lib/client/shortcuts";
 import { copyText } from "@/lib/client/clipboard";
 import { savedStatusesById, topicBriefMarkdown } from "@/lib/client/library";
+import { hidePublishedKey, readHidePublished, writeHidePublished } from "@/lib/client/preferences";
 import { tabLink, urlForView, viewFromUrl } from "@/lib/client/tabs";
 import { highlightTerms } from "@/lib/client/highlight";
 import { filterWatchedTopics, watchwordMatches } from "@/lib/client/watchwords";
@@ -50,13 +51,16 @@ interface FeaturedControls {
   onSort: (sort: FeaturedSort) => void;
 }
 
-function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, featured, onMode, onQuery, onClear }: {
+function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, featured, hidePublished, onHidePublished, onMode, onQuery, onClear }: {
   mode: QuickFilter; query: string; chartFilters: {label: string; clear: () => void}[]; enabledCount: number; total?: number;
   searchRef: RefObject<HTMLInputElement | null>;
   featured?: FeaturedControls;
+  hidePublished?: boolean;
+  onHidePublished: (enabled: boolean) => void;
   onMode: (value: QuickFilter) => void; onQuery: (value: string) => void; onClear: () => void;
 }) {
   const active = [mode === "all" ? "" : quickLabels[mode], featured?.filter && featuredLabels[featured.filter],
+    hidePublished && "隐藏已发布",
     query.trim() && "搜索「"+query.trim()+"」",
     enabledCount < sourceIds.length ? `${enabledCount} 个信源` : ""].filter(Boolean);
   return <div className="stream-toolbar">
@@ -66,10 +70,12 @@ function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, fe
     )}{featured && <span className="featured-pills">{(Object.keys(featuredLabels) as FeaturedFilter[])
       .filter(key => key !== "new" || featured.hasNewTopics).map(key => (
       <button type="button" key={key} className="featured-pill" data-empty={featured.counts[key] === 0}
-        aria-pressed={featured.filter === key} onClick={() => featured.onFilter(featured.filter === key ? null : key)}>
+        aria-pressed={featured.filter === key} onClick={() => featured.onFilter(key)}>
         {featuredLabels[key]} <span className="filter-count">{key === "new" ? `(${featured.counts[key]})` : featured.counts[key]}</span>
       </button>
-    ))}</span>}</div>
+    ))}</span>}
+    {hidePublished !== undefined && <button type="button" className="featured-pill" aria-pressed={hidePublished}
+      onClick={() => onHidePublished(!hidePublished)}>隐藏已发布</button>}</div>
     <div className="stream-controls">
     <label className="search-field"><Search size={15}/><input ref={searchRef} type="search" aria-label="搜索话题"
       aria-keyshortcuts="/" placeholder="搜索关键词" value={query} onChange={e=>onQuery(e.target.value)}/>
@@ -115,6 +121,21 @@ export function RadarWorkspace() {
   const pendingSearch = useRef(false);
   const { data, deltas, deltasReady, busy, error, cache, local, refresh, autoRefresh, setAutoRefresh } = useRadar();
   const library = useLibrary();
+  const savedStatuses = useMemo(() => savedStatusesById(library.entries), [library.entries]);
+  const hasPublished = library.entries.some(entry => entry.status === "published");
+  const [hidePublished, setHidePublished] = useState(false);
+  useEffect(() => {
+    setHidePublished(readHidePublished());
+    const syncPreference = (event: StorageEvent) => {
+      if (event.key === hidePublishedKey || event.key === null) setHidePublished(readHidePublished());
+    };
+    window.addEventListener("storage", syncPreference);
+    return () => window.removeEventListener("storage", syncPreference);
+  }, []);
+  function changeHidePublished(enabled: boolean) {
+    setHidePublished(enabled);
+    writeHidePublished(enabled);
+  }
   const watch = useWatchwords();
   const [enabled, setEnabled] = useState<SourceId[]>(sourceIds);
   const [feedMode, setFeedMode] = useState<QuickFilter>("all");
@@ -136,10 +157,12 @@ export function RadarWorkspace() {
   const mode = onFeed ? feedMode : rankMode;
   const query = onFeed ? feedQuery : rankQuery;
   const topics = useMemo(()=>projectTopics(data?.topics ?? emptyTopics, enabled, data ? Date.parse(data.fetchedAt) : 0),[data,enabled]);
-  const watchMatches = useMemo(() => watchwordMatches(topics, watch.words), [topics, watch.words]);
+  const hidingPublished = listView && hasPublished && hidePublished;
+  const streamTopics = useMemo(() => filterPublishedTopics(topics, savedStatuses, hidingPublished), [topics, savedStatuses, hidingPublished]);
+  const watchMatches = useMemo(() => watchwordMatches(streamTopics, watch.words), [streamTopics, watch.words]);
   const watchSelection = onFeed ? watch.selection : null;
   const highlights = useMemo(() => highlightTerms(query, keyword, watchSelection, watch.words), [query, keyword, watchSelection, watch.words]);
-  const watchedTopics = useMemo(() => filterWatchedTopics(topics, watchSelection, watchMatches), [topics, watchSelection, watchMatches]);
+  const watchedTopics = useMemo(() => filterWatchedTopics(streamTopics, watchSelection, watchMatches), [streamTopics, watchSelection, watchMatches]);
   const base = useMemo(() => mode === "all" && !query.trim() ? watchedTopics : filterTopics(watchedTopics, mode, query, ""), [watchedTopics, mode, query]);
   const chartSelection = useMemo(() => ({ keyword, category, gap }), [keyword, category, gap]);
   const hasNewTopics = useMemo(() => Array.from(deltas.values()).some(delta => delta.kind === "new"), [deltas]);
@@ -172,7 +195,6 @@ export function RadarWorkspace() {
     const timer = window.setTimeout(() => setShortcutNotice(null), 2200);
     return () => window.clearTimeout(timer);
   }, [shortcutNotice]);
-  const savedStatuses = useMemo(() => savedStatusesById(library.entries), [library.entries]);
   const savedVisible = useMemo(()=>library.entries.flatMap(entry=>{
     const original = entry.topic;
     if (isArchived(original)) return original.sourceIds.every(id=>enabled.includes(id)) ? [entry] : [];
@@ -194,6 +216,7 @@ export function RadarWorkspace() {
     }
   },[view]);
   function reset() {
+    if (hidingPublished) changeHidePublished(false);
     setFeedFilter(null);
     watch.setSelection(null);
     setFeedMode("all"); setRankMode("all"); setFeedQuery(""); setRankQuery(""); setKeyword("");
@@ -203,6 +226,9 @@ export function RadarWorkspace() {
   function toggleSource(id:SourceId) {
     setEnabled(list=>list.includes(id) ? list.filter(source=>source!==id) : [...list,id]);
     setDetail(null);
+  }
+  function chooseFeaturedFilter(selected: FeaturedFilter | null) {
+    setFeedFilter(current => nextFeaturedFilter(current, selected));
   }
   function changeRankSort(next: RankingSort) {
     setRankSort(next);
@@ -225,7 +251,7 @@ export function RadarWorkspace() {
     ...(category ? [{label: categoryLabels[category] ?? category, clear: () => setCategory(null)}] : []),
     ...(gap ? [{label: gapLabels[gap], clear: () => setGap(null)}] : []),
   ];
-  const filtered = mode!=="all" || Boolean(filter || query.trim()) || chartFilters.length > 0 || enabled.length!==sourceIds.length;
+  const filtered = hidingPublished || mode!=="all" || Boolean(filter || query.trim()) || chartFilters.length > 0 || enabled.length!==sourceIds.length;
   const notice = error || (view === "library" ? "" : status);
   const selectedEntry = detail ? library.entries.find(entry=>entry.topic.id===detail.id) : undefined;
   function forStorage(topic: IdeaTopic) {
@@ -306,13 +332,16 @@ export function RadarWorkspace() {
       {notice && <div className="source-notice sync-notice" role="status"><CircleAlert size={14}/><span>{notice}</span>
         <button type="button" disabled={busy} onClick={refresh}>重试刷新</button></div>}
       {listView && data && <Insights ranking={!onFeed} slices={slices} words={words} keyword={keyword}
+        goldenCount={counts.golden} goldenSelected={filter === "golden"}
+        onToggleGolden={() => chooseFeaturedFilter("golden")}
         category={category} gap={gap} selectedId={detail?.id ?? null} onKeyword={setKeyword}
         onCategory={setCategory} onGap={setGap} onOpen={setDetail} />}
       {library.error && <p className="source-notice" role="status"><CircleAlert size={14}/>{library.error}</p>}
       <div className={onFeed?"content-grid with-rail":"content-grid"}>
         <div className="content-body">
           {listView && <Toolbar mode={mode} query={query} searchRef={searchRef} chartFilters={chartFilters} enabledCount={enabled.length} total={shown.length}
-            featured={onFeed ? { filter, counts, hasNewTopics, sort: feedSort, onFilter: setFeedFilter, onSort: setFeedSort } : undefined}
+            hidePublished={hasPublished ? hidePublished : undefined} onHidePublished={changeHidePublished}
+            featured={onFeed ? { filter, counts, hasNewTopics, sort: feedSort, onFilter: chooseFeaturedFilter, onSort: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
           {view === "library" ? <Library key={resetId} entries={savedVisible} allEntries={library.entries} watchwords={watch.words}
             searchRef={searchRef} onClearPublished={library.clearPublished}
