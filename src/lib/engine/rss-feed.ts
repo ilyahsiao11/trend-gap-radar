@@ -7,7 +7,7 @@ import { contentOutline } from "../client/outline";
 import { safeUrl } from "../client/validation";
 import type { RadarSnapshot } from "../radar";
 import { escapeMarkup, radarFeedGenerator } from "../rss-format";
-import { cleanRssQuery, rssSubscriptionPath, type RssFilters } from "../rss-subscription";
+import { cleanRssQuery, normalizeRssSources, rssSubscriptionPath, type RssFilters } from "../rss-subscription";
 import type { SourceItem, TopicCluster } from "../types";
 import { HIGH_GAP_SCORE } from "./gaps";
 
@@ -60,8 +60,9 @@ function renderItem(topic: TopicCluster, fetchedAt: number) {
   ].join("\n");
 }
 
-function matchesSubscription(topic: TopicCluster, { gap, region }: RssFilters, terms: string[]) {
+function matchesSubscription(topic: TopicCluster, { gap, region, sources }: RssFilters, terms: string[]) {
   if (gap && topic.gapType !== gap) return false;
+  if (sources && !topic.sourceIds.some(id => sources.includes(id))) return false;
   if (region && topic.primaryItem.region !== region && !topic.relatedItems.some(item => item.region === region)) return false;
   if (!terms.length) return true;
   return matchesSearchTerms([topic.title, topic.gapReason, ...topic.keywords,
@@ -71,7 +72,8 @@ function matchesSubscription(topic: TopicCluster, { gap, region }: RssFilters, t
 
 export function renderRssFeed(snapshot: Pick<RadarSnapshot, "topics" | "fetchedAt">,
   siteUrl: string | URL, selection: RssMode | RssFilters = {}): string {
-  const filters: RssFilters = typeof selection === "string" ? { mode: selection } : selection;
+  const filters: RssFilters = typeof selection === "string" ? { mode: selection }
+    : { ...selection, sources: normalizeRssSources(selection.sources) };
   const { mode = "gaps", gap, region } = filters;
   const q = cleanRssQuery(filters.q);
   const site = new URL("/", siteUrl);
@@ -86,7 +88,8 @@ export function renderRssFeed(snapshot: Pick<RadarSnapshot, "topics" | "fetchedA
     || b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex || a.id.localeCompare(b.id, "en"));
   const all = mode === "all";
   const title = ["TrendGap Radar", all ? "热点排行" : "选题订阅", gap && gapLabels[gap],
-    region && (region === "cn" ? "中文社区" : "海外社区"), q && `关键词「${q}」`].filter(Boolean).join(" · ");
+    region && (region === "cn" ? "中文社区" : "海外社区"),
+    filters.sources?.map(id => sources[id].name).join("、"), q && `关键词「${q}」`].filter(Boolean).join(" · ");
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>',

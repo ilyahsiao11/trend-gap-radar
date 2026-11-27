@@ -838,3 +838,24 @@
   1. In `desktop-light-zhihu.png`, the `全部` pill's focus ring sits 1px away from the trailing item count `25` (`25[全部]`) — swap the count cleanly with `只看`/`全部` on desktop hover/solo-active (or give clean horizontal clearance) so text and focus rings never kiss.
   2. Extend `GET /api/rss` with `?source=<id>` (supporting single or comma-separated valid source IDs) so creators can subscribe to any individual platform (e.g. `/api/rss?mode=all&source=douyin` or `zhihu`) in RSS readers, and sync the dynamic RSS button in `缺口日报`.
 - **Git Commit**: Committing Round 35 and restarting local preview server before dispatching Round 36.
+
+---
+
+## Round 36: Sidebar Solo Action Spacing Polish & Per-Source RSS Subscription (`/api/rss?source=<id>`)
+
+- **Dispatched At**: 2026-11-28 03:29 CST
+- **Queued Message ID**: `01a21e7b-9cc9-74b0-9373-ff099126e627`
+- **Baseline Rollout Lines**: 11613
+- **Directive Summary** (dispatched in Chinese):
+  1. Fix tight ~1px gap between trailing count (`25`) and `只看`/`全部` button focus ring in left sidebar (cleanly swap count with action button on desktop hover/solo-active, or guarantee ≥8px clearance across desktop & mobile).
+  2. Extend `GET /api/rss` with optional `?source=<id>` (single or comma-separated valid source IDs, safe fallback on invalid IDs, XML-escaped `<title>` & `<atom:link rel="self">`) and wire dynamic `&source=...` into `缺口日报` RSS copy button.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, live `/api/rss?mode=all&source=douyin` XML check, and Chrome light/dark/mobile checks.
+
+
+### Round 36 Verification & Visual Review
+- **Completed At**: 2026-11-28 03:36 CST (Rollout line 11922, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (46/46 files, **854/854 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round36-qa/desktop-light-source-spacing.png` and `mobile-light-zhihu-focus.png`: symmetrical **9px clearance** on both sides of the focused `全部` button, crisp 12-row column alignment on desktop and 390px mobile.
+  - Confirmed live `/api/rss?mode=all&source=douyin` (25 items), `/api/rss?source=zhihu` (16 items), and `/api/rss?mode=all&source=douyin,zhihu,bilibili` (30 items) all return HTTP 200 valid RSS 2.0 sharing the 15-min cache.
+- **Git Commit**: Committing Round 36 and restarting local preview server before dispatching Round 37.

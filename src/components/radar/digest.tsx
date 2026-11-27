@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Bookmark, BookmarkCheck, CalendarDays, Check, ChevronRight, Copy, Download, FileText, Newspaper, TrendingUp } from "lucide-react";
 import type { DailyDigest, DigestTopic } from "@/lib/engine/reports";
 import { copyText } from "@/lib/client/clipboard";
@@ -64,8 +64,8 @@ function DigestCard({ entry, date, gapType, lead = false, status, onOpen, onSave
 
 type CopyFormat = "brief" | "markdown";
 
-function DigestDay({ report, filtered, savedStatuses, onOpen, onSave, onReset, selectedGap, onGapChange }: {
-  report: DailyDigest; filtered: boolean;
+function DigestDay({ report, filtered, subscription, savedStatuses, onOpen, onSave, onReset, selectedGap, onGapChange }: {
+  report: DailyDigest; filtered: boolean; subscription: ReactNode;
 } & Pick<DigestProps, "savedStatuses" | "onOpen" | "onSave" | "onReset" | "selectedGap" | "onGapChange">) {
   const [lastCopy, setLastCopy] = useState<{ format: CopyFormat; text: string; state: "copied" | "manual" } | null>(null);
   const copyAttempt = useRef(0);
@@ -110,7 +110,7 @@ function DigestDay({ report, filtered, savedStatuses, onOpen, onSave, onReset, s
             onClick={() => downloadMarkdown(filename, markdown)}>
             <Download size={15} aria-hidden="true" />下载 .md
           </button>
-          <RssSubscription key={selectedGap ?? "all"} filters={{ gap: selectedGap ?? undefined }} />
+          {subscription}
         </div>
       </div>
       <dl className="digest-overview" aria-label="所选日报收录概览">
@@ -175,7 +175,9 @@ export function Digest({ digests, visibleTopics, fetchedAt, enabled, savedStatus
     if (!selected || !filtered) return selected;
     return projectDigest(selected, enabled, visibleTopics && fetchedAt ? { visibleTopics, observedAt: Date.parse(fetchedAt) } : undefined);
   }, [enabled, selected, filtered, visibleTopics, fetchedAt]);
-  if (!report) return <div className="digest-no-days"><FileText size={22} /><p>尚无日报归档。抓取到话题后，这里会显示当日选题。</p><RssSubscription /></div>;
+  const subscription = <RssSubscription key={[selectedGap, ...enabled].join(",")}
+    filters={{ gap: selectedGap ?? undefined, sources: enabled }} />;
+  if (!report) return <div className="digest-no-days"><FileText size={22} /><p>尚无日报归档。抓取到话题后，这里会显示当日选题。</p>{subscription}</div>;
   return (
     <div className="digest-view">
       <nav className="digest-dates" aria-label="日报日期">
@@ -192,7 +194,7 @@ export function Digest({ digests, visibleTopics, fetchedAt, enabled, savedStatus
           </button>;
         })}
       </nav>
-      <DigestDay key={report.date} report={report} savedStatuses={savedStatuses}
+      <DigestDay key={report.date} report={report} subscription={subscription} savedStatuses={savedStatuses}
         filtered={filtered} onOpen={onOpen} onSave={onSave} onReset={onReset}
         selectedGap={selectedGap} onGapChange={onGapChange} />
     </div>

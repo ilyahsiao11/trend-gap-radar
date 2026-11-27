@@ -10,9 +10,9 @@ export const maxDuration = 15;
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const filters = parseRssFilters(url.searchParams);
+  // Source and topic filters are applied to the shared radar snapshot.
   const result = await getRadar();
-  const feed = renderRssFeed(result.value, httpUrl(process.env.SITE_URL) ?? url.origin, filters);
+  const feed = renderRssFeed(result.value, httpUrl(process.env.SITE_URL) ?? url.origin, parseRssFilters(url.searchParams));
   return new Response(feed, { headers: {
     ...radarCacheHeaders(result),
     "Content-Type": "application/rss+xml; charset=utf-8",

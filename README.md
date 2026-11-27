@@ -38,15 +38,18 @@
 
 ### 定向 RSS 订阅
 
-在缺口日报点选分布条后，「RSS 订阅」会复制该缺口类型的订阅地址。选中一个具体关注词后，点击「复制此词 RSS」即可订阅包含该词的热点。将复制的完整地址粘贴到 RSS 阅读器即可。
+缺口日报的「RSS 订阅」同时采用侧栏勾选的信源和分布条选中的缺口类型，全选信源时省略平台参数。关注词雷达的「复制此词 RSS」可订阅包含该词的热点。将复制的完整地址粘贴到 RSS 阅读器即可。
 
 | 想订阅的内容 | 路径 |
 | --- | --- |
 | 痛点吐槽类的高分缺口和黄金选题 | `/api/rss?gap=pain_point` |
+| 抖音热榜的全部热点 Top 30 | `/api/rss?mode=all&source=douyin` |
+| 知乎热榜的高分缺口 | `/api/rss?source=zhihu` |
+| 抖音热榜或知乎热榜中的痛点话题 | `/api/rss?gap=pain_point&source=douyin,zhihu` |
 | 提到 Claude 的热点 | `/api/rss?mode=all&q=Claude` |
 | 中文社区中同时提到 Claude 和 Code 的教程话题 | `/api/rss?mode=all&gap=tutorial&region=cn&q=Claude+Code` |
 
-`gap` 支持 `tutorial`、`alternative`、`pain_point`、`deep_dive`。`region` 支持 `overseas`、`cn`，主帖或关联讨论来自所选地区即可入选。`q` 在标题、摘要、缺口理由和关键词中做字面匹配，忽略大小写，空格分隔的词须全部命中。多个条件取交集，所有订阅共用同一份 15 分钟雷达缓存。
+`source` 接受 12 个信源的 ID，用逗号分隔。主帖或关联讨论命中其中任一平台即可入选。未知 ID 会被忽略，全部无效时使用全源。`gap` 支持 `tutorial`、`alternative`、`pain_point`、`deep_dive`。`region` 支持 `overseas`、`cn`，主帖或关联讨论来自所选地区即可入选。`q` 在标题、摘要、缺口理由和关键词中做字面匹配，忽略大小写，空格分隔的词须全部命中。多个条件取交集，所有订阅共用同一份 15 分钟雷达缓存。
 
 ## 快捷键
 

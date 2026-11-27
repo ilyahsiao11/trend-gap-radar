@@ -110,6 +110,30 @@ it("ignores unsupported gap and region values and retains the requested keyword"
   expect(xml).toBe(await (await read("mode=all&q=clock")).text());
 });
 
+it("serves single, combined and invalid platform selections from one cached snapshot", async () => {
+  const douyin: SourceItem = { ...news, id: "dy:clock", source: "douyin", region: "cn",
+    url: "https://www.douyin.com/search/clock", feedRank: 1 };
+  const zhihu: SourceItem = { ...guide, id: "zh:guide", source: "zhihu", region: "cn",
+    url: "https://www.zhihu.com/question/42", feedRank: 1 };
+  fetchSources.mockResolvedValueOnce({ items: [douyin, zhihu], sourceHealth: [douyin, zhihu].map(item =>
+    ({ source: item.source, status: "ok", itemCount: 1, latencyMs: 10 })) });
+  const { GET } = await import("./route");
+  const read = (query: string) => GET(new Request(origin + "/api/rss?" + query));
+  const requests = ["mode=all&source=douyin", "source=zhihu", "mode=all&source=douyin,zhihu"];
+  const responses = await Promise.all(requests.map(read));
+  expect(responses.map(r => r.status)).toEqual([200, 200, 200]);
+  expect(responses.map(r => r.headers.get("x-radar-cache"))).toEqual(["miss", "shared", "shared"]);
+  const urls = async (r: Response) => parseFeed(await r.text(), origin).map(entry => entry.url).sort();
+  expect(await urls(responses[0])).toEqual([douyin.url]);
+  expect(await urls(responses[1])).toEqual([zhihu.url]);
+  expect(await urls(responses[2])).toEqual([douyin.url, zhihu.url].sort());
+  const invalid = await read("mode=all&source=unknown,constructor");
+  expect(invalid.status).toBe(200);
+  expect(invalid.headers.get("x-radar-cache")).toBe("hit");
+  expect(await invalid.text()).toBe(await (await read("mode=all")).text());
+  expect(fetchSources).toHaveBeenCalledTimes(1);
+});
+
 it("uses the request origin when the configured canonical URL has an unsupported scheme", async () => {
   vi.stubEnv("SITE_URL", "ftp://example.org");
   const { GET } = await import("./route");

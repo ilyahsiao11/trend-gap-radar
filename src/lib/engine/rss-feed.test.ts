@@ -2,6 +2,7 @@ import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { describe, expect, it } from "vitest";
 import { contentOutline } from "../client/outline";
 import { parseFeed } from "../fetchers/rss";
+import { parseRssFilters } from "../rss-subscription";
 import type { TopicCluster } from "../types";
 import { renderRssFeed } from "./rss-feed";
 
@@ -99,6 +100,38 @@ describe("RSS 2.0 output", () => {
     for (const unmatched of ["Claude Ruby", "C.+", ".*"]) {
       expect(parseFeed(renderRssFeed(snapshot, base, { q: unmatched }), base)).toEqual([]);
     }
+  });
+
+  it("selects the union of platforms including related discussions, retaining each matching cluster once", () => {
+    const shared = topic("shared", { sourceIds: ["v2ex", "zhihu"], velocityScore: 65 });
+    shared.relatedItems = [{ ...shared.primaryItem, source: "zhihu", url: "https://www.zhihu.com/question/1" }];
+    const board = topic("board", { sourceIds: ["douyin"], title: "今日热榜", gapType: null, gapScore: 0 });
+    board.primaryItem = { ...board.primaryItem, source: "douyin", url: "https://www.douyin.com/search/topic" };
+    const snapshot = { fetchedAt, topics: [shared, board, topic("other")] };
+    const read = (query: string) => parseFeed(renderRssFeed(snapshot, base, parseRssFilters(new URLSearchParams(query))), base)
+      .map(entry => entry.id);
+    expect(read("source=zhihu")).toEqual(["trendgap:shared"]);
+    expect(read("source=douyin")).toEqual([]);
+    expect(read("mode=all&source=douyin")).toEqual(["trendgap:board"]);
+    expect(read("mode=all&source=douyin,zhihu")).toEqual(["trendgap:shared", "trendgap:board"]);
+    expect(read("mode=all&source=v2ex,zhihu")).toEqual(["trendgap:shared", "trendgap:other"]);
+    expect(read("source=zhihu&gap=tutorial&region=cn&q=shared")).toEqual(["trendgap:shared"]);
+    expect(read("source=zhihu&gap=alternative&region=cn&q=shared")).toEqual([]);
+  });
+
+  it("escapes the channel title and canonical self URL with a platform selection and literal search", () => {
+    const q = 'R&D <AI> "词"';
+    const filters = parseRssFilters(new URLSearchParams({ source: "zhihu,bogus,douyin,zhihu", q }));
+    const xml = renderRssFeed({ fetchedAt, topics: [] }, base, filters);
+    expect(XMLValidator.validate(xml)).toBe(true);
+    expect(xml).toContain("R&amp;D &lt;AI&gt; &quot;词&quot;");
+    expect(xml).toContain("&amp;source=douyin%2Czhihu");
+    const channel = new XMLParser({ ignoreAttributes: false }).parse(xml).rss.channel;
+    expect(channel.title).toBe(`TrendGap Radar · 选题订阅 · 抖音热榜、知乎热榜 · 关键词「${q}」`);
+    expect(channel["atom:link"]["@_rel"]).toBe("self");
+    const self = new URL(channel["atom:link"]["@_href"]);
+    expect(parseRssFilters(self.searchParams)).toEqual(filters);
+    expect(parseFeed(xml, base)).toEqual([]);
   });
 
   it("applies the Top 30 cap to the filtered ranking, including slower matching topics", () => {

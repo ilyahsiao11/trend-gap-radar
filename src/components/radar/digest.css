@@ -16,7 +16,8 @@
 .digest-overview dd { margin: 0; color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
 .digest-day-head p { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .digest-copy, .digest-reset { padding: 7px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--card); color: var(--text); font-size: 12px; cursor: pointer; }
-.digest-copy:hover, .digest-reset:hover { background: var(--soft); }
+.digest-copy:enabled:hover, .digest-reset:hover { background: var(--soft); }
+.digest-copy:disabled { cursor: default; }
 .digest-entry { position: relative; }
 .digest-lead, .digest-pick { display: grid; width: 100%; background: var(--card); text-align: left; cursor: pointer; color: var(--text); font: inherit; }
 .digest-lead { gap: 12px; padding: 20px 22px; border: 1px solid var(--line); border-radius: 8px; }

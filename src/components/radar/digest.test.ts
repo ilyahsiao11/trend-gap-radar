@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { renderDigest, type DigestTopic } from "@/lib/engine/reports";
 import type { SavedStatuses } from "@/lib/client/library";
-import type { GapType } from "@/lib/types";
+import { sourcesForPreset } from "@/lib/client/source-presets";
+import type { GapType, SourceId } from "@/lib/types";
 import { Digest } from "./digest";
 
 const guide: DigestTopic = {
@@ -14,9 +15,9 @@ const report = renderDigest("2026-11-27", guide, {
   tutorial: [guide, { ...guide, id: "another", title: "SQLite transactions" }],
   alternative: [], pain_point: [], deep_dive: [],
 });
-function renderEdition(savedStatuses: SavedStatuses, selectedGap: GapType | null = null) {
+function renderEdition(savedStatuses: SavedStatuses, selectedGap: GapType | null = null, enabled: SourceId[] = ["devto"], digests = [report]) {
   return renderToStaticMarkup(createElement(Digest, {
-    digests: [report], enabled: ["devto"], selectedGap, savedStatuses,
+    digests, enabled, selectedGap, savedStatuses,
     onOpen: vi.fn(), onSave: vi.fn(), onReset: vi.fn(), onGapChange: vi.fn(),
   }));
 }
@@ -33,9 +34,31 @@ describe("digest reading and saving controls", () => {
     }
   });
 
-  it("uses the default RSS subscription until a gap is selected", () => {
-    expect(renderEdition(new Map())).toContain('value="/api/rss"');
-    expect(renderEdition(new Map(), "tutorial")).toContain('value="/api/rss?gap=tutorial"');
+  it("keeps all-source RSS addresses concise, including when a gap is selected", () => {
+    const all = sourcesForPreset("all");
+    expect(renderEdition(new Map(), null, all)).toContain('value="/api/rss"');
+    expect(renderEdition(new Map(), "tutorial", all)).toContain('value="/api/rss?gap=tutorial"');
+  });
+
+  it("offers a single-source RSS subscription even when there are no matching picks", () => {
+    expect(renderEdition(new Map(), null, ["douyin"])).toContain('value="/api/rss?source=douyin"');
+  });
+
+  it("combines the selected gap and sidebar subset in the RSS button", () => {
+    expect(renderEdition(new Map(), "pain_point", ["zhihu", "douyin"]))
+      .toContain('value="/api/rss?gap=pain_point&amp;source=douyin%2Czhihu"');
+  });
+
+  it("also reflects the subscription scope before a digest has been archived", () => {
+    expect(renderEdition(new Map(), "tutorial", ["zhihu"], []))
+      .toContain('value="/api/rss?gap=tutorial&amp;source=zhihu"');
+  });
+
+  it.each([true, false])("disables subscribing when no sources are enabled (archived: %s)", archived => {
+    const html = renderEdition(new Map(), null, [], archived ? [report] : []);
+    expect(html).toMatch(/<button[^>]*title="请先在侧栏选择信源"[^>]*disabled=""/u);
+    expect(html).toContain("先选择信源");
+    expect(html).not.toContain('value="/api/rss');
   });
 
   it("starts with four expanded sections and omits a zero saved count", () => {

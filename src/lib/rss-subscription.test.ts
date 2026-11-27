@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { parseRssFilters, rssSubscriptionPath } from "./rss-subscription";
+import { sourcesForPreset } from "./client/source-presets";
 import type { GapType } from "./types";
 
 const origin = "https://radar.example";
@@ -37,3 +38,26 @@ it("ignores unsupported options without dropping valid siblings", () => {
   expect(parseRssFilters(new URLSearchParams("region=none&gap=tutorial"))).toEqual({ gap: "tutorial" });
   expect(parseRssFilters(new URLSearchParams("mode=gaps&q=+++&refresh=1"))).toEqual({});
 });
+
+it.each(sourcesForPreset("all"))("round-trips a subscription to %s", source => {
+  const path = rssSubscriptionPath({ sources: [source] });
+  expect(path).toBe(`/api/rss?source=${source}`);
+  expect(parseRssFilters(new URL(path, origin).searchParams)).toEqual({ sources: [source] });
+});
+
+it("deduplicates recognized platforms in catalog order across comma lists and repeated parameters", () => {
+  const params = new URLSearchParams("source=bilibili,unknown,%20zhihu&source=douyin,zhihu&mode=all");
+  const filters = parseRssFilters(params);
+  expect(filters).toEqual({ mode: "all", sources: ["douyin", "zhihu", "bilibili"] });
+  const path = rssSubscriptionPath(filters);
+  expect(path).toBe("/api/rss?mode=all&source=douyin%2Czhihu%2Cbilibili");
+  expect(rssSubscriptionPath({ mode: "all", sources: ["bilibili", "zhihu", "douyin", "zhihu"] })).toBe(path);
+});
+
+it.each(["", ", ,", "__proto__,constructor,unknown", sourcesForPreset("all").join(",")])(
+  "omits unrestricted sources and keeps the gap filter", source => {
+    const filters = parseRssFilters(new URLSearchParams({ source, gap: "deep_dive" }));
+    expect(filters).toEqual({ gap: "deep_dive" });
+    expect(rssSubscriptionPath(filters)).toBe("/api/rss?gap=deep_dive");
+  },
+);
