@@ -81,6 +81,10 @@ export function sortRankingTopics(topics: readonly TopicCluster[], sort = defaul
   return [...topics].sort((a, b) => direction * (value(a) - value(b)) || compareDefaultRank(a, b));
 }
 
+export function topFiveTopics(topics: readonly TopicCluster[]) {
+  return sortRankingTopics(topics).slice(0, 5);
+}
+
 function projectTopic(topic: TopicCluster, enabled: Set<SourceId>, now: number) {
   if (topic.sourceIds.every(id => enabled.has(id))) return topic;
   const items = [topic.primaryItem, ...topic.relatedItems].filter(item => enabled.has(item.source));

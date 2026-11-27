@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { SourceId, SourceItem } from "../types";
+import type { SurgingKeyword } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
 import { projectTopics } from "./filters";
-import { addWatchword, filterWatchedTopics, readWatchwords, watchwordKey, watchwordLimit, watchwordMatches, writeWatchwords } from "./watchwords";
+import { addWatchword, filterWatchedTopics, readWatchwords, recommendWatchwords, watchwordKey, watchwordLimit, watchwordMatches, writeWatchwords } from "./watchwords";
 
 function browserStorage() {
   const data = new Map<string, string>();
@@ -38,6 +39,35 @@ describe("personal watchword storage", () => {
     storage.setItem(watchwordKey, JSON.stringify(stored));
     expect(readWatchwords(storage)).toEqual(words);
     expect(addWatchword(words, "another")).toMatchObject({ words, error: expect.any(String) });
+  });
+});
+
+describe("watchword recommendations", () => {
+  function keyword(term: string, averageVelocity: number, sourceIds: SourceId[] = ["devto", "v2ex"]): SurgingKeyword {
+    return { term, averageVelocity, sourceIds, frequency: 3, category: "开发技术" };
+  }
+
+  it("takes the four fastest distinct cross-platform terms without reordering the sidebar's ranking", () => {
+    const keywords = [
+      keyword("Rust", 60), keyword("Ｃｌａｕｄｅ　Code", 87), keyword("claude code", 85),
+      keyword("NAS", 70), keyword("Browser", 60), keyword("Docker", 59),
+      keyword("Only here", 99, ["devto", "devto"]),
+    ];
+    const original = keywords.slice();
+    expect(recommendWatchwords(keywords)).toEqual(["Claude Code", "NAS", "Rust", "Browser"]);
+    expect(keywords).toEqual(original);
+  });
+
+  it("keeps a short live shortlist when fewer than four terms qualify", () => {
+    expect(recommendWatchwords([keyword("", 85), keyword("  独立开发 ", 72), keyword("独立开发", 60)]))
+      .toEqual(["独立开发"]);
+  });
+
+  it.each([
+    { name: "an empty snapshot", words: [] },
+    { name: "a snapshot with no eligible terms", words: [keyword(" ", 65), keyword("NAS", 60, ["v2ex"])] },
+  ])("offers the four starter words for $name", ({ words }) => {
+    expect(recommendWatchwords(words)).toEqual(["Claude", "Agent", "独立开发", "效率工具"]);
   });
 });
 

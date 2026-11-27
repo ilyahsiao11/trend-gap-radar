@@ -165,6 +165,15 @@
   font-size: 13px; line-height: 1.47; overflow-wrap: anywhere; font-weight: 520;
 }
 .feed-top-list button:hover .feed-top-title { text-decoration: underline; text-underline-offset: 2px; }
+.feed-top-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 4px;
+  color: var(--muted); font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums;
+}
+.feed-top-meta .writing-status-badge { padding: 0; border: 0; }
+.feed-top-meta .writing-status-badge::before {
+  content: ""; display: inline-block; width: 5px; height: 5px;
+  margin-right: 4px; border-radius: 50%; background: currentColor; vertical-align: 2px;
+}
 .feed-top-list .feed-score { padding: 0; min-width: 0; background: none; font-size: 12px; line-height: 18px; }
 .feed-top-list .feed-score svg { height: 12px; width: 12px; }
 .feed-word-list { display: flex; flex-wrap: wrap; gap: 7px; padding: 13px 0 16px; }

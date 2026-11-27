@@ -621,3 +621,25 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (41/41 files, 565/565 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 26 before dispatching Round 27.
+
+---
+
+## Round 27: Watchlist Empty-State 1-Click Starter Chips & Right Rail Top 5 Drawer Sequence
+
+- **Dispatched At**: 2026-11-28 01:05 CST
+- **Queued Message ID**: `01a21df7-df95-70c0-b6f3-1bd2387af7a5`
+- **Baseline Rollout Lines**: 8454
+- **Directive Summary**:
+  1. Add up to 4 restrained 1-click `+ suggestion` starter chips in empty Watchlist Radar (sourced from top live surging keywords, falling back to `Claude`/`Agent`/`独立开发`/`效率工具`).
+  2. Add compact multi-platform resonance & saved status indicators on right-rail Top 5 items, and bind Top 5 clicks to a `1 / 5`–`5 / 5` Detail Drawer sequence for `[` / `]` rapid scanning.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome checks.
+
+
+### Round 27 Verification & Visual Critique
+- **Completed At**: 2026-11-28 01:10 CST (Rollout line 8653, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (41/41 files, 574/574 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
+  - Visually inspected `desktop-light-watchwords.png` & `mobile-dark-top-five.png`: Watchlist empty-state 1-click starter chips, right-rail Top 5 resonance & saved status badges, and `1 / 5`–`5 / 5` Detail Drawer sequence render cleanly on desktop and 390px mobile with zero overflow.
+- **Picky PM Critique (Dispatched as Round 28)**:
+  - In `desktop-light-watchwords.png`, generic filler words **`fun`** (`2 次`) and **`app`** (`5 次`) slipped through `src/lib/engine/keywords.ts` stopwords into Right Rail Surging Keywords and became the `#1` empty-state Watchlist starter chip (`+ fun`). Tightening the stopword filter will immediately raise signal quality across the Bubble Word Cloud, Surging Keywords, and Watchlist Starter Chips.
+- **Git Commit**: Committing Round 27 before dispatching Round 28.

@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Crosshair, Plus, X } from "lucide-react";
 import {
-  addWatchword, readWatchwords, watchwordKey, watchwordLimit, writeWatchwords, type WatchFilter,
+  addWatchword, readWatchwords, recommendWatchwords, watchwordKey, watchwordLimit, writeWatchwords, type WatchFilter,
 } from "@/lib/client/watchwords";
+import type { SurgingKeyword } from "@/lib/engine/reports";
 import { RssSubscription } from "./rss-subscription";
 import "./watchwords.css";
 
@@ -58,20 +59,20 @@ export function useWatchwords() {
   return { words, selection, setSelection, sessionOnly, applyRestore, add: (word: string) => edit(word, "add"), remove: (word: string) => edit(word, "remove") };
 }
 
-export function WatchwordPanel({ radar, matches, onSelect }: {
+export function WatchwordPanel({ radar, matches, keywords, onSelect }: {
   radar: ReturnType<typeof useWatchwords>;
   matches: Map<string, Set<string>>;
+  keywords: readonly SurgingKeyword[];
   onSelect: (selection: WatchFilter) => void;
 }) {
   const [draft, setDraft] = useState("");
   const [message, setMessage] = useState("");
   const { words, selection } = radar;
   const selectedWord = selection && selection !== "any" ? selection.word : null;
-  function add(event: FormEvent) {
-    event.preventDefault();
-    const error = radar.add(draft);
+  function add(word: string) {
+    const error = radar.add(word);
     setMessage(error ?? "");
-    if (!error) setDraft("");
+    return !error;
   }
   return <section className="feed-rail-panel watchword-panel" aria-labelledby="watchword-heading">
     <div className="feed-rail-head watchword-heading">
@@ -79,11 +80,20 @@ export function WatchwordPanel({ radar, matches, onSelect }: {
       <span className="watchword-capacity" title="最多可添加 12 个关注词">{words.length} / {watchwordLimit}</span>
       {selectedWord && <RssSubscription key={selectedWord} filters={{ mode: "all", q: selectedWord }} />}
     </div>
-    <form className="watchword-form" onSubmit={add}>
+    <form className="watchword-form" onSubmit={event => {
+      event.preventDefault();
+      if (add(draft)) setDraft("");
+    }}>
       <input aria-label="新关注词" placeholder="如 Claude、NAS、独立开发" value={draft}
         onChange={event => { setDraft(event.target.value); setMessage(""); }} />
       <button type="submit" disabled={!draft.trim()}><Plus size={13} aria-hidden="true" />添加</button>
     </form>
+    {words.length === 0 && <div className="watchword-suggestions" role="group" aria-label="推荐关注词">
+      {recommendWatchwords(keywords).map(word => <button type="button" key={word}
+        aria-label={`添加关注词 ${word}`} title={`添加关注词 ${word}`} onClick={() => add(word)}>
+        <Plus size={12} aria-hidden="true" /><span>{word}</span>
+      </button>)}
+    </div>}
     {(message || radar.sessionOnly) && <p className="watchword-feedback" role="status">{message || "关注词仅保存在当前页面，浏览器存储不可用。"}</p>}
     {words.length > 0 && <>
       <ul className="watchword-list" aria-label="自定义关注词">{words.map(word => {

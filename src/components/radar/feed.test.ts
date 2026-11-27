@@ -5,7 +5,8 @@ import { defaultRankingSort } from "@/lib/client/filters";
 import { highlightTerms } from "@/lib/client/highlight";
 import type { SavedStatuses } from "@/lib/client/library";
 import { summarizeTopic } from "@/lib/engine/summary";
-import { Feed, Ranking } from "./feed";
+import type { SourceItem, TopicCluster } from "@/lib/types";
+import { Feed, Ranking, RightRail } from "./feed";
 
 it("shows the saved topic's status in both lists and leaves a matching unsaved title unmarked", () => {
   const savedStatuses: SavedStatuses = new Map([["saved", "drafting"]]);
@@ -59,4 +60,27 @@ it.each(["feed", "ranking"])("makes the next page's %s title available for focus
     : createElement(Ranking, { ...common, sort: defaultRankingSort, onSort: vi.fn() }));
   expect(html).toContain('data-topic-id="25" data-cursor="true"');
   expect(html.match(/<button[^>]*aria-current="true"[^>]*>Topic 25<\/button>/g)).toHaveLength(1);
+});
+
+it("renders Top 5 in the supplied drawer order, showing only applicable platform and writing labels", () => {
+  const post: SourceItem = {
+    id: "dev", source: "devto", region: "overseas", publishedAt: null, title: "SQLite indexes",
+    url: "https://example.org/dev", description: "", points: 0, comments: 0, tags: [],
+  };
+  const topic = summarizeTopic("solo", [post], 0);
+  const shared: TopicCluster = { ...topic, id: "shared", sourceIds: ["devto", "v2ex"] };
+  const topTopics = [shared, { ...topic, id: "draft" }, { ...topic, id: "published" }, topic];
+  const savedStatuses: SavedStatuses = new Map([["shared", "planned"], ["draft", "drafting"], ["published", "published"]]);
+  const markup = renderToStaticMarkup(createElement(RightRail, {
+    topTopics, savedStatuses, keywords: [], keyword: "", onOpen: vi.fn(), onRank: vi.fn(), onKeyword: vi.fn(), children: null,
+  }));
+  const buttons = [...markup.matchAll(/<button[^>]*data-rail-topic-id="([^"]+)"[^>]*>[\s\S]*?<\/button>/g)];
+  expect(buttons.map(button => button[1])).toEqual(topTopics.map(item => item.id));
+  expect(buttons.every(button => button[0].includes('aria-haspopup="dialog"'))).toBe(true);
+  expect(buttons[0][0]).toContain('title="Dev.to、V2EX">2 平台');
+  expect(buttons[0][0]).toContain('已收入选题库 · 待写');
+  expect(buttons[1][0]).toContain('已收入选题库 · 起稿中');
+  expect(buttons[2][0]).toContain('已收入选题库 · 已发布');
+  expect(buttons.slice(1).every(button => !button[0].includes(" 平台"))).toBe(true);
+  expect(buttons[3][0]).not.toContain('feed-top-meta');
 });

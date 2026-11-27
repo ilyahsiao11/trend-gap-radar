@@ -16,6 +16,14 @@
   border: 1px solid var(--line); border-radius: 5px; font-size: 12px;
 }
 .watchword-form button:disabled { color: var(--muted); cursor: default; }
+.watchword-suggestions { display: flex; flex-wrap: wrap; gap: 5px; margin-block: -3px 12px; }
+.watchword-suggestions button {
+  display: inline-flex; align-items: center; gap: 3px; max-width: 100%; min-height: 25px;
+  padding: 2px 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px;
+}
+.watchword-suggestions svg { flex: none; }
+.watchword-suggestions span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.watchword-suggestions button:hover { background: var(--soft); color: var(--text); }
 .watchword-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .watchword-list li { display: inline-flex; max-width: 100%; border: 1px solid var(--line); border-radius: 5px; }
 .watchword-list li[data-active="true"] { border-color: var(--accent); background: var(--accent-soft); }

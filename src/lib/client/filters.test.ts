@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { insightSlices } from "./insights";
+import { detailNeighbors } from "./shortcuts";
 import type { TopicDeltas } from "./deltas";
 import type { WritingStatus } from "./library";
 import type { SourceId, SourceItem } from "../types";
@@ -7,7 +8,7 @@ import { buildReports } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
 import {
   defaultRankingSort, featuredCounts, filterFeaturedTopics, filterPublishedTopics, filterTopics, nextRankingSort, projectDigest,
-  projectTopics, sortFeaturedTopics, sortRankingTopics, visibleKeywords,
+  projectTopics, sortFeaturedTopics, sortRankingTopics, topFiveTopics, visibleKeywords,
 } from "./filters";
 
 const now = Date.parse("2026-11-27T04:00:00Z");
@@ -242,6 +243,27 @@ describe("ranking sorting", () => {
     expect(sortRankingTopics(topics)).toEqual([alpha, fast, hot, broad]);
     expect(topics).toEqual([broad, fast, hot, alpha]);
     expect(sortRankingTopics([])).toEqual([]);
+  });
+
+  it("limits the rail and its drawer to the same five ranked items including tied scores", () => {
+    const warm = { ...hot, id: "warm", velocityScore: 51 };
+    const cool = { ...hot, id: "cool", velocityScore: 49 };
+    const ranked = topFiveTopics([cool, ...topics, warm]);
+    expect(ranked).toEqual([alpha, fast, warm, hot, broad]);
+    for (const [index, topic] of ranked.entries()) {
+      expect(detailNeighbors(ranked, topic.id)).toEqual({
+        index, total: 5, previous: ranked[index - 1] ?? null, next: ranked[index + 1] ?? null,
+      });
+    }
+    expect(detailNeighbors(ranked, cool.id)).toBeNull();
+  });
+
+  it("uses the actual number of visible rail items on a short list", () => {
+    expect(topFiveTopics([])).toEqual([]);
+    expect(detailNeighbors(topFiveTopics([fast]), fast.id)).toBeNull();
+    expect(detailNeighbors(topFiveTopics([hot, fast]), hot.id)).toEqual({
+      index: 1, total: 2, previous: fast, next: null,
+    });
   });
 
   it.each([

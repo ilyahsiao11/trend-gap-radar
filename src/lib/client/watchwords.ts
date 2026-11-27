@@ -1,3 +1,4 @@
+import type { SurgingKeyword } from "../engine/reports";
 import type { TopicCluster } from "../types";
 import { findLiteral } from "./literal-match";
 
@@ -16,6 +17,17 @@ export function addWatchword(words: string[], raw: string): WordList {
   if (words.some(other => other.toLowerCase() === word.toLowerCase())) return { words, error: "该关注词已添加。" };
   if (words.length >= watchwordLimit) return { words, error: "最多可添加 12 个关注词。" };
   return { words: [...words, word] };
+}
+
+export function recommendWatchwords(keywords: readonly SurgingKeyword[]): string[] {
+  const ranked = keywords.filter(word => new Set(word.sourceIds).size >= 2)
+    .sort((a, b) => b.averageVelocity - a.averageVelocity);
+  let words: string[] = [];
+  for (const { term } of ranked) {
+    words = addWatchword(words, term).words;
+    if (words.length === 4) break;
+  }
+  return words.length ? words : ["Claude", "Agent", "独立开发", "效率工具"];
 }
 
 export function readWatchwords(storage: Pick<Storage, "getItem">) {

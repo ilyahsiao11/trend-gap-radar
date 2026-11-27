@@ -5,7 +5,7 @@ import { ArrowDownWideNarrow, CalendarDays, ChevronDown, CircleAlert, ListFilter
 import { sources } from "@/config/sources";
 import {
   defaultRankingSort, featuredCounts, filterFeaturedTopics, filterPublishedTopics, filterTopics, nextFeaturedFilter, projectTopics, sortFeaturedTopics, sortRankingTopics,
-  visibleKeywords, type FeaturedFilter, type FeaturedSort, type QuickFilter, type RankingSort,
+  topFiveTopics, visibleKeywords, type FeaturedFilter, type FeaturedSort, type QuickFilter, type RankingSort,
 } from "@/lib/client/filters";
 import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { insightSlices } from "@/lib/client/insights";
@@ -36,6 +36,7 @@ const featuredLabels: Record<FeaturedFilter, string> = { golden: "黄金选题",
 const sortLabels: Record<FeaturedSort, string> = { combined: "综合", velocity: "按流速", gap: "按缺口分", latest: "按最新" };
 const dateLabel = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Shanghai" });
 const emptyTopics: TopicCluster[] = [];
+type CursorOrigin = "list" | "rail";
 
 function Loading() {
   return <div className="radar-skeleton" role="status" aria-label="正在加载情报">{[0,1,2].map(i=>
@@ -99,7 +100,7 @@ function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, fe
 
 export function RadarWorkspace() {
   const [view, setView] = useState<View>("feed");
-  const [cursor, setCursor] = useState<{ id: string } | null>(null);
+  const [cursor, setCursor] = useState<{ id: string; origin: CursorOrigin } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [shortcutNotice, setShortcutNotice] = useState<{ text: string } | null>(null);
   const navigate = useCallback((next: View) => {
@@ -193,19 +194,22 @@ export function RadarWorkspace() {
     if (view === "feed") return sortFeaturedTopics(shown, feedSort);
     return view === "ranking" ? sortRankingTopics(shown, rankSort) : shown;
   }, [shown, view, feedSort, rankSort]);
-  const neighbors = detailNeighbors(listView ? orderedTopics : null, detail?.id ?? null);
-  function openListTopic(topic: TopicCluster) {
+  const topTopics = useMemo(() => topFiveTopics(shown), [shown]);
+  const railCursor = cursor?.origin === "rail";
+  const readingOrder = railCursor ? topTopics : orderedTopics;
+  const neighbors = detailNeighbors(listView ? readingOrder : null, detail?.id ?? null);
+  function openListTopic(topic: TopicCluster, origin: CursorOrigin = "list") {
     setDetail(topic);
-    setCursor({ id: topic.id });
+    setCursor({ id: topic.id, origin });
   }
   function stepDetail(direction: -1 | 1) {
     const next = direction === 1 ? neighbors?.next : neighbors?.previous;
-    if (next) openListTopic(next);
+    if (next && cursor) openListTopic(next, cursor.origin);
   }
   const cursorTopic = listView && cursor ? orderedTopics.find(topic => topic.id === cursor.id) : undefined;
   useEffect(() => {
-    if (cursor && !cursorTopic) setCursor(null);
-  }, [cursor, cursorTopic]);
+    if (cursor && !cursorTopic && cursor.id !== detail?.id) setCursor(null);
+  }, [cursor, cursorTopic, detail?.id]);
   useEffect(() => {
     if (!shortcutNotice) return;
     const timer = window.setTimeout(() => setShortcutNotice(null), 2200);
@@ -309,7 +313,7 @@ export function RadarWorkspace() {
         setCursor(previous => {
           const id = moveTopicCursor(orderedTopics, previous?.id ?? null, action === "cursor-next" ? 1 : -1);
           // A boundary key can return focus from a sidebar control to the same topic.
-          return id ? { id } : null;
+          return id ? { id, origin: "list" } : null;
         });
         break;
       case "open-topic":
@@ -391,7 +395,7 @@ export function RadarWorkspace() {
                 event.preventDefault();
                 navigate("digest");
               }}>查看最近日报</a>}</section> :
-            onFeed ? <Feed topics={orderedTopics} deltas={deltas} cursor={cursor} suspendCursorFocus={!!detail} highlights={highlights} savedStatuses={savedStatuses} onOpen={openListTopic} onSave={save}/> :
+            onFeed ? <Feed topics={orderedTopics} deltas={deltas} cursor={cursor} suspendCursorFocus={!!detail || railCursor} highlights={highlights} savedStatuses={savedStatuses} onOpen={openListTopic} onSave={save}/> :
               <Ranking topics={orderedTopics} deltas={deltas} cursor={cursor} suspendCursorFocus={!!detail} highlights={highlights} savedStatuses={savedStatuses} sort={rankSort} onSort={changeRankSort} onOpen={openListTopic}/>}
         </div>
         {onFeed && <div className="right-column" data-expanded={railOpen}>
@@ -399,9 +403,10 @@ export function RadarWorkspace() {
             <TrendingUp size={15}/>热点 Top 5 与飙升词<ChevronDown size={15}/>
           </button>
           <div id="radar-insights">
-            {!data && busy ? <Loading/> : <RightRail topics={shown} keywords={words} keyword={keyword} onOpen={openListTopic}
+            {!data && busy ? <Loading/> : <RightRail topTopics={topTopics} savedStatuses={savedStatuses} keywords={words} keyword={keyword}
+              onOpen={topic => openListTopic(topic, "rail")} focusTopicId={railCursor && !detail ? cursor.id : undefined}
               onKeyword={value=>{setKeyword(value);setRailOpen(false);}} onRank={()=>navigate("ranking")}>
-              <WatchwordPanel radar={watch} matches={watchMatches} onSelect={value => {
+              <WatchwordPanel radar={watch} matches={watchMatches} keywords={words} onSelect={value => {
                 watch.setSelection(value);
                 if (!value || value === "any") setRailOpen(false);
               }}/>

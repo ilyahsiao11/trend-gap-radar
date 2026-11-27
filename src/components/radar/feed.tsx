@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import {
   ArrowDown, ArrowDownRight, ArrowRight, ArrowUp, ArrowUpDown, ArrowUpRight, BookOpen, Bookmark, Check,
   ChevronDown, Flame, GitCompareArrows, Layers, Lightbulb,
@@ -283,24 +283,39 @@ export function Ranking({ topics, deltas, savedStatuses, highlights, onOpen, cur
   </div>;
 }
 
-export function RightRail({ topics, keywords, keyword, onOpen, onRank, onKeyword, children }: TopicList & {
+export function RightRail({ topTopics, savedStatuses, focusTopicId, keywords, keyword, onOpen, onRank, onKeyword, children }: {
+  topTopics: readonly TopicCluster[]; savedStatuses: SavedStatuses; focusTopicId?: string; onOpen: TopicAction;
   keywords: SurgingKeyword[]; keyword: string; onKeyword: (term: string) => void; onRank: () => void;
   children: ReactNode;
 }) {
-  const top = useMemo(() => [...topics].sort((a, b) => b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex).slice(0, 5), [topics]);
+  const focusRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { focusRef.current?.focus(); }, [focusTopicId]);
+
   return <aside className="radar-rail" aria-label="热点、飙升词与关注词">
     <section className="feed-rail-panel">
-      <div className="feed-rail-head"><h2>{top.length > 0 && <span className="feed-rank-bars" aria-hidden="true">
-        {top.map(topic => <i key={topic.id} style={{ height: `${Math.max(2, topic.velocityScore * 0.16)}px` }} />)}
+      <div className="feed-rail-head"><h2>{topTopics.length > 0 && <span className="feed-rank-bars" aria-hidden="true">
+        {topTopics.map(topic => <i key={topic.id} style={{ height: `${Math.max(2, topic.velocityScore * 0.16)}px` }} />)}
       </span>}当前热点 <small>Top 5</small></h2>
         <button type="button" className="feed-rail-link" onClick={onRank} aria-label="查看完整飙升榜" title="查看完整飙升榜"><ArrowRight size={16} /></button>
       </div>
-      {top.length ? <ol className="feed-top-list">{top.map((topic, index) => <li key={topic.id}>
-        <button type="button" onClick={() => onOpen(topic)}>
-          <span className="feed-top-index">{String(index + 1).padStart(2, "0")}</span>
-          <span className="feed-top-title">{topic.title}</span><Score value={topic.velocityScore} />
-        </button>
-      </li>)}</ol> : <p className="feed-rail-empty">当前信源暂无热点。</p>}
+      {topTopics.length ? <ol className="feed-top-list">{topTopics.map((topic, index) => {
+        const status = savedStatuses.get(topic.id);
+        const multiPlatform = topic.sourceIds.length >= 2;
+        return <li key={topic.id}>
+          <button type="button" ref={topic.id === focusTopicId ? focusRef : undefined}
+            data-rail-topic-id={topic.id} aria-haspopup="dialog" onClick={() => onOpen(topic)}>
+            <span className="feed-top-index">{String(index + 1).padStart(2, "0")}</span>
+            <span>
+              <span className="feed-top-title">{topic.title}</span>
+              {(multiPlatform || status) && <span className="feed-top-meta">
+                {multiPlatform && <span title={topic.sourceIds.map(id => sources[id].name).join("、")}>{topic.sourceIds.length} 平台</span>}
+                {status && <WritingStatusBadge status={status} />}
+              </span>}
+            </span>
+            <Score value={topic.velocityScore} />
+          </button>
+        </li>;
+      })}</ol> : <p className="feed-rail-empty">当前信源暂无热点。</p>}
     </section>
     <section className="feed-rail-panel">
       <div className="feed-rail-head"><h2><span className="feed-hash" aria-hidden="true">#</span>跨平台飙升词</h2></div>
