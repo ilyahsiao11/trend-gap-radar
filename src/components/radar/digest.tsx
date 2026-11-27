@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { Bookmark, BookmarkCheck, CalendarDays, Check, ChevronRight, Copy, Download, FileText, Newspaper, TrendingUp } from "lucide-react";
 import type { DailyDigest, DigestTopic } from "@/lib/engine/reports";
 import { copyText } from "@/lib/client/clipboard";
-import { countSavedDigestTopics, digestExport, digestOverview, digestSocialBrief } from "@/lib/client/digest";
+import { countSavedDigestTopics, digestExport, digestGroupAction, digestOverview, digestSocialBrief } from "@/lib/client/digest";
 import { downloadMarkdown } from "@/lib/client/download";
 import { projectDigest } from "@/lib/client/filters";
 import { gapTypes } from "@/lib/client/gap-distribution";
@@ -68,6 +68,7 @@ function DigestDay({ report, filtered, savedStatuses, onOpen, onSave, onReset, s
   const copyAttempt = useRef(0);
   const [collapsed, setCollapsed] = useState<GapType[]>([]);
   const visibleTypes = selectedGap ? [selectedGap] : gapTypes;
+  const groupAction = digestGroupAction(visibleTypes, collapsed);
   const { filename, markdown } = digestExport(report, selectedGap);
   const brief = useMemo(() => digestSocialBrief(report, selectedGap), [report, selectedGap]);
   const overview = digestOverview(report);
@@ -131,6 +132,12 @@ function DigestDay({ report, filtered, savedStatuses, onOpen, onSave, onReset, s
           onOpen={onOpen} onSave={onSave} />
       ) : <p className="digest-unavailable">当前信源下没有当日头号趋势。</p>}
       {!top && !overview.gaps && filtered && <button className="digest-reset" onClick={onReset}>重置筛选</button>}
+      <div className="digest-groups-head">
+        <h2>分类选题</h2>
+        {groupAction && <button type="button" className="digest-toggle-all"
+          aria-controls={visibleTypes.map(type => `digest-group-${type}`).join(" ")}
+          onClick={() => setCollapsed(groupAction.nextCollapsed)}>{groupAction.label}</button>}
+      </div>
       <div className="digest-groups">
         {visibleTypes.map(type => {
           const entries = report.topGaps[type];
@@ -138,11 +145,11 @@ function DigestDay({ report, filtered, savedStatuses, onOpen, onSave, onReset, s
           const expanded = !collapsed.includes(type);
           const panelId = `digest-group-${type}`;
           return <section key={type} className="digest-group" aria-label={gapLabels[type]}>
-            <h2><button type="button" className="digest-group-toggle" aria-expanded={expanded} aria-controls={panelId}
+            <h3><button type="button" className="digest-group-toggle" aria-expanded={expanded} aria-controls={panelId}
               onClick={() => setCollapsed(current => current.includes(type) ? current.filter(gap => gap !== type) : [...current, type])}>
               <GapBadge type={type} /><span className="digest-group-count">{entries.length} 条{savedCount > 0 && ` · ${savedCount} 条已收藏`}</span>
               <ChevronRight size={14} aria-hidden="true" />
-            </button></h2>
+            </button></h3>
             <div id={panelId} hidden={!expanded}>
               {entries.length ? entries.map(entry => (
                 <DigestCard key={entry.id} entry={entry} date={report.date} gapType={type} status={savedStatuses.get(entry.id)}

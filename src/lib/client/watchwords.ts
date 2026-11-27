@@ -1,4 +1,5 @@
 import type { SurgingKeyword } from "../engine/reports";
+import { extractKeywords } from "../engine/keywords";
 import type { TopicCluster } from "../types";
 import { findLiteral } from "./literal-match";
 
@@ -20,7 +21,7 @@ export function addWatchword(words: string[], raw: string): WordList {
 }
 
 export function recommendWatchwords(keywords: readonly SurgingKeyword[]): string[] {
-  const ranked = keywords.filter(word => new Set(word.sourceIds).size >= 2)
+  const ranked = keywords.filter(word => new Set(word.sourceIds).size >= 2 && extractKeywords(word.term).length > 0)
     .sort((a, b) => b.averageVelocity - a.averageVelocity);
   let words: string[] = [];
   for (const { term } of ranked) {

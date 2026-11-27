@@ -1,6 +1,7 @@
 import type { RadarSnapshot } from "../radar";
 import type { DailyDigest } from "../engine/reports";
-import { renderDigest } from "../engine/reports";
+import { buildKeywords, renderDigest } from "../engine/reports";
+import { extractKeywords } from "../engine/keywords";
 import type { SourceHealth } from "../types";
 import { gapTypes } from "./gap-distribution";
 import { isSource, record, validCluster, validDigestTopic } from "./validation";
@@ -47,12 +48,18 @@ function fullDay(day: unknown): day is DailyDigest {
     && "timeZone" in day && typeof day.timeZone === "string";
 }
 
+function snapshotKeywords(data: SnapshotCore) {
+  // Older snapshots can have a filler term occupying a ranked slot. Refill it from the original posts.
+  return data.surgingKeywords.some(({ term }) => extractKeywords(term).length === 0)
+    ? buildKeywords(data.topics) : data.surgingKeywords;
+}
+
 export function parseRadarResponse(value: unknown): ClientRadarSnapshot | null {
   if (!record(value) || !validCore(value) || !fullDay(value.dailyDigest)
     || !Array.isArray(value.dailyDigests) || !value.dailyDigests.every(fullDay)) return null;
   // Pick only client-facing data, including every topic used by source and watchword filters.
-  const { topics, sourceHealth, surgingKeywords, fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests } = value;
-  return { topics, sourceHealth, surgingKeywords, fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests };
+  const { topics, sourceHealth, fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests } = value;
+  return { topics, sourceHealth, surgingKeywords: snapshotKeywords(value), fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests };
 }
 
 function cacheable(data: SnapshotCore) {
@@ -67,7 +74,7 @@ export function readRadarSnapshot(storage?: SnapshotStorage): ClientRadarSnapsho
     if (!record(value) || value.version !== version || !record(value.data) || !validCore(value.data)
       || !cacheable(value.data) || !Array.isArray(value.days) || !value.days.length || !value.days.every(validDay)) return null;
     const days = value.days.map(day => renderDigest(day.date, day.topTrend, day.topGaps));
-    return { ...value.data, dailyDigest: days[0], dailyDigests: days };
+    return { ...value.data, surgingKeywords: snapshotKeywords(value.data), dailyDigest: days[0], dailyDigests: days };
   } catch {
     return null;
   }

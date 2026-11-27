@@ -18,6 +18,7 @@ export function workspaceShortcut(event: ShortcutEvent, scope: ShortcutScope, li
   if (scope !== "page" && scope !== "control") return null;
   if (key === "?") return "show-help";
   if (key === "/") return "focus-search";
+  if (key === "r") return "refresh";
   if (/^[1-4]$/.test(key)) return shortcutViews[Number(key) - 1];
   if (!listView) return null;
   if (key === "j") return "cursor-next";

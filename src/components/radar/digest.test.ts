@@ -44,6 +44,17 @@ describe("digest reading and saving controls", () => {
     expect(html).not.toContain("条已收藏");
   });
 
+  it("connects the bulk action to the rendered category panels and omits it when filtered to one", () => {
+    const html = renderEdition(new Map());
+    const ids = [...html.matchAll(/class="digest-group-toggle" aria-expanded="true" aria-controls="([^"]+)"/g)]
+      .map(match => match[1]);
+    expect(ids).toHaveLength(4);
+    expect(html).toContain(`class="digest-toggle-all" aria-controls="${ids.join(" ")}">全部收起</button>`);
+    const filtered = renderEdition(new Map(), "tutorial");
+    expect(filtered).not.toContain('class="digest-toggle-all"');
+    expect(filtered.match(/class="digest-group-toggle"/g)).toHaveLength(1);
+  });
+
   it("shows the same status on the lead and group card with separate detail and save buttons", () => {
     const html = renderEdition(new Map([[guide.id, "drafting"]]));
     expect(html.match(/<\/button><button type="button" class="digest-save" aria-pressed="true"/g)).toHaveLength(2);

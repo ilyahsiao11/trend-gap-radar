@@ -29,6 +29,23 @@ function storage() {
 }
 
 describe("local SWR snapshot", () => {
+  it("rebuilds an older keywords list for both API and local snapshots using the original discussions", () => {
+    const oldPost = { ...source, title: "A fun Postgres app" };
+    const secondPost: SourceItem = { ...source, id: "v2ex:1", source: "v2ex", region: "cn", title: "免费 Postgres 应用" };
+    const legacy = {
+      ...snapshot, topics: [{ ...topic, primaryItem: oldPost, relatedItems: [secondPost],
+        sourceIds: ["devto", "v2ex"] as SourceItem["source"][], trendStatus: "rising" as const }],
+      surgingKeywords: [{ term: "fun", sourceIds: ["devto", "v2ex"] as SourceItem["source"][],
+        frequency: 2, averageVelocity: 90, category: "general" }],
+    };
+    const target = storage();
+    expect(writeRadarSnapshot(legacy, target)).toBe(true);
+    for (const data of [parseRadarResponse(legacy), readRadarSnapshot(target)]) {
+      expect(data?.surgingKeywords.map(word => word.term)).toEqual(["postgres"]);
+      expect(data?.topics).toEqual(legacy.topics);
+    }
+  });
+
   it("preserves RSS feed ranks across local restores and accepts snapshots predating the rank field", () => {
     const rssItem: SourceItem = { ...source, source: "sspai", region: "cn", points: 0, comments: 0 };
     const target = storage();

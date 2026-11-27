@@ -63,6 +63,13 @@ describe("watchword recommendations", () => {
       .toEqual(["独立开发"]);
   });
 
+  it("skips generic starter candidates without restricting words a user enters manually", () => {
+    const terms = ["fun", "app", "ＡＰＰＳ", "免费", "系统", "Claude", "编程语言", "codex"];
+    expect(recommendWatchwords(terms.map((term, index) => keyword(term, 90 - index))))
+      .toEqual(["Claude", "编程语言", "codex"]);
+    expect(addWatchword([], "app").words).toEqual(["app"]);
+  });
+
   it.each([
     { name: "an empty snapshot", words: [] },
     { name: "a snapshot with no eligible terms", words: [keyword(" ", 65), keyword("NAS", 60, ["v2ex"])] },

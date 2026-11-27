@@ -25,6 +25,17 @@ describe("workspace shortcuts", () => {
     }
   });
 
+  it("accepts a plain r from any tab, including from a focused button", () => {
+    const event = { ...plainKey, key: "r" };
+    for (const listView of [false, true]) {
+      expect(workspaceShortcut(event, "page", listView)).toBe("refresh");
+      expect(workspaceShortcut(event, "control", listView)).toBe("refresh");
+    }
+    for (const scope of ["search", "editor", "dialog", "detail"] as const) {
+      expect(workspaceShortcut(event, scope, true)).toBeNull();
+    }
+  });
+
   it.each([
     ["j", "cursor-next"], ["k", "cursor-previous"], ["Enter", "open-topic"],
     ["s", "toggle-save"], ["c", "copy-topic"],
@@ -89,6 +100,7 @@ describe("workspace shortcuts", () => {
       { ctrlKey: true }, { altKey: true }, { metaKey: true }, { shiftKey: true },
     ];
     for (const guard of guards) {
+      expect(workspaceShortcut({ ...plainKey, ...guard, key: "r" }, "page")).toBeNull();
       expect(workspaceShortcut({ ...plainKey, ...guard, key: "2" }, "page")).toBeNull();
       expect(workspaceShortcut({ ...plainKey, ...guard, key: "Escape" }, "search")).toBeNull();
     }

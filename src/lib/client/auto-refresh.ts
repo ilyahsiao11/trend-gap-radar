@@ -22,12 +22,14 @@ export function startRadarRefresh(page: Visibility, enabled: boolean, load: (for
     check();
   }
 
-  function request(force: boolean) {
-    if (disposed || page.hidden || pending) return;
+  function request(force: boolean): "started" | "busy" | undefined {
+    if (disposed || page.hidden) return;
+    if (pending) return "busy";
     cancelTimer();
     initial = false;
     pending = true;
     void load(force).then(settle, settle);
+    return "started";
   }
 
   function check() {

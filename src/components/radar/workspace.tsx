@@ -121,7 +121,7 @@ export function RadarWorkspace() {
   }, [navigate]);
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingSearch = useRef(false);
-  const { data, deltas, deltasReady, busy, error, cache, local, refresh, autoRefresh, setAutoRefresh } = useRadar();
+  const { data, deltas, deltasReady, busy, error, cache, local, refresh: requestRefresh, autoRefresh, setAutoRefresh } = useRadar();
   const library = useLibrary();
   const savedStatuses = useMemo(() => savedStatusesById(library.entries), [library.entries]);
   const hasPublished = library.entries.some(entry => entry.status === "published");
@@ -290,6 +290,10 @@ export function RadarWorkspace() {
   }
   function save(topic: IdeaTopic) { library.toggle(forStorage(topic)); }
   function note(topic: IdeaTopic, value:string) { library.setNote(forStorage(topic),value); }
+  function refresh() {
+    const result = requestRefresh();
+    if (result) setShortcutNotice({ text: result === "started" ? "已开始刷新信源" : "正在刷新信源…" });
+  }
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
     const target = event.target instanceof Element ? event.target : document.activeElement;
     const search = searchRef.current;
@@ -334,6 +338,9 @@ export function RadarWorkspace() {
         break;
       case "show-help":
         setHelpOpen(true);
+        break;
+      case "refresh":
+        refresh();
         break;
       case "blur-search":
         search?.blur();

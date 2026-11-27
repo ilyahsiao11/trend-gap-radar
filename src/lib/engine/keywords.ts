@@ -26,6 +26,15 @@ const stopWords = new Set(`
   buy buys bought buying sell sells selling digital entire bad worse full different
   let lets bit long short part current kind next
   problem problems deal deals story stories answer answers article articles
+  fun funny cool nice neat interesting exciting wow lol stuff happy love
+  fast faster fastest quick quicker slow slower smart smarter easier
+  app application applications web website websites site sites online world life
+  product products platform platforms service services feature features solution solutions
+  idea ideas option options version versions edition editions demo demos beta alpha pro plus
+  super ultra ultimate worst perfect powerful useful helpful handy available popular
+  try tried trying check checking look looks see seen say says said share shares shared go goes
+  run runs running open opens play playing create created write writing save saved fix fixed add added
+  modern instant live via mini thanks please etc example examples basically pretty simply quite especially
   的 了 和 与 或 及 以及 在 是 有 从 为 对 用 到 给 也 都 一个 一种 一款
   这个 这 那 个 新 如何 怎么 怎么用 怎样 什么 为什么 可以 是否 没有 有哪些
   大家 我 我们 你 你们 它 他 她 自己 想 请问 分享 体验 使用 学习 发布
@@ -36,6 +45,11 @@ const stopWords = new Set(`
   问题 东西 事情 感受 朋友 各位 个人 主要 一起
   发现 然后 但是 因为 所以 两个 已经 几个 有点 直接 非常 起来
   比如 方法 好用 相关 帮忙 讨论 大概 希望 看到 知道 各种
+  全新 免费 最新 支持 提供 应用 系统 功能 产品 平台 服务 版本 网站
+  轻松 快速 简单 高效 强大 全面 优秀 方便 便捷 不错 有趣 实用 热门 好玩
+  全部 更多 内容 方式 方案 选择 带来 包含 拥有 推出 上线 更新 升级 全网
+  实现 提升 打造 帮助 适合 软件
+  例如 能否 感兴趣 看看 了解 试试 不少 很多 一些 这么 那么 特别
 `.trim().split(/\s+/));
 
 const phrases: [RegExp, string][] = [
@@ -48,6 +62,7 @@ const phrases: [RegExp, string][] = [
   [/\b(?:open[ -]source)\b|开源/gu, 'opensource'],
   [/\bmachine[ -]?learning\b|机器学习/gu, 'ml'],
   [/\b(?:postgresql|postgres)\b/gu, 'postgres'],
+  [/\bgo(?=\s+(?:1\.\d+|language|compiler|runtime|toolchain|modules?)\b)|(?<=\b(?:using|written in|coded in) )go\b/gu, 'golang'],
   [/\b(?:kubernetes|k8s)\b/gu, 'kubernetes'],
   [/\b(?:retrieval[ -]augmented generation)\b|检索增强生成/gu, 'rag'],
   [/\b(?:fine[ -]?tun(?:e|es|ing|ed))\b|微调/gu, 'finetuning'],
@@ -137,7 +152,7 @@ export function extractKeywords(text: string): string[] {
 
 const categoryTerms: Record<string, string[]> = {
   ai: ['ai', 'llm', 'ml', 'rag', 'agent', 'mcp', 'claude', 'codex', 'chatgpt', 'openai', 'anthropic', 'gemini', 'deepseek', 'llama', 'finetuning', 'transformer', 'ollama', 'embedding', '推理', '神经网络'],
-  development: ['code', 'coding', '编程语言', 'programming', 'typescript', 'javascript', 'rust', 'python', 'nextjs', 'nodejs', 'git', 'github', 'react', 'api', 'kubernetes', 'architecture', 'database', 'postgres', 'docker', 'linux', 'developer', '编程', '编码', '编译', '源码', '开发', '服务器', '前端', '后端'],
+  development: ['code', 'coding', '编程语言', 'programming', 'typescript', 'javascript', 'rust', 'python', 'golang', 'nextjs', 'nodejs', 'git', 'github', 'react', 'api', 'kubernetes', 'architecture', 'database', 'postgres', 'docker', 'linux', 'developer', '编程', '编码', '编译', '源码', '开发', '服务器', '前端', '后端'],
   business: ['startup', 'pricing', 'revenue', 'business', 'founder', 'marketing', 'sales', 'saas', 'funding', '创业', '商业', '定价', '营销', '收入', '获客', '用户增长'],
   productivity: ['productivity', 'automation', 'notion', 'obsidian', 'note', 'calendar', 'task', '笔记', '效率', '日历', '待办', '阅读器'],
   technology: ['chip', 'hardware', 'iphone', 'android', 'apple', 'browser', 'windows', 'macos', 'privacy', '手机', '硬件', '隐私', '浏览器', '鸿蒙', '路由器', '显卡', '固态电池', '自动驾驶', 'raspberrypi', 'nvidia', 'ssd'],

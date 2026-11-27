@@ -27,9 +27,13 @@
 .digest-save { position: absolute; inset-inline-end: 12px; bottom: 14px; display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 1px 5px; background: transparent; border-radius: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .digest-lead + .digest-save { inset-inline-end: 18px; bottom: 20px; }
 .digest-save:hover, .digest-save[aria-pressed="true"] { color: var(--text); background: var(--soft); }
-.digest-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 20px; margin-top: 24px; align-items: start; }
+.digest-groups-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0 8px; }
+.digest-groups-head h2 { margin: 0; color: var(--text); font-size: 14px; font-weight: 650; }
+.digest-toggle-all { min-height: 28px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.digest-toggle-all:hover, .digest-toggle-all:focus-visible { color: var(--text); background: var(--soft); }
+.digest-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 20px; align-items: start; }
 .digest-group { border: 1px solid var(--line); border-radius: 7px; background: var(--card); overflow: hidden; min-width: 0; }
-.digest-group h2 { margin: 0; }
+.digest-group h3 { margin: 0; }
 .digest-group-toggle { display: flex; width: 100%; min-height: 43px; align-items: center; gap: 8px; padding: 10px 16px; background: var(--soft); color: var(--muted); }
 .digest-group-toggle:focus-visible { outline-offset: -3px; }
 .digest-group-toggle:hover, .digest-group-toggle:focus-visible { color: var(--text); }
@@ -49,7 +53,8 @@
   .digest-actions { display: grid; flex-basis: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .digest-actions .digest-copy { justify-content: center; }
   .digest-actions .rss-manual { grid-column: 1 / -1; }
-  .digest-groups { gap: 14px; margin-top: 16px; }
+  .digest-groups-head { margin-top: 16px; }
+  .digest-groups { gap: 14px; }
   .digest-lead { padding: 16px; }
   .digest-lead + .digest-save { inset-inline-end: 12px; bottom: 16px; }
 }

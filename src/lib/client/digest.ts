@@ -14,6 +14,14 @@ export function countSavedDigestTopics(group: readonly DigestTopic[], savedStatu
   return savedIds.size;
 }
 
+export function digestGroupAction(visible: readonly GapType[], collapsed: readonly GapType[]) {
+  if (visible.length < 2) return null;
+  const outside = collapsed.filter(type => !visible.includes(type));
+  return visible.some(type => !collapsed.includes(type))
+    ? { label: "全部收起", nextCollapsed: [...outside, ...visible] }
+    : { label: "全部展开", nextCollapsed: outside };
+}
+
 export function digestExport(report: DailyDigest, selected: GapType | null) {
   return {
     filename: `trendgap-digest-${report.date}.md`,

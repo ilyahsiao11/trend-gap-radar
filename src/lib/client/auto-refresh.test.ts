@@ -121,6 +121,19 @@ describe("radar refresh scheduling", () => {
     schedule.dispose();
   });
 
+  it("reports a manual refresh already in flight to either caller without starting or queuing another", async () => {
+    const load = vi.fn(async (_force: boolean) => {});
+    const schedule = startRadarRefresh(new Page(), false, load);
+    expect(schedule.refresh()).toBe("busy");
+    await Promise.resolve();
+    expect(schedule.refresh()).toBe("started");
+    expect(schedule.refresh()).toBe("busy");
+    await Promise.resolve();
+    expect(load.mock.calls).toEqual([[false], [true]]);
+    schedule.dispose();
+    expect(schedule.refresh()).toBeUndefined();
+  });
+
   it("leaves no timer or visibility listener after unmount with a request in flight", async () => {
     const page = new Page();
     const load = vi.fn(async () => {});

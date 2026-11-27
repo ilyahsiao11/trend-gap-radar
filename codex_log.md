@@ -643,3 +643,27 @@
 - **Picky PM Critique (Dispatched as Round 28)**:
   - In `desktop-light-watchwords.png`, generic filler words **`fun`** (`2 次`) and **`app`** (`5 次`) slipped through `src/lib/engine/keywords.ts` stopwords into Right Rail Surging Keywords and became the `#1` empty-state Watchlist starter chip (`+ fun`). Tightening the stopword filter will immediately raise signal quality across the Bubble Word Cloud, Surging Keywords, and Watchlist Starter Chips.
 - **Git Commit**: Committing Round 27 before dispatching Round 28.
+
+---
+
+## Round 28: Surging Keyword & Starter Chip Purity, Keyboard `r` Manual Refresh, and Daily Digest Expand/Collapse All
+
+- **Dispatched At**: 2026-11-28 01:12 CST
+- **Queued Message ID**: `01a21dfe-c42e-7062-b59b-bfb60682f0ce`
+- **Baseline Rollout Lines**: 8654
+- **Directive Summary**:
+  1. Tighten `stopWords` in `src/lib/engine/keywords.ts` to filter low-signal generic English/Chinese filler words (`fun`, `app`/`apps`, `web`, `site`, `world`, `cool`, `fast`, `smart`, `demo`, `beta`, `pro`, `全新`, `免费`, `最新`, `支持`, `提供`, `应用`, `系统`, etc.) without colliding with `categoryTerms`, `namedEntities`, `compounds`, or `冷启动+用户`.
+  2. Add `r` keyboard shortcut for manual radar refresh (ignoring input focus & modifier keys) and document in `?` shortcut help modal.
+  3. Add compact 1-click `全部收起` / `全部展开` toggle in `缺口日报` when 2+ gap category groups are visible.
+  4. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 28 Verification & Visual Review
+- **Completed At**: 2026-11-28 01:21 CST (Rollout line 9077, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (41/41 files, **593/593 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round28-qa/desktop-light-cloud.png` and `mobile-dark-digest.png`:
+    - Bubble Word Cloud & Right Rail Surging Keywords now surface 14 crisp high-signal entities (`ai`, `agent`, `google`, `claude`, `codex`, `gemini`, `编程语言`, `android`, `cloud`, `browser`, `code`, `windows`, `mcp`, `chatgpt`) with zero `fun`/`app` filler noise; Watchlist starter chips are now `编程语言`, `codex`, `gemini`, `mcp`.
+    - `r` manual refresh shortcut works cleanly with in-flight deduplication and `?` modal documentation.
+    - `缺口日报` `全部收起` / `全部展开` button aligns cleanly on desktop and 390px mobile.
+- **Git Commit**: Committing Round 28 before dispatching Round 29 (switching Codex directives & responses to Chinese per user preference).

@@ -98,7 +98,7 @@ export function Navigation(props: NavProps) {
         <span className="cache-state">{freshnessLabel()}</span>
         <time dateTime={data?.fetchedAt} title={fullStamp && "快照时间 " + fullStamp}>{stamp}</time>
       </div>
-      <button className="icon-control" onClick={onRefresh} disabled={busy} aria-label="手动刷新" title="重新抓取所有信源"><RefreshCw size={15} className={busy ? "refreshing" : ""}/></button>
+      <button className="icon-control" onClick={onRefresh} disabled={busy} aria-label="手动刷新" aria-keyshortcuts={mobile ? undefined : "r"} title="重新抓取所有信源"><RefreshCw size={15} className={busy ? "refreshing" : ""}/></button>
       <button className="auto-refresh" type="button" role="switch" aria-checked={props.autoRefresh}
         title="页面可见时，每 15 分钟自动刷新" onClick={() => props.onAutoRefresh(!props.autoRefresh)}>
         15 分钟自动刷新<span className="auto-track" aria-hidden="true" />
@@ -147,7 +147,7 @@ export function Navigation(props: NavProps) {
   </>;
   return <>
     <aside className="desktop-nav">{sidebar(false)}</aside>
-    <div className="mobile-bar"><button className="icon-control" aria-label="打开导航" onClick={()=>setOpen(true)}><Menu size={20}/></button><Brand/><button className="icon-control" onClick={onRefresh} disabled={busy} aria-label="手动刷新"><RefreshCw size={16} className={busy?"refreshing":""}/></button></div>
+    <div className="mobile-bar"><button className="icon-control" aria-label="打开导航" onClick={()=>setOpen(true)}><Menu size={20}/></button><Brand/><button className="icon-control" onClick={onRefresh} disabled={busy} aria-label="手动刷新" aria-keyshortcuts="r"><RefreshCw size={16} className={busy?"refreshing":""}/></button></div>
     {open && <dialog className="mobile-nav" ref={dialog} aria-label="导航与信源" onCancel={()=>setOpen(false)} onClick={e=>{if(e.target===e.currentTarget && e.clientX >= e.currentTarget.getBoundingClientRect().right)setOpen(false);}}>
       <div className="mobile-nav-body">{sidebar(true)}</div></dialog>}
   </>;

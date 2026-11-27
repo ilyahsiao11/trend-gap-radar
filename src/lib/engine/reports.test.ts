@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GapType, SourceItem, TopicCluster } from "../types";
 import { buildKeywords, buildReports, mergeDailyDigests } from "./reports";
-import { extractKeywords } from "./keywords";
+import { categorizeKeywords, extractKeywords } from "./keywords";
 import { summarizeTopic } from "./summary";
 
 const now = Date.parse("2026-11-27T16:30:00Z");
@@ -82,6 +82,44 @@ describe("heatmap and surging keywords", () => {
     expect(extractKeywords("觉得 最近 真的 需要 这些 方法")).toEqual([]);
     expect(extractKeywords("小红书上的具身智能机器人和固态电池")).toEqual(["小红书", "具身智能", "机器人", "固态电池"]);
     expect(extractKeywords("Huawei HarmonyOS on WeChat, 华为鸿蒙微信")).toEqual(["华为", "鸿蒙", "微信"]);
+  });
+
+  it.each([
+    "Ｆｕｎ app APPS web site sites world life cool nice fast smart modern instant quick live via",
+    "try trying tried run runs running open opens play playing check create created write writing share shared",
+    "save saved fix fixed add added demo beta pro mini plus super stuff thanks please etc",
+    "全新 免费 最新 简单 快速 轻松 支持 提供 实现 提升 带来 打造 帮助 适合 功能 内容 应用 网站 软件 系统 实用 更多 好玩",
+  ])("filters promotional headline boilerplate from %s", headline => {
+    expect(extractKeywords(headline)).toEqual([]);
+  });
+
+  it("keeps product names, category terms and compounds alongside filtered headline words", () => {
+    expect(extractKeywords("A fun app for Claude, Codex & MCP · smart APIs from Apple"))
+      .toEqual(["claude", "codex", "mcp", "api", "apple"]);
+    expect(extractKeywords("全新系统支持微信、鸿蒙和编程语言"))
+      .toEqual(["微信", "鸿蒙", "编程语言"]);
+    expect(extractKeywords("Open an Open-Source app via OpenRouter and OpenAI"))
+      .toEqual(["opensource", "openrouter", "openai"]);
+  });
+
+  it.each(["用户", "运营", "获客", "用户增长"])("keeps %s as an audience signal for a cold start", term => {
+    const keywords = extractKeywords(`冷启动 ${term}`);
+    expect(keywords).toEqual(["冷启动", term]);
+    expect(categorizeKeywords(keywords)).toBe("business");
+    expect(categorizeKeywords(extractKeywords("服务器 冷启动"))).toBe("development");
+  });
+
+  it("fills the surging list from substantive cross-platform terms even when both headlines repeat a promotion", () => {
+    const first = item("launch", "producthunt", "Fun apps: the cool new Codex beta");
+    const second = item("review", "v2ex", "免费的 Codex app 全新上线 fun");
+    expect(buildKeywords([cluster("launches", first, { relatedItems: [second] })]).map(word => word.term))
+      .toEqual(["codex"]);
+  });
+
+  it("separates explicit Go language mentions from the verb in an unrelated headline", () => {
+    expect(extractKeywords("Age Gating Rules Go into Effect")).not.toContain("go");
+    expect(extractKeywords("A Programming Language in Bhojpuri from Scratch Using Go")).toContain("golang");
+    expect(extractKeywords("Go compiler")).toContain("golang");
   });
 
   it("counts a term once per article across title, trusted tags and lead, and makes every counted article filterable", () => {

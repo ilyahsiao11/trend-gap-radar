@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderDigest, type DigestTopic } from "../engine/reports";
-import { countSavedDigestTopics, digestExport, digestOverview, digestSocialBrief } from "./digest";
+import { countSavedDigestTopics, digestExport, digestGroupAction, digestOverview, digestSocialBrief } from "./digest";
+import { gapTypes } from "./gap-distribution";
 import { downloadMarkdown } from "./download";
 import { projectDigest } from "./filters";
 import type { SavedStatuses } from "./library";
@@ -15,6 +16,26 @@ const tutorial: DigestTopic = {
 };
 const gap = { ...lead, gapScore: 70, gapReason: "核对价格变化" };
 const report = renderDigest(date, lead, { tutorial: [tutorial], alternative: [], pain_point: [gap], deep_dive: [] });
+
+describe("digest group controls", () => {
+  it("collapses every open group and offers to expand them all on the next click", () => {
+    const collapse = digestGroupAction(gapTypes, []);
+    expect(collapse).toEqual({ label: "全部收起", nextCollapsed: gapTypes });
+    expect(digestGroupAction(gapTypes, collapse!.nextCollapsed)).toEqual({ label: "全部展开", nextCollapsed: [] });
+  });
+
+  it("finishes collapsing a mixed selection and preserves groups outside the visible set", () => {
+    const visible = ["tutorial", "alternative"] as const;
+    const collapse = digestGroupAction(visible, ["tutorial", "deep_dive"]);
+    expect(collapse).toEqual({ label: "全部收起", nextCollapsed: ["deep_dive", ...visible] });
+    expect(digestGroupAction(visible, collapse!.nextCollapsed)).toEqual({ label: "全部展开", nextCollapsed: ["deep_dive"] });
+  });
+
+  it("omits bulk actions for zero or one visible group", () => {
+    expect(digestGroupAction([], [])).toBeNull();
+    expect(digestGroupAction(["pain_point"], ["pain_point"])).toBeNull();
+  });
+});
 
 describe("saved topics by digest group", () => {
   const statuses: SavedStatuses = new Map([[lead.id, "planned"], [tutorial.id, "drafting"], ["outside", "published"]]);
