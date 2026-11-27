@@ -742,3 +742,29 @@
   2. Generic Chinese headline fillers (`做了`, `公司`, `看不到`, `回应`, `事件`, `网友`, etc.) from the new CN platforms leaked into Right Rail Surging Keywords — tighten Chinese stopwords in `src/lib/engine/keywords.ts`.
   3. On rank/heat-based platforms (`douyin`, `zhihu`) where `points === 0`, showing `👍 0` in the card footer looks awkward — display platform heat or omit meaningless `👍 0` when zero.
 - **Git Commit**: Committing Round 31 and restarting local preview server before dispatching Round 32.
+
+---
+
+## Round 32: Chinese Platform Semantic Polish (Zhihu Gap Classifier, CN Headline Stopwords & Rank-Platform Heat Footer)
+
+- **Dispatched At**: 2026-11-28 02:18 CST
+- **Queued Message ID**: `01a21e3b-5bda-7ba1-ac56-d774716d341e`
+- **Baseline Rollout Lines**: 9946
+- **Directive Summary** (dispatched in Chinese):
+  1. Exclude Zhihu opinion/evaluation idioms (`如何评价`/`如何看待`/`怎么评价`/`怎么看待` etc.) from `tutorial` (`求教程`) in `src/lib/engine/gaps.ts`, routing to `deep_dive` or `pain_point` (when crisis/defect keywords appear) with natural Chinese editorial angles.
+  2. Tighten Chinese headline stopwords in `src/lib/engine/keywords.ts` to filter low-signal news/hot-search fillers (`做了`, `公司`, `看不到`, `回应`, `事件`, `网友`, etc.) without colliding with protected vocabularies.
+  3. Upgrade card footer engagement display for rank/heat-based platforms (`douyin`, `zhihu`): show platform heat (e.g. `1,163 万热度`) instead of meaningless `👍 0` when `points === 0`, and omit zero-only engagement counters cleanly.
+  4. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and live Chrome light/dark/mobile checks.
+
+
+### Round 32 Verification & Visual Critique
+- **Completed At**: 2026-11-28 02:37 CST (Rollout line 10272, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (45/45 files, **722/722 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round32-qa/desktop-light-zhihu-incident.png` and `mobile-dark-douyin-stream.png`:
+    - Zhihu's 7 「如何评价／如何看待」 items now classify cleanly as **6 深度科普 + 1 痛点吐槽, 0 求教程**; 「尊界 V800 刹车踏板支架断裂」 renders natural editorial copy (`缺口 88`, `446 万热度`, `💬 135`).
+    - Douyin top card shows `1,110.5 万热度` cleanly with zero-likes/zero-comments hidden; Chinese surging keywords & word cloud are 100% free of `做了`/`公司`/`看不到` noise.
+- **Picky PM Critique (Dispatched as Round 33)**:
+  1. In `mobile-dark-douyin-stream.png`, `稀土掘金` cards show `· 时间未知` because Juejin's hot-rank API returns `ctime: 0` — replace `时间未知` with `实时热榜` (or omit when `publishedAt` is null) so no card displays an awkward "时间未知".
+  2. Further enrich Chinese mainstream & tech coverage by adding **百度热搜 (`baidu`)** and **IT之家 (`ithome`)** (both verified HTTP 200 public endpoints), bringing TrendGap Radar to **12 live sources (4 overseas + 8 CN)** for even stronger cross-platform Chinese & Overseas-vs-CN resonance.
+- **Git Commit**: Committing Round 32 and restarting local preview server before dispatching Round 33.

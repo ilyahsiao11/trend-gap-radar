@@ -90,6 +90,7 @@ describe("local SWR snapshot", () => {
 
   it.each([
     ["version", 1],
+    ["version", 2],
     ["version", 90],
     ["data.sourceHealth.0.source", "unknown"],
     ["data.checkedAt", "invalid"],

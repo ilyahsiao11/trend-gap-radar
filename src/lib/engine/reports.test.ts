@@ -116,6 +116,31 @@ describe("heatmap and surging keywords", () => {
       .toEqual(["codex"]);
   });
 
+  it.each([
+    "做了 看不到 回应 事件 官方 网友 公司 宣布 正式 开始 成为 出现 发生 表示 曝光",
+    "到底 究竟 背后 原因 真相 影响 变化 趋势 建议 总结 盘点 评测",
+    "近日 刚刚 突然 终于 正在 未来 第一 第二",
+  ])("drops newsroom and trending-list boilerplate from %s", headline => {
+    expect(extractKeywords(headline)).toEqual([]);
+  });
+
+  it("preserves the subject adjacent to generic company names, actions and chart wording", () => {
+    expect(extractKeywords("看不到华为芯片，苹果公司宣布正式开始评测固态电池"))
+      .toEqual(["华为", "芯片", "apple", "固态电池"]);
+    expect(extractKeywords("程序员做了一个微信小程序")).toEqual(["程序员", "微信", "小程序"]);
+    const audience = extractKeywords("公司开始冷启动，网友建议关注用户增长");
+    expect(audience).toContain("冷启动");
+    expect(audience).toContain("用户增长");
+    expect(categorizeKeywords(audience)).toBe("business");
+  });
+
+  it("ranks a shared topic without promoting the question framing from Chinese charts", () => {
+    const first = item("reviews", "zhihu", "如何看待公司回应？网友做了鸿蒙评测，看不到影响");
+    const second = item("chart", "douyin", "公司正式回应：网友做了鸿蒙评测，看不到原因");
+    expect(buildKeywords([cluster("reviews", first), cluster("chart", second)]))
+      .toEqual([expect.objectContaining({ term: "鸿蒙", frequency: 2, sourceIds: ["douyin", "zhihu"] })]);
+  });
+
   it("separates explicit Go language mentions from the verb in an unrelated headline", () => {
     expect(extractKeywords("Age Gating Rules Go into Effect")).not.toContain("go");
     expect(extractKeywords("A Programming Language in Bhojpuri from Scratch Using Go")).toContain("golang");
@@ -220,5 +245,15 @@ describe("daily digest", () => {
     const merged = mergeDailyDigests(old, current, [revised]);
     expect(merged.topTrend).toEqual(current.topTrend);
     expect(merged.topGaps.tutorial).toEqual(current.topGaps.tutorial);
+  });
+
+  it("refreshes an observed editorial pitch from the previous Chinese discussion rules even if its category stays the same", () => {
+    const old = buildReports([{ ...gaps[0], gapType: "deep_dive", gapScore: 92, gapReason: "旧版原理拆解" }], now).dailyDigest;
+    old.topGaps.deep_dive[0].snapshot!.scoringVersion = 4;
+    const revised = { ...gaps[0], gapType: "deep_dive" as const, gapScore: 80, gapReason: "回查原始材料，解释判断依据。" };
+    const current = buildReports([revised], now + 900_000).dailyDigest;
+    const merged = mergeDailyDigests(old, current, [revised]);
+    expect(merged.topGaps.deep_dive).toEqual(current.topGaps.deep_dive);
+    expect(merged.markdown).not.toContain("旧版原理拆解");
   });
 });

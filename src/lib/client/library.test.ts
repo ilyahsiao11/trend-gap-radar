@@ -263,6 +263,24 @@ describe("library Markdown brief", () => {
 });
 
 describe("creator outlines", () => {
+  it("structures a reported failure around responses, evidence and impact", () => {
+    const steps = contentOutline({ ...live, title: "如何评价懂车帝最新回应“尊界 V800 刹车踏板支架断裂”事件？",
+      gapType: "pain_point", sourceIds: ["zhihu", "douyin"] });
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toContain("尊界 V800 刹车踏板支架断裂");
+    expect(steps[1]).toContain("2 个社区");
+    expect(steps[2]).toContain("影响");
+    expect(steps.join(" ")).not.toMatch(/上手|教程|演示操作|如何评价/u);
+  });
+
+  it("uses source material and viewpoints to outline an interpretation question", () => {
+    const steps = contentOutline({ ...live, title: "如何理解纯电 718 的电池布局？", gapType: "deep_dive" });
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toContain("「纯电 718 的电池布局」");
+    expect(steps[1]).toContain("回查");
+    expect(steps[2]).toContain("证据");
+  });
+
   it.each([
     ["tutorial", "最小样例"],
     ["alternative", "候选方案"],

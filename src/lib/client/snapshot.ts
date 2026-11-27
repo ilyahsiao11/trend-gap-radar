@@ -7,7 +7,8 @@ import { gapTypes } from "./gap-distribution";
 import { isSource, record, validCluster, validDigestTopic } from "./validation";
 
 export const snapshotKey = "trendgap.radar.snapshot";
-const version = 2;
+// Pre-v3 snapshots can still label Chinese discussion questions as tutorials.
+const version = 3;
 // localStorage measures UTF-16 code units. Leave space for the user's saved briefs.
 const maxCharacters = 750_000;
 type SnapshotStorage = Pick<Storage, "getItem" | "setItem">;

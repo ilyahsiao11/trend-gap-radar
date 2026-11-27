@@ -1,12 +1,74 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { defaultRankingSort } from "@/lib/client/filters";
 import { highlightTerms } from "@/lib/client/highlight";
 import type { SavedStatuses } from "@/lib/client/library";
 import { summarizeTopic } from "@/lib/engine/summary";
 import type { SourceItem, TopicCluster } from "@/lib/types";
 import { Feed, Ranking, RightRail } from "./feed";
+
+describe("native chart heat in the featured footer", () => {
+  const chart: SourceItem = {
+    id: "question", title: "行业讨论", source: "zhihu", region: "cn", publishedAt: null,
+    url: "https://www.zhihu.com/question/123", points: 0, comments: 134, heatValue: 11_630_000,
+    description: "", tags: [],
+  };
+  const douyin: SourceItem = { ...chart, id: "douyin", source: "douyin", heatValue: 11_200_000, comments: 0 };
+  function footer(...items: SourceItem[]) {
+    const html = renderToStaticMarkup(createElement(Feed, {
+      topics: [summarizeTopic("chart", items, 0)], cursor: null, deltas: new Map(), savedStatuses: new Map(),
+      highlights: highlightTerms("", "", null, []), onOpen: vi.fn(), onSave: vi.fn(),
+    }));
+    return html.match(/<footer class="feed-card-foot">([\s\S]+?)<\/footer>/)![1];
+  }
+
+  it("shows Zhihu's reported heat plus answers and omits the zero vote count", () => {
+    const html = footer(chart);
+    expect(html).toContain('title="知乎热榜 · 平台热度 11,630,000">1,163 万热度');
+    expect(html).toContain('aria-label="回答或评论 134"');
+    expect(html).not.toContain("获赞");
+  });
+
+  it("retains only native heat for a Douyin item without votes or replies", () => {
+    const html = footer(douyin);
+    expect(html).toContain("1,120 万热度");
+    expect(html).not.toContain("获赞");
+    expect(html).not.toContain("评论");
+  });
+
+  it.each([[0], [undefined]])("omits unavailable chart metrics at heat %s", (heatValue) => {
+    expect(footer({ ...douyin, heatValue })).not.toContain('class="feed-interaction"');
+    expect(footer({ ...chart, heatValue })).toContain('aria-label="回答或评论 134"');
+  });
+
+  it.each([[8_000, "8,000 热度"], [25_000, "2.5 万热度"], [150_000_000, "1.5 亿热度"]])(
+    "formats heat %i in Chinese units", (heatValue, label) => {
+      expect(footer({ ...chart, heatValue })).toContain(label);
+    },
+  );
+
+  it("uses a single attributable heat reading for a cross-platform topic", () => {
+    const both = footer(chart, douyin);
+    expect(both).toContain("1,163 万热度");
+    expect(both).not.toContain("2,283 万热度");
+    const byRelatedSource = footer({ ...chart, heatValue: undefined }, douyin);
+    expect(byRelatedSource).toContain(">抖音热榜 1,120 万热度");
+  });
+
+  it("preserves actual votes and combines replies when another platform reports engagement", () => {
+    const html = footer(chart, { ...douyin, source: "bilibili", points: 80, comments: 5, heatValue: undefined });
+    expect(html).toContain('aria-label="获赞 80"');
+    expect(html).toContain('aria-label="回答或评论 139"');
+    expect(html).not.toContain("平台热度");
+  });
+
+  it("preserves observed zero votes and replies for ordinary discussion sources", () => {
+    const html = footer({ ...douyin, source: "v2ex", heatValue: undefined });
+    expect(html).toContain('aria-label="获赞 0"');
+    expect(html).toContain('aria-label="评论 0"');
+  });
+});
 
 it("shows the saved topic's status in both lists and leaves a matching unsaved title unmarked", () => {
   const savedStatuses: SavedStatuses = new Map([["saved", "drafting"]]);

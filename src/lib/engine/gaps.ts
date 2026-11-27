@@ -1,4 +1,5 @@
 import type { GapType, SourceItem } from '../types';
+import { discussionPrompt, discussionQuestion, discussionSubject } from './discussion-question';
 
 export const HIGH_GAP_SCORE = 60;
 
@@ -11,6 +12,11 @@ const informationalFraming = /^(?:how[ -]to|how (?:do|can|should) (?:i|we|you)|h
 const sentimentStrength = 15;
 const frustration = /\b(?:got(?:ten)? (?:so |really )?bad|(?<!or )worse|sucks|annoying|bloated|frustrat(?:ed|ing|ion)|hate|struggl(?:e[ds]?|ing)|unusable|dumbed down)\b|吐槽|难用|不好用|痛点|劝退|失望|越来越差/iu;
 const recommendation = /好用|易用|推荐|值得买/u;
+const reportedIncident = /(?<!岩石|地层|地壳|板块)断裂(?!力学|韧性|构造|带|面)|翻车(?!鱼|机)|维权|暴跌|故障(?!率|树|模型)|崩了|难用|踩坑|被坑|坑人|坑钱|(?:很|真|太|有点|是个|这么)坑|(?:产品|收费|条款|套餐)的坑|[“「]坑[”」]/u;
+
+function proceduralQuestion(text: string) {
+  return text.split(discussionPrompt).join(' ').match(/\b(?:how[ -]to|how (?:do|can|should) (?:i|we|you)|step[ -]by[ -]step)\b|怎么(?:用|做|学|写|装|修|调|改|搭建|配置|部署|解决|设置|实现|安装|使用|操作|处理)|如何(?=\s*[\p{L}\d])/iu);
+}
 
 function sentiment(text: string) {
   // “不会让你失望” is an endorsement. Keep any separate complaint in the same sentence.
@@ -50,19 +56,21 @@ const gapRules: Record<GapType, Rule[]> = {
     [eitherOr, 12, true],
   ],
   pain_point: [
+    [text => discussionQuestion(text) ? text.match(reportedIncident) : null, 22, true],
     [productFriction, 16],
     [/\b(?:too (?:expensive|costly)|overpriced|unaffordable|(?:pric(?:e|es|ing)|costs?) (?:hikes?|surges?|increases?|went up|keeps? (?:rising|going up)|(?:is |are )?(?:excessive|unreasonable|too high)|(?:has |have )?(?:doubled|skyrocketed)))\b|太贵|贵得离谱|涨价|买不起|用不起/iu, 17],
     [sentiment, sentimentStrength],
     [/\b(?:broken|failed|fails? to|keeps? (?:crashing|failing)|doesn['’]?t work)\b|踩坑|崩(?:了|溃)|用不了|(?:一直|总是|反复)报错/iu, 16],
   ],
   deep_dive: [
+    [discussionQuestion, 14, true],
     [/\b(?:explain(?:ed|er)?|eli5|how (?:does|do|did).{1,75}?work(?=\s*(?:[?？.!]|$)))\b|原理|科普/iu, 15],
     [/\bwhy\b(?!\s+do you (?:like|love|enjoy)\b)|为什么|为何/iu, 11],
     [/\b(?:architectur(?:e|al)|deep[ -]dive|internals|under the hood)\b|架构|深度(?:解析|解读|剖析|分析)|拆解/iu, 13],
   ],
   tutorial: [
     [/不求人|(?:免费|轻松)搞定|手把手|保姆级|一文搞懂/u, 16],
-    [/\b(?:how[ -]to|how (?:do|can|should) (?:i|we|you)|step[ -]by[ -]step)\b|怎么(?:用|做|学|写|装|修|调|改|搭建|配置|部署|解决|设置|实现|安装|使用|操作|处理)|如何/iu, 13],
+    [proceduralQuestion, 13],
     [/\b(?:guides?|tutorials?|walkthrough|getting started)\b|教程|实战|入门|指南/iu, 12],
     [/\bworkflows?\b|工作流/iu, 9],
   ],
@@ -116,6 +124,13 @@ function comparisonHeadline(title: string): string | undefined {
 
 function proposeTopic(type: GapType, item: SourceItem, clue: string): string {
   const title = cleanTitle(item.title);
+  const discussion = discussionSubject(title);
+  if (discussion && type === 'pain_point') {
+    return `从「${discussion}」切入，按时间核对当事人的反馈与公开回应，梳理哪些影响已有证据、哪些细节仍待证实。`;
+  }
+  if (discussion && type === 'deep_dive') {
+    return `围绕「${discussion}」写一篇背景解读。挑出讨论中一个具体判断，回到原始材料，讲清这个判断的依据和成立条件。`;
+  }
   const subject = subjectFromTitle(title);
   if (type === 'alternative') {
     const migration = title.match(/从\s*(.+?)\s*(?:弃坑)?(?:转到|换到|换成)\s*(.+)$/u)
@@ -212,6 +227,7 @@ export function classifyGap(items: SourceItem[]): GapAssessment {
     let bestItem: SourceItem | undefined;
     let clue = '';
     for (const item of items) {
+      if ((type === 'tutorial' || type === 'alternative') && discussionQuestion(item.title)) continue;
       const rules = gapRules[type];
       const title = evidence(rules, item.title, true);
       const excerpt = item.description.slice(0, 500).replace(item.title, '');

@@ -1,4 +1,5 @@
 import type { IdeaTopic } from "./model";
+import { discussionSubject } from "../engine/discussion-question";
 
 export function contentOutline(topic: IdeaTopic): readonly string[] {
   if (!topic.gapType) return [];
@@ -8,6 +9,17 @@ export function contentOutline(topic: IdeaTopic): readonly string[] {
   const subject = characters.length > 76 ? characters.slice(0, 75).join("").trimEnd() + "…" : title;
   const communityCount = new Set(topic.sourceIds).size;
   const threads = communityCount > 1 ? `这 ${communityCount} 个社区的原帖` : "原帖";
+  const discussion = discussionSubject(title);
+  if (discussion && topic.gapType === "pain_point") return [
+    `围绕「${discussion}」列一条时间线，注明最早的反馈与随后公开的回应。`,
+    `对照${threads}与一手材料，逐项区分已核实的事实、当事方说法和未决问题。`,
+    "说明哪些人可能受到影响，并列出还需追踪的证据或处理进展。",
+  ];
+  if (discussion && topic.gapType === "deep_dive") return [
+    `从「${discussion}」中的一个具体问题讲起，交代读者理解它所需的背景。`,
+    `从${threads}选取有代表性的观点，回查各自引用的资料和判断标准。`,
+    "用一个具体例子解释不同判断为何出现，指出现有证据能支持的结论。",
+  ];
 
   switch (topic.gapType) {
     case "tutorial": return [

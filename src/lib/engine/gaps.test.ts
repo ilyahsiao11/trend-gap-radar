@@ -10,6 +10,52 @@ function post(title: string, overrides: Partial<SourceItem> = {}): SourceItem {
   };
 }
 
+describe('Chinese discussion headlines', () => {
+  const headline = '如何评价懂车帝最新回应“尊界 V800 刹车踏板支架断裂”事件：公司内部仍在等待相关结果？';
+  const zhihu = (title: string, description = '') => classifyGap([post(title, { source: 'zhihu', comments: 134, description })]);
+
+  it('treats the V800 question as a reported incident and proposes checking the evidence', () => {
+    const result = zhihu(headline, '这次测试备受关注。');
+    expect(result.gapType).toBe('pain_point');
+    expect(result.gapScore).toBeGreaterThanOrEqual(HIGH_GAP_SCORE);
+    expect(result.gapReason).toContain('「尊界 V800 刹车踏板支架断裂」');
+    expect(result.gapReason).toMatch(/公开回应.*证据/u);
+    expect(result.gapReason).not.toMatch(/上手|教程|如何评价|复现故障/u);
+  });
+
+  it.each(['如何评价', '如何看待', '怎么评价', '怎么看待', '怎样评价', '怎样看待', '怎么理解', '如何理解'])(
+    'interprets %s as an editorial question even with tutorial vocabulary in the excerpt', phrase => {
+      const result = zhihu(`${phrase}纯电 718 的电池布局？`, '入门教程里展示了如何读取电池的运行数据。');
+      expect(result.gapType).toBe('deep_dive');
+      expect(result.gapReason).toContain('「纯电 718 的电池布局」');
+      expect(result.gapReason).not.toMatch(/教程|上手/u);
+    });
+
+  it.each(['刹车踏板断裂', '新品发布翻车', '消费者集体维权', '订单量暴跌', '支付系统又崩了', '新版客户端难用', '消费者被坑'])(
+    'recognizes the complaint in %s', issue => expect(zhihu(`如何看待${issue}？`).gapType).toBe('pain_point'));
+
+  it('uses the preceding news when a follow-up refers back to it', () => {
+    const result = zhihu('研究院发布宜居城市榜单，怎样看待这份榜单？你心中的宜居城市是哪些？');
+    expect(result.gapType).toBe('deep_dive');
+    expect(result.gapReason).toContain('「研究院发布宜居城市榜单」');
+  });
+
+  it('keeps the subject introduced by a pronoun when there is no preceding news clause', () => {
+    expect(zhihu('你如何评价这款新芯片？').gapReason).toContain('「这款新芯片」');
+  });
+
+  it('preserves geology, procedural requests and incidental mentions of discussion prompts', () => {
+    expect(zhihu('如何理解月球陨石坑的形成原理？').gapType).toBe('deep_dive');
+    expect(zhihu('如何理解岩石断裂力学？').gapType).toBe('deep_dive');
+    expect(zhihu('如何看待珠峰上的天坑？').gapType).toBe('deep_dive');
+    expect(zhihu('如何理解翻车鱼的生活习性？').gapType).toBe('deep_dive');
+    expect(zhihu('女生如何练背以及肩膀？').gapType).toBe('tutorial');
+    expect(zhihu('如何解读编译器报错？').gapType).toBe('tutorial');
+    expect(zhihu('如何在首页屏蔽「如何评价」类标题？').gapType).toBe('tutorial');
+    expect(zhihu('每周读者来信', '大家在讨论如何评价这款产品。').gapType).toBeNull();
+  });
+});
+
 describe('SSPAI editorial headlines', () => {
   function review(title: string, description = '') {
     return classifyGap([post(title, { source: 'sspai', description })]);

@@ -50,6 +50,11 @@ const stopWords = new Set(`
   全部 更多 内容 方式 方案 选择 带来 包含 拥有 推出 上线 更新 升级 全网
   实现 提升 打造 帮助 适合 软件
   例如 能否 感兴趣 看看 了解 试试 不少 很多 一些 这么 那么 特别
+  做了 看不到 回应 事件 官方 网友 公司 宣布 正式 开始 成为 出现 发生 表示 曝光
+  到底 究竟 背后 原因 真相 影响 变化 趋势 建议 总结 盘点 评测
+  近日 刚刚 突然 终于 正在 未来 第一 第二
+  看待 评价 为何 哪些 公开 内部 结果 如果 才能 我把 有了 加了 最后
+  一张 所有 欢迎 是不是 不如 真实 文章 成熟 周末
 `.trim().split(/\s+/));
 
 const phrases: [RegExp, string][] = [
@@ -125,7 +130,7 @@ export function* keywordAliasRanges(text: string, keyword: string): Generator<re
 
 const chineseSegments = new Intl.Segmenter('zh-CN', { granularity: 'word' });
 // Keep established compounds intact when ICU would split them into generic syllables.
-const compounds = new Set('固态电池 具身智能 编程语言 机器人 小红书 支付宝 路由器 自动驾驶 显卡 芯片 充电桩 大疆 鸿蒙 小米 微信 华为 飞书 服务器 阅读器 冷启动 获客 用户增长'.split(' '));
+const compounds = new Set('固态电池 具身智能 编程语言 机器人 小红书 支付宝 路由器 自动驾驶 显卡 芯片 充电桩 大疆 鸿蒙 小米 微信 华为 飞书 服务器 阅读器 冷启动 获客 用户增长 小程序 程序员'.split(' '));
 const compoundBoundary = new RegExp('(' + [...compounds].join('|') + ')', 'gu');
 
 export function extractKeywords(text: string): string[] {

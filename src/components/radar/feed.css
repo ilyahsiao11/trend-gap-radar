@@ -128,6 +128,7 @@
   font-variant-numeric: tabular-nums;
 }
 .feed-coverage, .feed-interaction, .feed-save, .feed-rank-sources { gap: 5px; }
+.feed-interaction { white-space: nowrap; }
 .feed-dots { display: inline-flex; align-items: center; gap: 3px; }
 .feed-dot {
   display: block; height: 8px; width: 8px; border-radius: 50%;

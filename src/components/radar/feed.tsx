@@ -21,6 +21,7 @@ import "./feed.css";
 export { categoryLabels };
 const gapIcons = { tutorial: BookOpen, alternative: GitCompareArrows, pain_point: TriangleAlert, deep_dive: Layers };
 const numberFormat = new Intl.NumberFormat("zh-CN");
+const heatFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric", timeZone: "Asia/Shanghai" });
 const pageSize = 24;
 
@@ -133,6 +134,33 @@ export function HighlightedText({ text, terms }: { text: string; terms: Highligh
     part.matched ? <mark className="radar-highlight" key={index}>{part.text}</mark> : part.text);
 }
 
+function heatLabel(value: number) {
+  if (value >= 100_000_000) return `${heatFormat.format(value / 100_000_000)} 亿热度`;
+  if (value >= 10_000) return `${heatFormat.format(value / 10_000)} 万热度`;
+  return `${numberFormat.format(value)} 热度`;
+}
+
+function CardInteractions({ topic }: { topic: TopicCluster }) {
+  const items = [topic.primaryItem, ...topic.relatedItems];
+  const { points, comments } = items.reduce((sum, item) => ({
+    points: sum.points + item.points, comments: sum.comments + item.comments,
+  }), { points: 0, comments: 0 });
+  const chartsOnly = items.every(item => item.source === "douyin" || item.source === "zhihu");
+  // Each publisher defines its own index. Prefer the primary item's reading when available.
+  const heatItem = points === 0 ? items.find(item => (item.heatValue ?? 0) > 0) : undefined;
+  const repliesLabel = topic.sourceIds.includes("zhihu") ? "回答或评论" : "评论";
+  return <>
+    {heatItem?.heatValue !== undefined
+      ? <span className="feed-interaction" title={`${sources[heatItem.source].name} · 平台热度 ${numberFormat.format(heatItem.heatValue)}`}>
+        {heatItem.source !== topic.primaryItem.source && `${sources[heatItem.source].name} `}{heatLabel(heatItem.heatValue)}
+      </span>
+      : (points > 0 || !chartsOnly) && <span className="feed-interaction" aria-label={`获赞 ${points}`}
+        title="已采集的赞数"><ThumbsUp size={13} />{numberFormat.format(points)}</span>}
+    {(comments > 0 || !chartsOnly) && <span className="feed-interaction" aria-label={`${repliesLabel} ${comments}`}
+      title={`已采集的${repliesLabel}数`}><MessageSquare size={13} />{numberFormat.format(comments)}</span>}
+  </>;
+}
+
 function TopicCard({ topic, delta, status, highlights, onOpen, onSave, cursorRef }: {
   topic: TopicCluster; status?: WritingStatus; highlights: HighlightTerms; onOpen: TopicAction; onSave: TopicAction;
   delta?: TopicDelta;
@@ -142,9 +170,6 @@ function TopicCard({ topic, delta, status, highlights, onOpen, onSave, cursorRef
   const saveLabel = saveButtonLabel(status);
   const saveAction = status ? `已收藏 · ${statusLabels[status]}，从选题库移除` : "收藏到选题库";
   const summary = compactSummary(topic);
-  const totals = [primary, ...topic.relatedItems].reduce((sum, item) => ({
-    points: sum.points + item.points, comments: sum.comments + item.comments,
-  }), { points: 0, comments: 0 });
   function openFromSurface(event: MouseEvent<HTMLElement>) {
     if ((event.target as Element).closest("button, a, details") || window.getSelection()?.toString()) return;
     onOpen(topic);
@@ -171,8 +196,7 @@ function TopicCard({ topic, delta, status, highlights, onOpen, onSave, cursorRef
     {topic.relatedItems.length > 0 && <RelatedDiscussion topic={topic} />}
     <footer className="feed-card-foot">
       <span className="feed-coverage" title="覆盖平台"><SourceDots ids={topic.sourceIds} />{topic.sourceIds.length} 个平台</span>
-      <span className="feed-interaction" aria-label={`获赞 ${totals.points}`} title="已采集的赞数"><ThumbsUp size={13} />{numberFormat.format(totals.points)}</span>
-      <span className="feed-interaction" aria-label={`评论 ${totals.comments}`} title="已采集的评论数"><MessageSquare size={13} />{numberFormat.format(totals.comments)}</span>
+      <CardInteractions topic={topic} />
       <div className="feed-card-actions">
         <CopyTopic topic={topic} />
         <button className="feed-save" type="button" onClick={() => onSave(topic)} aria-pressed={!!status}
