@@ -11,6 +11,7 @@ import type { SurgingKeyword } from "@/lib/engine/reports";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import type { TopicDelta, TopicDeltas } from "@/lib/client/deltas";
 import { nextRankingSort, type RankingSort, type RankingSortKey } from "@/lib/client/filters";
+import { saveButtonLabel, statusLabels, type SavedStatuses, type WritingStatus } from "@/lib/client/library";
 import { discussionLabel, discussionUrl, gapLabels, trendLabels } from "@/lib/client/model";
 import { splitHighlights, type HighlightTerms } from "@/lib/client/highlight";
 import { CopyTopic } from "./copy-topic";
@@ -46,6 +47,11 @@ export function GapBadge({ type }: { type: GapType }) {
 
 function NewBadge() {
   return <span className="feed-new" role="img" aria-label="新上榜" title="新上榜">新</span>;
+}
+
+export function WritingStatusBadge({ status }: { status: WritingStatus }) {
+  return <span className="writing-status-badge" data-status={status}
+    title={`已收入选题库 · ${statusLabels[status]}`}>{statusLabels[status]}</span>;
 }
 
 export function Score({ value, increase }: { value: number; increase?: number }) {
@@ -129,12 +135,14 @@ export function HighlightedText({ text, terms }: { text: string; terms: Highligh
     part.matched ? <mark className="radar-highlight" key={index}>{part.text}</mark> : part.text);
 }
 
-function TopicCard({ topic, delta, saved, highlights, onOpen, onSave, cursorRef }: {
-  topic: TopicCluster; saved: boolean; highlights: HighlightTerms; onOpen: TopicAction; onSave: TopicAction;
+function TopicCard({ topic, delta, status, highlights, onOpen, onSave, cursorRef }: {
+  topic: TopicCluster; status?: WritingStatus; highlights: HighlightTerms; onOpen: TopicAction; onSave: TopicAction;
   delta?: TopicDelta;
   cursorRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const primary = topic.primaryItem;
+  const saveLabel = saveButtonLabel(status);
+  const saveAction = status ? `已收藏 · ${statusLabels[status]}，从选题库移除` : "收藏到选题库";
   const summary = compactSummary(topic);
   const totals = [primary, ...topic.relatedItems].reduce((sum, item) => ({
     points: sum.points + item.points, comments: sum.comments + item.comments,
@@ -169,8 +177,10 @@ function TopicCard({ topic, delta, saved, highlights, onOpen, onSave, cursorRef 
       <span className="feed-interaction" aria-label={`评论 ${totals.comments}`} title="已采集的评论数"><MessageSquare size={13} />{numberFormat.format(totals.comments)}</span>
       <div className="feed-card-actions">
         <CopyTopic topic={topic} />
-        <button className="feed-save" type="button" onClick={() => onSave(topic)} aria-pressed={saved}
-          title={saved ? "从选题库移除" : "收藏到选题库"}>{saved ? <Check size={14} /> : <Bookmark size={14} />}{saved ? "已收藏" : "收藏"}</button>
+        <button className="feed-save" type="button" onClick={() => onSave(topic)} aria-pressed={!!status}
+          title={saveAction} aria-label={saveAction}>
+          {status ? <Check size={14} aria-hidden="true" /> : <Bookmark size={14} aria-hidden="true" />}{saveLabel}
+        </button>
       </div>
     </footer>
   </article>;
@@ -201,12 +211,12 @@ function useCursorPage(topics: TopicCluster[], cursor: CursorProps["cursor"]) {
   return { limit, cursorRef, showMore: () => setLimit(size => size + pageSize) };
 }
 
-export function Feed({ topics, deltas, savedIds, highlights, onOpen, onSave, cursor }: TopicList & CursorProps & {
-  deltas: TopicDeltas; savedIds: Set<string>; highlights: HighlightTerms; onSave: TopicAction;
+export function Feed({ topics, deltas, savedStatuses, highlights, onOpen, onSave, cursor }: TopicList & CursorProps & {
+  deltas: TopicDeltas; savedStatuses: SavedStatuses; highlights: HighlightTerms; onSave: TopicAction;
 }) {
   const { limit, cursorRef, showMore } = useCursorPage(topics, cursor);
   return <div className="feed-stream">
-    {topics.slice(0, limit).map(topic => <TopicCard key={topic.id} topic={topic} delta={deltas.get(topic.id)} saved={savedIds.has(topic.id)}
+    {topics.slice(0, limit).map(topic => <TopicCard key={topic.id} topic={topic} delta={deltas.get(topic.id)} status={savedStatuses.get(topic.id)}
       highlights={highlights} onOpen={onOpen} onSave={onSave} cursorRef={topic.id === cursor?.id ? cursorRef : undefined} />)}
     <More remaining={topics.length - limit} onClick={showMore} />
   </div>;
@@ -229,7 +239,9 @@ function SortHeading({ column, sort, onSort }: RankingControls & { column: Ranki
   </span>;
 }
 
-export function Ranking({ topics, deltas, onOpen, cursor, sort, onSort }: TopicList & CursorProps & RankingControls & { deltas: TopicDeltas }) {
+export function Ranking({ topics, deltas, savedStatuses, onOpen, cursor, sort, onSort }: TopicList & CursorProps & RankingControls & {
+  deltas: TopicDeltas; savedStatuses: SavedStatuses;
+}) {
   const { limit, cursorRef, showMore } = useCursorPage(topics, cursor);
   return <div className="feed-ranking">
     <div role="table" aria-label="飙升榜">
@@ -245,6 +257,7 @@ export function Ranking({ topics, deltas, onOpen, cursor, sort, onSort }: TopicL
         const TrendIcon = topic.trendStatus === "cooling" ? ArrowDownRight : topic.trendStatus === "steady" ? Minus : ArrowUpRight;
         const current = topic.id === cursor?.id;
         const delta = deltas.get(topic.id);
+        const status = savedStatuses.get(topic.id);
         return <div key={topic.id} role="row" className="feed-rank-columns feed-rank-row"
           data-topic-id={topic.id} data-cursor={current || undefined} onClick={event => {
             event.currentTarget.querySelector("button")?.focus({ preventScroll: true });
@@ -254,6 +267,7 @@ export function Ranking({ topics, deltas, onOpen, cursor, sort, onSort }: TopicL
           <span role="cell" className="feed-rank-title">
             <button type="button" className="feed-rank-open" ref={current ? cursorRef : undefined} aria-current={current || undefined}>
               {delta?.kind === "new" && <NewBadge />}{topic.title}
+              {status && <> <WritingStatusBadge status={status} /></>}
             </button>
             {topic.gapType && <GapBadge type={topic.gapType} />}
           </span>

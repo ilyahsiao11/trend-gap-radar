@@ -9,6 +9,7 @@ import { record, safeUrl, validTopic } from "./validation";
 
 export const statusLabels = { planned: "待写", drafting: "起稿中", published: "已发布" } as const;
 export type WritingStatus = keyof typeof statusLabels;
+export type SavedStatuses = ReadonlyMap<string, WritingStatus>;
 export const writingStatuses = Object.keys(statusLabels) as WritingStatus[];
 
 export interface LibraryEntry {
@@ -17,6 +18,15 @@ export interface LibraryEntry {
   savedAt: string;
   updatedAt?: string;
   status: WritingStatus;
+}
+
+export function savedStatusesById(entries: readonly LibraryEntry[]): SavedStatuses {
+  return new Map(entries.map(entry => [entry.topic.id, entry.status]));
+}
+
+export function saveButtonLabel(status: WritingStatus | undefined) {
+  if (!status) return "收藏";
+  return status === "planned" ? "已收藏" : statusLabels[status];
 }
 
 export const libraryPrefix = "trend-gap-radar.library.v1.";

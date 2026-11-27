@@ -426,3 +426,25 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (32/32 files, 411/411 tests passed in 717ms) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 17 before dispatching Round 18.
+
+---
+
+## Round 18: Cross-Tab Saved Status Badges (`精选`/`飙升榜`/`缺口日报`) & Collapsible Digest Groups
+
+- **Dispatched At**: 2026-11-27 23:49 CST
+- **Queued Message ID**: `01a21db2-dd1a-7523-8775-2833191afbf6`
+- **Baseline Rollout Lines**: 6138
+- **Directive Summary**:
+  1. Surface saved creator workflow status (`待写` / `起稿中` / `已发布`) consistently across `精选` cards, `飙升榜` rows, and `缺口日报` items (plus 1-click bookmark on digest cards) with real-time sync.
+  2. Add collapsible section headers for the 4 gap categories in `缺口日报` with per-group saved counts.
+  3. Add Vitest unit tests, verify `npm test`, `npm run build`, and Chrome light/dark/mobile checks.
+
+### Round 18 Verification & Results
+- **Completed At**: 2026-11-27 23:57 CST (Rollout line 6400, `task_complete`)
+- **Highlights**:
+  - Cross-tab creator workflow status (`待写` / `起稿中` / `已发布`) now synced live across `精选`, `飙升榜`, `缺口日报`, and `选题库`.
+  - Collapsible 4-category gap groups in `缺口日报` with per-group saved counts and 1-click bookmarking.
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (34/34 files, 421/421 tests passed in 810ms) and `npm run build` (clean production build).
+  - **Caught React 19 Warning in `npm test` stderr**: SVG `<title>` elements in `feed.tsx` / `digest.tsx` pass multi-child JSX arrays instead of a single template string — queued for immediate cleanup in Round 19!
+- **Git Commit**: Committing Round 18 before dispatching Round 19.

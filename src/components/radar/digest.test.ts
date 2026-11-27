@@ -1,0 +1,37 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { renderDigest, type DigestTopic } from "@/lib/engine/reports";
+import type { SavedStatuses } from "@/lib/client/library";
+import { Digest } from "./digest";
+
+const guide: DigestTopic = {
+  id: "guide", title: "SQLite indexes", url: "https://example.org/guide", sourceIds: ["devto"],
+  velocityScore: 72, heatIndex: 60, gapScore: 81, gapReason: "用查询计划演示索引的作用。",
+};
+const report = renderDigest("2026-11-27", guide, {
+  tutorial: [guide, { ...guide, id: "another", title: "SQLite transactions" }],
+  alternative: [], pain_point: [], deep_dive: [],
+});
+function renderEdition(savedStatuses: SavedStatuses) {
+  return renderToStaticMarkup(createElement(Digest, {
+    digests: [report], enabled: ["devto"], selectedGap: null, savedStatuses,
+    onOpen: vi.fn(), onSave: vi.fn(), onReset: vi.fn(), onGapChange: vi.fn(),
+  }));
+}
+
+describe("digest reading and saving controls", () => {
+  it("starts with four expanded sections and omits a zero saved count", () => {
+    const html = renderEdition(new Map());
+    expect(html.match(/class="digest-group-toggle" aria-expanded="true"/g)).toHaveLength(4);
+    expect(html).not.toContain("条已收藏");
+  });
+
+  it("shows the same status on the lead and group card with separate detail and save buttons", () => {
+    const html = renderEdition(new Map([[guide.id, "drafting"]]));
+    expect(html.match(/<\/button><button type="button" class="digest-save" aria-pressed="true"/g)).toHaveLength(2);
+    expect(html.match(/起稿中<\/button>/g)).toHaveLength(2);
+    expect(html).toContain('class="digest-save" aria-pressed="false"');
+    expect(html).toContain("2 条 · 1 条已收藏");
+  });
+});

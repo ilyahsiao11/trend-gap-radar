@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderDigest, type DigestTopic } from "../engine/reports";
-import { digestExport, digestOverview } from "./digest";
+import { countSavedDigestTopics, digestExport, digestOverview } from "./digest";
 import { downloadMarkdown } from "./download";
 import { projectDigest } from "./filters";
+import type { SavedStatuses } from "./library";
 
 const date = "2026-11-25";
 const lead: DigestTopic = {
@@ -14,6 +15,24 @@ const tutorial: DigestTopic = {
 };
 const gap = { ...lead, gapScore: 70, gapReason: "核对价格变化" };
 const report = renderDigest(date, lead, { tutorial: [tutorial], alternative: [], pain_point: [gap], deep_dive: [] });
+
+describe("saved topics by digest group", () => {
+  const statuses: SavedStatuses = new Map([[lead.id, "planned"], [tutorial.id, "drafting"], ["outside", "published"]]);
+
+  it("counts distinct saved topic IDs within the given group regardless of status or shared titles", () => {
+    const unrelated = { ...tutorial, id: "unrelated" };
+    expect(countSavedDigestTopics([lead, gap, tutorial, unrelated], statuses)).toBe(2);
+    expect(countSavedDigestTopics([unrelated], statuses)).toBe(0);
+    expect(countSavedDigestTopics([], statuses)).toBe(0);
+  });
+
+  it("counts the projected edition without including hidden or unsaved topics", () => {
+    const projected = projectDigest(report, ["devto"]);
+    expect(countSavedDigestTopics(projected.topGaps.tutorial, statuses)).toBe(1);
+    expect(countSavedDigestTopics(projected.topGaps.pain_point, statuses)).toBe(0);
+    expect(countSavedDigestTopics(projected.topGaps.tutorial, new Map())).toBe(0);
+  });
+});
 
 describe("selected daily edition", () => {
   it("counts distinct archived picks, golden topics and their contributing platforms", () => {

@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Check, ChevronRight, Copy, Download, FileText, Rss, TrendingUp } from "lucide-react";
+import { Bookmark, BookmarkCheck, CalendarDays, Check, ChevronRight, Copy, Download, FileText, Rss, TrendingUp } from "lucide-react";
 import type { DailyDigest, DigestTopic } from "@/lib/engine/reports";
 import { copyText } from "@/lib/client/clipboard";
-import { digestExport, digestOverview } from "@/lib/client/digest";
+import { countSavedDigestTopics, digestExport, digestOverview } from "@/lib/client/digest";
 import { downloadMarkdown } from "@/lib/client/download";
 import { projectDigest } from "@/lib/client/filters";
 import { gapTypes } from "@/lib/client/gap-distribution";
+import { statusLabels, type SavedStatuses, type WritingStatus } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
 import type { GapType, SourceId } from "@/lib/types";
 import { GapBadge, Score, SourceDots } from "./feed";
@@ -20,7 +21,9 @@ const weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "short", timeZone: "
 interface DigestProps {
   digests: DailyDigest[];
   enabled: SourceId[];
+  savedStatuses: SavedStatuses;
   onOpen: (topic: IdeaTopic) => void;
+  onSave: (topic: IdeaTopic) => void;
   onReset: () => void;
   selectedGap: GapType | null;
   onGapChange: (type: GapType | null) => void;
@@ -29,6 +32,30 @@ interface DigestProps {
 function archiveDetail(entry: DigestTopic, date: string, gapType: GapType | null): IdeaTopic {
   if (entry.snapshot) return entry.snapshot.topic;
   return { ...entry, archived: true, date, gapType };
+}
+
+function DigestCard({ entry, date, gapType, lead = false, status, onOpen, onSave }: {
+  entry: DigestTopic; date: string; gapType: GapType | null; lead?: boolean; status?: WritingStatus;
+} & Pick<DigestProps, "onOpen" | "onSave">) {
+  const topic = archiveDetail(entry, date, gapType);
+  const SaveIcon = status ? BookmarkCheck : Bookmark;
+  const saveLabel = status ? statusLabels[status] : "收藏";
+  return <article className="digest-entry" data-topic-id={entry.id}>
+    <button type="button" className={lead ? "digest-lead" : "digest-pick"} onClick={() => onOpen(topic)}>
+      {lead && <span className="digest-lead-label"><TrendingUp size={16} aria-hidden="true" />当日头号趋势</span>}
+      <strong>{entry.title}</strong>
+      {!lead && <span className="digest-pitch">{entry.gapReason}</span>}
+      <span className={lead ? "digest-lead-meta" : "digest-entry-meta"}>
+        <SourceDots ids={entry.sourceIds} />
+        {lead ? <><span>流速</span><Score value={entry.velocityScore} /></>
+          : <span>缺口分 <b>{entry.gapScore}</b></span>}
+      </span>
+    </button>
+    <button type="button" className="digest-save" aria-pressed={Boolean(status)}
+      aria-label={status ? `取消收藏：${entry.title}（${saveLabel}）` : `收藏：${entry.title}`}
+      title={status ? `已收藏 · ${saveLabel}，点击取消收藏` : "收藏到选题库"}
+      onClick={() => onSave(topic)}><SaveIcon size={14} aria-hidden="true" />{saveLabel}</button>
+  </article>;
 }
 
 function RssSubscription() {
@@ -62,11 +89,11 @@ function RssSubscription() {
   </>;
 }
 
-function DigestDay({ report, filtered, onOpen, onReset, selectedGap, onGapChange }: {
-  report: DailyDigest; filtered: boolean; onOpen: DigestProps["onOpen"]; onReset: () => void;
-  selectedGap: GapType | null; onGapChange: DigestProps["onGapChange"];
-}) {
+function DigestDay({ report, filtered, savedStatuses, onOpen, onSave, onReset, selectedGap, onGapChange }: {
+  report: DailyDigest; filtered: boolean;
+} & Pick<DigestProps, "savedStatuses" | "onOpen" | "onSave" | "onReset" | "selectedGap" | "onGapChange">) {
   const [lastCopy, setLastCopy] = useState<{ markdown: string; state: "copied" | "manual" } | null>(null);
+  const [collapsed, setCollapsed] = useState<GapType[]>([]);
   const visibleTypes = selectedGap ? [selectedGap] : gapTypes;
   const { filename, markdown } = digestExport(report, selectedGap);
   const overview = digestOverview(report);
@@ -109,38 +136,42 @@ function DigestDay({ report, filtered, onOpen, onReset, selectedGap, onGapChange
       <div data-visualization-slot="distribution" className="digest-distribution">
         <GapDistribution title="当日入选缺口分布"
           types={gapTypes.flatMap(type => report.topGaps[type].map(() => type))}
-          selected={selectedGap} onSelect={onGapChange} />
+          selected={selectedGap} onSelect={type => {
+            if (type) setCollapsed(current => current.filter(gap => gap !== type));
+            onGapChange(type);
+          }} />
       </div>
       {top ? (
-        <button type="button" className="digest-lead" onClick={() => onOpen(archiveDetail(top, report.date, trendGap))}>
-          <span className="digest-lead-label"><TrendingUp size={16} />当日头号趋势</span>
-          <strong>{top.title}</strong>
-          <span className="digest-lead-meta"><SourceDots ids={top.sourceIds} /><span>流速</span><Score value={top.velocityScore} />
-            <ChevronRight size={16} className="digest-end" aria-hidden="true" /></span>
-        </button>
+        <DigestCard entry={top} date={report.date} gapType={trendGap} lead status={savedStatuses.get(top.id)}
+          onOpen={onOpen} onSave={onSave} />
       ) : <p className="digest-unavailable">当前信源下没有当日头号趋势。</p>}
       {!top && !overview.gaps && filtered && <button className="digest-reset" onClick={onReset}>重置筛选</button>}
       <div className="digest-groups">
-        {visibleTypes.map(type => (
-          <section key={type} className="digest-group" aria-label={gapLabels[type]}>
-            <h2><GapBadge type={type} /><span>{report.topGaps[type].length} 条</span></h2>
-            {report.topGaps[type].length ? report.topGaps[type].map(entry => (
-              <button className="digest-pick" type="button" key={entry.id}
-                onClick={() => onOpen(archiveDetail(entry, report.date, type))}>
-                <strong>{entry.title}</strong>
-                <span className="digest-pitch">{entry.gapReason}</span>
-                <span className="digest-entry-meta"><SourceDots ids={entry.sourceIds} />
-                  <span>缺口分 <b>{entry.gapScore}</b></span></span>
-              </button>
-            )) : <p>当日暂无此类选题。</p>}
-          </section>
-        ))}
+        {visibleTypes.map(type => {
+          const entries = report.topGaps[type];
+          const savedCount = countSavedDigestTopics(entries, savedStatuses);
+          const expanded = !collapsed.includes(type);
+          const panelId = `digest-group-${type}`;
+          return <section key={type} className="digest-group" aria-label={gapLabels[type]}>
+            <h2><button type="button" className="digest-group-toggle" aria-expanded={expanded} aria-controls={panelId}
+              onClick={() => setCollapsed(current => current.includes(type) ? current.filter(gap => gap !== type) : [...current, type])}>
+              <GapBadge type={type} /><span className="digest-group-count">{entries.length} 条{savedCount > 0 && ` · ${savedCount} 条已收藏`}</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </button></h2>
+            <div id={panelId} hidden={!expanded}>
+              {entries.length ? entries.map(entry => (
+                <DigestCard key={entry.id} entry={entry} date={report.date} gapType={type} status={savedStatuses.get(entry.id)}
+                  onOpen={onOpen} onSave={onSave} />
+              )) : <p className="digest-group-empty">当日暂无此类选题。</p>}
+            </div>
+          </section>;
+        })}
       </div>
     </>
   );
 }
 
-export function Digest({ digests, enabled, onOpen, onReset, selectedGap, onGapChange }: DigestProps) {
+export function Digest({ digests, enabled, savedStatuses, onOpen, onSave, onReset, selectedGap, onGapChange }: DigestProps) {
   const [selectedDate, setSelectedDate] = useState("");
   const days = useMemo(() => [...digests].sort((a, b) => b.date.localeCompare(a.date)), [digests]);
   const selected = days.find(day => day.date === selectedDate) ?? days[0];
@@ -162,8 +193,8 @@ export function Digest({ digests, enabled, onOpen, onReset, selectedGap, onGapCh
           </button>;
         })}
       </nav>
-      <DigestDay key={report.date + enabled.join(",") + report.markdown} report={report}
-        filtered={enabled.length < 6} onOpen={onOpen} onReset={onReset}
+      <DigestDay key={report.date} report={report} savedStatuses={savedStatuses}
+        filtered={enabled.length < 6} onOpen={onOpen} onSave={onSave} onReset={onReset}
         selectedGap={selectedGap} onGapChange={onGapChange} />
     </div>
   );

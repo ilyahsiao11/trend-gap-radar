@@ -11,7 +11,7 @@ import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { insightSlices } from "@/lib/client/insights";
 import { moveTopicCursor, workspaceShortcut } from "@/lib/client/shortcuts";
 import { copyText } from "@/lib/client/clipboard";
-import { topicBriefMarkdown } from "@/lib/client/library";
+import { savedStatusesById, topicBriefMarkdown } from "@/lib/client/library";
 import { tabLink, urlForView, viewFromUrl } from "@/lib/client/tabs";
 import { highlightTerms } from "@/lib/client/highlight";
 import { filterWatchedTopics, watchwordMatches } from "@/lib/client/watchwords";
@@ -172,7 +172,7 @@ export function RadarWorkspace() {
     const timer = window.setTimeout(() => setShortcutNotice(null), 2200);
     return () => window.clearTimeout(timer);
   }, [shortcutNotice]);
-  const savedIds = useMemo(()=>new Set(library.entries.map(entry=>entry.topic.id)),[library.entries]);
+  const savedStatuses = useMemo(() => savedStatusesById(library.entries), [library.entries]);
   const savedVisible = useMemo(()=>library.entries.flatMap(entry=>{
     const original = entry.topic;
     if (isArchived(original)) return original.sourceIds.every(id=>enabled.includes(id)) ? [entry] : [];
@@ -261,7 +261,7 @@ export function RadarWorkspace() {
       case "toggle-save":
         if (!cursorTopic) return;
         save(cursorTopic);
-        setShortcutNotice({ text: savedIds.has(cursorTopic.id) ? "已从选题库移除" : "已收藏到选题库" });
+        setShortcutNotice({ text: savedStatuses.has(cursorTopic.id) ? "已从选题库移除" : "已收藏到选题库" });
         break;
       case "copy-topic":
         if (!cursorTopic) return;
@@ -322,7 +322,7 @@ export function RadarWorkspace() {
               return result;
             }}
             filtered={enabled.length!==sourceIds.length} onReset={reset} onOpen={setDetail} onSave={save} onNote={note} onStatus={library.setStatus}/> :
-            !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled}
+            !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled} savedStatuses={savedStatuses} onSave={save}
               selectedGap={digestGap} onGapChange={setDigestGap} onOpen={setDetail} onReset={reset}/> :
             shown.length===0 ? <section className="empty-stream"><Search size={26}/><h2>{filtered ? "没有符合筛选条件的话题" : "暂无可用话题"}</h2><button onClick={filtered ? reset : refresh}>{filtered ? "重置筛选" : "重新抓取"}</button>
               {!filtered && days.length > 0 && <a className="archive-link" href={tabLink("digest")} onClick={event => {
@@ -330,8 +330,8 @@ export function RadarWorkspace() {
                 event.preventDefault();
                 navigate("digest");
               }}>查看最近日报</a>}</section> :
-            onFeed ? <Feed topics={orderedTopics} deltas={deltas} cursor={cursor} highlights={highlights} savedIds={savedIds} onOpen={setDetail} onSave={save}/> :
-              <Ranking topics={orderedTopics} deltas={deltas} cursor={cursor} sort={rankSort} onSort={changeRankSort} onOpen={setDetail}/>}
+            onFeed ? <Feed topics={orderedTopics} deltas={deltas} cursor={cursor} highlights={highlights} savedStatuses={savedStatuses} onOpen={setDetail} onSave={save}/> :
+              <Ranking topics={orderedTopics} deltas={deltas} cursor={cursor} savedStatuses={savedStatuses} sort={rankSort} onSort={changeRankSort} onOpen={setDetail}/>}
         </div>
         {onFeed && <div className="right-column" data-expanded={railOpen}>
           <button type="button" className="mobile-rail-toggle" aria-expanded={railOpen} aria-controls="radar-insights" onClick={()=>setRailOpen(value=>!value)}>

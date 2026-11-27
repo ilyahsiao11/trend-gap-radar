@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { TopicCluster } from "../types";
 import type { ArchivedTopic } from "./model";
 import { contentOutline } from "./outline";
-import { changeEntry, filterLibrary, libraryMarkdown, libraryPrefix, libraryStatusCounts, parseEntry, readLibrary, topicBriefMarkdown, writeEntry } from "./library";
+import { changeEntry, filterLibrary, libraryMarkdown, libraryPrefix, libraryStatusCounts, parseEntry, readLibrary,
+  saveButtonLabel, savedStatusesById, statusLabels, topicBriefMarkdown, writeEntry } from "./library";
 
 const time = new Date("2026-11-27T08:00:00.000Z");
 const live: TopicCluster = {
@@ -32,6 +33,28 @@ class MemoryStorage {
 
 let storage: MemoryStorage;
 beforeEach(() => { storage = new MemoryStorage(); });
+
+describe("shared writing statuses", () => {
+  it("resolves live and archived topics by ID across status changes and removals", () => {
+    const planned = changeEntry(undefined, live, undefined, time)!;
+    const archived = changeEntry(undefined, { ...archive, title: live.title }, undefined, time)!;
+    const drafting = changeEntry(planned, live, { status: "drafting" }, time)!;
+    const statuses = savedStatusesById([drafting, archived]);
+    expect(statuses.get(live.id)).toBe("drafting");
+    expect(statuses.get(archive.id)).toBe("planned");
+    expect(savedStatusesById([archived]).get(live.id)).toBeUndefined();
+  });
+
+  it.each([
+    [undefined, "收藏", undefined],
+    ["planned", "已收藏", "待写"],
+    ["drafting", "起稿中", "起稿中"],
+    ["published", "已发布", "已发布"],
+  ] as const)("maps %s to its save button and writing-status badge", (status, button, badge) => {
+    expect(saveButtonLabel(status)).toBe(button);
+    expect(status && statusLabels[status]).toBe(badge);
+  });
+});
 
 describe("local idea library", () => {
   it("round-trips live and archived topics, newest first, without reading other app data", () => {
