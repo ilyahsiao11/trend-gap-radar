@@ -6,7 +6,12 @@
 .digest-dates button[aria-current] { border-bottom-color: var(--accent); background: var(--accent-soft); }
 .digest-dates button[aria-current] time { color: var(--accent); }
 .digest-day-head, .digest-day-head p, .digest-copy, .digest-lead-label, .digest-lead-meta, .digest-entry-meta { display: flex; align-items: center; gap: 8px; }
-.digest-day-head { justify-content: space-between; padding-block: 18px 14px; }
+.digest-day-head { justify-content: space-between; flex-wrap: wrap; padding-block: 16px 10px; }
+.digest-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.digest-overview { display: flex; flex-wrap: wrap; row-gap: 4px; margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+.digest-overview div { display: flex; align-items: baseline; gap: 6px; }
+.digest-overview div + div { margin-inline-start: 12px; border-inline-start: 1px solid var(--line); padding-inline-start: 12px; }
+.digest-overview dd { margin: 0; color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
 .digest-day-head p { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .digest-copy, .digest-reset { padding: 7px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--card); color: var(--text); font-size: 12px; cursor: pointer; }
 .digest-copy:hover, .digest-reset:hover { background: var(--soft); }

@@ -102,7 +102,7 @@ export function RadarWorkspace() {
   }, [navigate]);
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingSearch = useRef(false);
-  const { data, busy, error, cache, refresh } = useRadar();
+  const { data, busy, error, cache, local, refresh } = useRadar();
   const library = useLibrary();
   const watch = useWatchwords();
   const [enabled, setEnabled] = useState<SourceId[]>(sourceIds);
@@ -210,9 +210,9 @@ export function RadarWorkspace() {
     library: `已收藏 ${library.entries.length} 个选题`,
   })[view] : view === "library" ? `已收藏 ${library.entries.length} 个选题` : "";
   const failures = data?.sourceHealth.filter(s=>s.status!=="ok") ?? [];
-  const status = error || (data?.dataMode === "stale" ? "所有信源暂不可用，当前显示上次抓取的数据。" :
+  const status = data?.dataMode === "stale" ? "所有信源暂不可用，当前显示上次抓取的数据。" :
     data?.dataMode === "offline" ? "当前无法连接信源，可稍后重新抓取。" :
-    data?.dataMode === "partial" ? failures.map(s=>sources[s.source].name).join("、")+" 抓取不完整，已显示可用内容。" : "");
+    data?.dataMode === "partial" && !local ? failures.map(s=>sources[s.source].name).join("、")+" 抓取不完整，已显示可用内容。" : "";
   const chartFilters = [
     ...(watchSelection ? [{ label: watchSelection === "any" ? "命中关注词" : "关注词「" + watchSelection.word + "」", clear: () => watch.setSelection(null) }] : []),
     ...(keyword ? [{label: "#" + keyword, clear: () => setKeyword("")}] : []),
@@ -221,7 +221,7 @@ export function RadarWorkspace() {
   ];
   const filtered = mode!=="all" || Boolean(filter || query.trim()) || chartFilters.length > 0 || enabled.length!==sourceIds.length;
   const showNoticeRetry = (!listView || shown.length > 0 || filtered) &&
-    (error || data?.dataMode === "offline" || data?.dataMode === "stale");
+    (data?.dataMode === "offline" || data?.dataMode === "stale");
   const selectedEntry = detail ? library.entries.find(entry=>entry.topic.id===detail.id) : undefined;
   function forStorage(topic: IdeaTopic) {
     if (view === "feed" || view === "ranking") return data?.topics.find(candidate=>candidate.id===topic.id) ?? topic;
@@ -231,11 +231,13 @@ export function RadarWorkspace() {
   function note(topic: IdeaTopic, value:string) { library.setNote(forStorage(topic),value); }
   return <div className="workspace">
     <a className="skip-link" href="#radar-main" onClick={e=>{e.preventDefault();document.getElementById("radar-main")?.focus();}}>跳到正文</a>
-    <Navigation view={view} enabled={enabled} savedCount={library.entries.length} data={data} busy={busy} cache={cache} onRefresh={refresh} onView={navigate} onToggle={toggleSource}/>
+    <Navigation view={view} enabled={enabled} savedCount={library.entries.length} data={data} busy={busy} cache={cache} local={local} syncError={error} onRefresh={refresh} onView={navigate} onToggle={toggleSource}/>
     <main id="radar-main" className="radar-main" tabIndex={-1}>
       <header className="page-mast"><div><h1>{views[view].label}</h1>{subtext && <p>{subtext}</p>}</div>
         {data && <div className="page-date"><CalendarDays size={15}/><time dateTime={data.checkedAt}>{dateLabel.format(new Date(data.checkedAt))}</time></div>}
       </header>
+      {error && <div className="source-notice sync-notice" role="status"><CircleAlert size={14}/><span>{error}</span>
+        <button type="button" disabled={busy} onClick={refresh}>重试同步</button></div>}
       {listView && data && <Insights ranking={!onFeed} slices={slices} words={words} keyword={keyword}
         category={category} gap={gap} selectedId={detail?.id ?? null} onKeyword={setKeyword}
         onCategory={setCategory} onGap={setGap} onOpen={setDetail} />}
@@ -245,9 +247,9 @@ export function RadarWorkspace() {
           {listView && <Toolbar mode={mode} query={query} searchRef={searchRef} chartFilters={chartFilters} enabledCount={enabled.length} total={shown.length}
             featured={onFeed ? { filter, counts, sort: feedSort, onFilter: setFeedFilter, onSort: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
-          {status && view !== "library" && <div className="source-notice" role="status"><CircleAlert size={14}/><span>{status}</span>{showNoticeRetry && <button disabled={busy} onClick={refresh}>重新抓取</button>}</div>}
+          {!error && status && view !== "library" && <div className="source-notice" role="status"><CircleAlert size={14}/><span>{status}</span>{showNoticeRetry && <button disabled={busy} onClick={refresh}>重新抓取</button>}</div>}
           {view === "library" ? <Library key={resetId} entries={savedVisible} allEntries={library.entries} filtered={enabled.length!==sourceIds.length} onReset={reset} onOpen={setDetail} onSave={save} onNote={note} onStatus={library.setStatus}/> :
-            !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled} topics={topics}
+            !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled}
               selectedGap={digestGap} onGapChange={setDigestGap} onOpen={setDetail} onReset={reset}/> :
             shown.length===0 ? <section className="empty-stream"><Search size={26}/><h2>{filtered ? "没有符合筛选条件的话题" : "暂无可用话题"}</h2><button onClick={filtered ? reset : refresh}>{filtered ? "重置筛选" : "重新抓取"}</button>
               {!filtered && days.length > 0 && <a className="archive-link" href={tabLink("digest")} onClick={event => {

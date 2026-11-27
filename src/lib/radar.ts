@@ -6,6 +6,7 @@ import { CACHE_TTL_MS, createCache, RETRY_TTL_MS } from "./cache";
 import { buildReports } from "./engine/reports";
 import { clusterTopics } from "./engine/topics";
 import { fetchAllSources } from "./fetchers";
+import { radarRuntime } from "./radar-runtime";
 import type { SourceHealth, SourceItem, TopicCluster } from "./types";
 import type { DailyDigest, HeatmapRow, SurgingKeyword } from "./engine/reports";
 
@@ -67,3 +68,4 @@ export function createRadarService(
 }
 
 export const getRadar = createRadarService();
+radarRuntime.trendGapPeekRadarCache = getRadar.peek;

@@ -1,12 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RadarSnapshot } from "@/lib/radar";
+import {
+  parseRadarResponse, readRadarSnapshot, reconcileRadar, writeRadarSnapshot, type RadarView,
+} from "@/lib/client/snapshot";
 
 export function useRadar() {
-  const [data, setData] = useState<RadarSnapshot | null>(null);
+  const [view, setView] = useState<RadarView>({ data: null, local: false, cache: "", error: "" });
   const [busy, setBusy] = useState(true);
-  const [error, setError] = useState("");
-  const [cache, setCache] = useState("");
   const active = useRef<AbortController | null>(null);
   const lastRead = useRef(0);
   const load = useCallback(async (force = false) => {
@@ -14,20 +14,22 @@ export function useRadar() {
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
-    setError("");
+    setView(previous => previous.error ? { ...previous, error: "" } : previous);
     try {
       const response = await fetch(force ? "/api/radar?refresh=1" : "/api/radar", {
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]), cache: "no-store",
       });
       if (!response.ok) throw new Error("Radar request failed");
-      const next: RadarSnapshot = await response.json();
-      if (!controller.signal.aborted) {
-        setData(next);
-        setCache(response.headers.get("X-Radar-Cache") ?? "");
-        lastRead.current = Date.now();
-      }
+      const next = parseRadarResponse(await response.json());
+      if (active.current !== controller) return;
+      setView(previous => reconcileRadar(previous, next, response.headers.get("X-Radar-Cache") ?? ""));
+      lastRead.current = next && (next.dataMode === "live" || next.dataMode === "partial") && next.topics.length
+        ? Date.now() : 0;
     } catch {
-      if (!controller.signal.aborted) setError("连接失败，请重新抓取。");
+      if (active.current === controller) {
+        setView(previous => reconcileRadar(previous, null));
+        lastRead.current = 0;
+      }
     } finally {
       if (active.current === controller) {
         active.current = null;
@@ -36,6 +38,9 @@ export function useRadar() {
     }
   }, []);
   useEffect(() => {
+    // Both the server and the initial browser render start with the same empty state.
+    const restored = readRadarSnapshot();
+    if (restored) setView({ data: restored, local: true, error: "", cache: "" });
     void load();
     const check = () => {
       if (!document.hidden && Date.now() - lastRead.current >= 900000) void load();
@@ -45,9 +50,12 @@ export function useRadar() {
     return () => {
       active.current?.abort();
       active.current = null;
-      clearInterval(timer);
+      window.clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
   }, [load]);
-  return { data, busy, error, cache, refresh: () => void load(true) };
+  useEffect(() => {
+    if (view.data && !view.local) writeRadarSnapshot(view.data);
+  }, [view.data, view.local]);
+  return { ...view, busy, refresh: () => void load(true) };
 }

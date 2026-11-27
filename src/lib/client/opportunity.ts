@@ -13,7 +13,7 @@ function isScore(value: number) {
   return Number.isFinite(value) && value >= 0 && value <= 100;
 }
 
-export function isGoldenTopic(topic: TopicCluster) {
+export function isGoldenTopic(topic: Pick<TopicCluster, "velocityScore" | "gapScore">) {
   return isScore(topic.velocityScore) && isScore(topic.gapScore)
     && topic.velocityScore >= opportunityThresholds.velocity && topic.gapScore >= opportunityThresholds.gap;
 }

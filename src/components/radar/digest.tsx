@@ -1,14 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarDays, Check, ChevronRight, Copy, FileText, TrendingUp } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, Copy, Download, FileText, TrendingUp } from "lucide-react";
 import type { DailyDigest, DigestTopic } from "@/lib/engine/reports";
-import { digestMarkdown } from "@/lib/engine/reports";
 import { copyText } from "@/lib/client/clipboard";
+import { digestExport, digestOverview } from "@/lib/client/digest";
+import { downloadMarkdown } from "@/lib/client/download";
 import { projectDigest } from "@/lib/client/filters";
 import { gapTypes } from "@/lib/client/gap-distribution";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
-import type { GapType, SourceId, TopicCluster } from "@/lib/types";
+import type { GapType, SourceId } from "@/lib/types";
 import { GapBadge, Score, SourceDots } from "./feed";
 import { GapDistribution } from "./charts/distribution";
 import "./digest.css";
@@ -18,7 +19,6 @@ const weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "short", timeZone: "
 
 interface DigestProps {
   digests: DailyDigest[];
-  topics: TopicCluster[];
   enabled: SourceId[];
   onOpen: (topic: IdeaTopic) => void;
   onReset: () => void;
@@ -37,8 +37,8 @@ function DigestDay({ report, filtered, onOpen, onReset, selectedGap, onGapChange
 }) {
   const [lastCopy, setLastCopy] = useState<{ markdown: string; state: "copied" | "manual" } | null>(null);
   const visibleTypes = selectedGap ? [selectedGap] : gapTypes;
-  const markdown = selectedGap
-    ? digestMarkdown(report.date, report.topTrend, report.topGaps, visibleTypes) : report.markdown;
+  const { filename, markdown } = digestExport(report, selectedGap);
+  const overview = digestOverview(report);
   const copyState = lastCopy?.markdown === markdown ? lastCopy.state : "ready";
   async function copy() {
     try {
@@ -50,17 +50,27 @@ function DigestDay({ report, filtered, onOpen, onReset, selectedGap, onGapChange
   }
 
   const top = report.topTrend;
-  const size = gapTypes.reduce((sum, type) => sum + report.topGaps[type].length, 0);
   const trendGap = gapTypes.find(type => report.topGaps[type].some(entry => entry.id === top?.id)) ?? null;
   return (
     <>
       <div className="digest-day-head">
         <p><CalendarDays size={16} aria-hidden="true" /><time dateTime={report.date}>{report.date}</time></p>
-        <button className="digest-copy" aria-label={copyState === "copied" ? "已复制 Markdown" : "复制 Markdown"} onClick={copy}>
-          {copyState === "copied" ? <Check size={15} /> : <Copy size={15} />}
-          <span role="status">{copyState === "copied" ? "已复制 Markdown" : "复制 Markdown"}</span>
-        </button>
+        <div className="digest-actions">
+          <button type="button" className="digest-copy" onClick={copy}>
+            {copyState === "copied" ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+            <span role="status">{copyState === "copied" ? "已复制 Markdown" : "复制 Markdown"}</span>
+          </button>
+          <button type="button" className="digest-copy" aria-label="下载日报 .md" title={filename}
+            onClick={() => downloadMarkdown(filename, markdown)}>
+            <Download size={15} aria-hidden="true" />下载 .md
+          </button>
+        </div>
       </div>
+      <dl className="digest-overview" aria-label="所选日报收录概览">
+        <div><dt>收录缺口</dt><dd>{overview.gaps}</dd></div>
+        <div><dt>黄金选题</dt><dd>{overview.golden}</dd></div>
+        <div><dt>涉及平台</dt><dd>{overview.platforms}</dd></div>
+      </dl>
       {copyState === "manual" && <label className="digest-manual">请选择并复制日报 Markdown
         <textarea readOnly value={markdown} rows={6} onFocus={event => event.target.select()} />
       </label>}
@@ -77,7 +87,7 @@ function DigestDay({ report, filtered, onOpen, onReset, selectedGap, onGapChange
             <ChevronRight size={16} className="digest-end" aria-hidden="true" /></span>
         </button>
       ) : <p className="digest-unavailable">当前信源下没有当日头号趋势。</p>}
-      {!top && !size && filtered && <button className="digest-reset" onClick={onReset}>重置筛选</button>}
+      {!top && !overview.gaps && filtered && <button className="digest-reset" onClick={onReset}>重置筛选</button>}
       <div className="digest-groups">
         {visibleTypes.map(type => (
           <section key={type} className="digest-group" aria-label={gapLabels[type]}>

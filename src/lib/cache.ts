@@ -16,7 +16,7 @@ export function createCache<T>(
   let entry: CacheEntry<T> | undefined;
   let inFlight: Promise<CacheEntry<T>> | undefined;
 
-  return async (refresh = false) => {
+  async function read(refresh = false) {
     if (inFlight) return { ...(await inFlight), status: "shared" as const };
     if (!refresh && entry && clock() < entry.expiresAt) {
       return { ...entry, status: "hit" as const };
@@ -26,5 +26,6 @@ export function createCache<T>(
       return entry;
     }).finally(() => { inFlight = undefined; });
     return { ...(await inFlight), status: "miss" as const };
-  };
+  }
+  return Object.assign(read, { peek: (): Readonly<CacheEntry<T>> | undefined => entry });
 }

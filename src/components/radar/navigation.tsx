@@ -30,12 +30,13 @@ const modes = [
 ] as const;
 
 interface NavProps {
-  view: View; enabled: SourceId[]; data: RadarSnapshot | null; busy: boolean; cache: string;
+  view: View; enabled: SourceId[]; data: Pick<RadarSnapshot, "sourceHealth" | "fetchedAt" | "dataMode"> | null;
+  busy: boolean; cache: string; local: boolean; syncError: string;
   savedCount: number; onToggle: (id: SourceId) => void; onView: (view: View) => void; onRefresh: () => void;
 }
 
 export function Navigation(props: NavProps) {
-  const { data, busy, cache, enabled, savedCount, view, onToggle, onView, onRefresh } = props;
+  const { data, busy, cache, local, syncError, enabled, savedCount, view, onToggle, onView, onRefresh } = props;
   const [theme, setTheme] = useState<Theme>("system");
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -70,10 +71,18 @@ export function Navigation(props: NavProps) {
   const lastFetch = data ? new Date(data.fetchedAt) : null;
   const fullStamp = lastFetch?.toLocaleString("zh-CN", { hour12:false, timeZone:"Asia/Shanghai" });
   const stamp = lastFetch?.toLocaleTimeString("zh-CN", {hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZone:"Asia/Shanghai"}) ?? "—";
-  const cacheLabel = busy ? "抓取中" : !data ? "待连接" : data.dataMode === "stale" ? "历史缓存" : data.dataMode === "offline" ? "离线" : cache === "hit" ? "缓存命中" : "已更新";
+  function freshnessLabel() {
+    if (busy) return data ? "同步中…" : "抓取中";
+    if (local) return "本地快照";
+    if (syncError) return "同步失败";
+    if (!data) return "待连接";
+    if (data.dataMode === "stale") return "历史缓存";
+    if (data.dataMode === "offline") return "离线";
+    return cache === "hit" ? "缓存命中" : "已更新";
+  }
   const sidebar = (mobile: boolean) => <>
     <div className="brand-row"><Brand/>{mobile && <button className="icon-control" aria-label="关闭导航" onClick={()=>setOpen(false)}><X size={18}/></button>}</div>
-    <div className="sync-row"><div><span className="cache-state">{cacheLabel}</span><time dateTime={data?.fetchedAt} title={fullStamp && "快照时间 " + fullStamp}>{stamp}</time></div>
+    <div className="sync-row"><div role="status"><span className="cache-state">{freshnessLabel()}</span><time dateTime={data?.fetchedAt} title={fullStamp && "快照时间 " + fullStamp}>{stamp}</time></div>
       <button className="icon-control" onClick={onRefresh} disabled={busy} aria-label="手动刷新" title="重新抓取所有信源"><RefreshCw size={15} className={busy ? "refreshing" : ""}/></button></div>
     <nav className="main-nav" aria-label="主导航">{shortcutViews.map((key, index) => {
       const { icon: Icon, label } = views[key];

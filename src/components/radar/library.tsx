@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bookmark, Check, Copy, Download, PencilLine, Trash2 } from "lucide-react";
 import { copyText } from "@/lib/client/clipboard";
+import { downloadMarkdown } from "@/lib/client/download";
 import { changeEntry, filterLibrary, libraryMarkdown, libraryPrefix, parseEntry, readLibrary,
   statusLabels, writeEntry, writingStatuses, type LibraryEntry, type WritingStatus } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
@@ -87,15 +88,7 @@ const exportDate = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2
 
 function downloadBrief(entries: LibraryEntry[]) {
   const date = exportDate.format(new Date());
-  const blob = new Blob([libraryMarkdown(entries, date)], { type: "text/markdown;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `trend-gap-brief-${date}.md`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadMarkdown(`trend-gap-brief-${date}.md`, libraryMarkdown(entries, date));
 }
 
 export function Library({ entries, allEntries, onOpen, onSave, onNote, onStatus, onReset, filtered }: LibraryProps) {

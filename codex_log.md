@@ -191,3 +191,26 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (18/18 files, 239/239 tests passed in 490ms) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 7 before dispatching Round 8 (Instant SWR Client Cache, Daily Digest Download & KPI Strip, `/api/health`).
+
+---
+
+## Round 8: Client-Side SWR Instant Paint Cache, Daily Digest Download & Summary Strip, and `/api/health`
+
+- **Dispatched At**: 2026-11-27 21:44 CST
+- **Queued Message ID**: `01a21d40-7248-71a3-8adc-4f295da08d1b`
+- **Baseline Rollout Lines**: 3027
+- **Directive Summary**:
+  1. Add versioned `localStorage` SWR client snapshot cache (`useEffect`-hydrated, zero SSR mismatch, quota-safe) for 0ms repeat-visit paint with subtle background sync state and offline fallback.
+  2. Add Daily Digest compact KPI summary strip + `.md` download (`trendgap-digest-YYYY-MM-DD.md`).
+  3. Add lightweight `GET /api/health` endpoint (no external fetches, returns configured sources & warm cache metadata).
+  4. Add Vitest unit tests, verify `npm test`, `npm run build`, `/api/health`, and Chrome zero-hydration-error reload.
+
+### Round 8 Verification & Results
+- **Completed At**: 2026-11-27 21:53 CST (Rollout line 3373, `task_complete`)
+- **Highlights**:
+  - Client SWR `localStorage` snapshot renders 146 cached topics in **21ms** on reload before `/api/radar` responds, with zero React hydration warnings and full offline resilience.
+  - Daily Digest now shows deduplicated KPI strip (12 gaps, 6 golden topics, 3 platforms) + `.md` download (`trendgap-digest-2026-11-27.md`, SHA-256 verified against copy output).
+  - `GET /api/health` returns HTTP 200 with `configuredSources: 6` and warm/cold cache metadata.
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (21/21 files, 262/262 tests passed in 552ms) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 8 before dispatching Round 9 (Source Health Diagnostics, LocalStorage JSON Backup/Restore, Search/Watchword Highlighting & Back-to-Top).

@@ -1,0 +1,67 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderDigest, type DigestTopic } from "../engine/reports";
+import { digestExport, digestOverview } from "./digest";
+import { downloadMarkdown } from "./download";
+import { projectDigest } from "./filters";
+
+const date = "2026-11-25";
+const lead: DigestTopic = {
+  id: "lead", title: "归档头号", url: "https://example.org/lead", sourceIds: ["hackernews", "v2ex"],
+  velocityScore: 50, gapScore: 55, heatIndex: 80, gapReason: "",
+};
+const tutorial: DigestTopic = {
+  ...lead, id: "tutorial", title: "部署教程", sourceIds: ["devto"], velocityScore: 49, gapScore: 90,
+};
+const gap = { ...lead, gapScore: 70, gapReason: "核对价格变化" };
+const report = renderDigest(date, lead, { tutorial: [tutorial], alternative: [], pain_point: [gap], deep_dive: [] });
+
+describe("selected daily edition", () => {
+  it("counts distinct archived picks, golden topics and their contributing platforms", () => {
+    expect(digestOverview(report)).toEqual({ gaps: 2, golden: 1, platforms: 3 });
+    // A lead that isn't a top-three gap can still sit on the golden boundary.
+    expect(digestOverview(renderDigest(date, lead, { ...report.topGaps, pain_point: [] })))
+      .toEqual({ gaps: 1, golden: 1, platforms: 3 });
+  });
+
+  it("reflects the visible sources in an older summary-only edition, including an empty selection", () => {
+    expect(digestOverview(projectDigest(report, ["devto"]))).toEqual({ gaps: 1, golden: 0, platforms: 1 });
+    expect(digestOverview(projectDigest(report, []))).toEqual({ gaps: 0, golden: 0, platforms: 0 });
+  });
+
+  it("uses the selected archive date for the filename and honors the exported gap and source filters", () => {
+    expect(digestExport(report, null)).toEqual({ filename: "trendgap-digest-2026-11-25.md", markdown: report.markdown });
+    const { markdown } = digestExport(report, "tutorial");
+    expect(markdown).toContain("## 求教程");
+    expect(markdown).toContain("归档头号");
+    expect(markdown).not.toContain("## 痛点吐槽");
+    const filtered = digestExport(projectDigest(report, ["devto"]), null).markdown;
+    expect(filtered).toContain("部署教程");
+    expect(filtered).not.toContain("归档头号");
+  });
+});
+
+describe("Markdown file download", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+  it("downloads the copy text verbatim with a dated filename and releases the temporary URL", async () => {
+    vi.useFakeTimers();
+    const link = { href: "", download: "", click: vi.fn(), remove: vi.fn() };
+    const append = vi.fn();
+    vi.stubGlobal("document", { createElement: () => link, body: { append } });
+    vi.stubGlobal("window", { setTimeout });
+    const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:edition");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const file = digestExport(report, "pain_point");
+    downloadMarkdown(file.filename, file.markdown);
+    const blob = create.mock.calls[0][0];
+    expect.assert(blob instanceof Blob);
+    expect(blob.type).toBe("text/markdown;charset=utf-8");
+    expect(await blob.text()).toBe(file.markdown);
+    expect(link).toMatchObject({ href: "blob:edition", download: "trendgap-digest-2026-11-25.md" });
+    expect(append).toHaveBeenCalledWith(link);
+    expect(link.click).toHaveBeenCalledOnce();
+    expect(link.remove).toHaveBeenCalledOnce();
+    vi.runAllTimers();
+    expect(revoke).toHaveBeenCalledWith("blob:edition");
+  });
+});

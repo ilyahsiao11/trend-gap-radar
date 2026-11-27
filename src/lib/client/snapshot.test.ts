@@ -1,0 +1,144 @@
+import { describe, expect, it, vi } from "vitest";
+import { buildReports } from "../engine/reports";
+import { summarizeTopic } from "../engine/summary";
+import type { SourceItem } from "../types";
+import {
+  parseRadarResponse, readRadarSnapshot, reconcileRadar, snapshotKey, writeRadarSnapshot,
+  type ClientRadarSnapshot, type RadarView,
+} from "./snapshot";
+
+const time = "2026-11-27T09:12:00.000Z";
+const now = Date.parse(time);
+const source: SourceItem = {
+  id: "devto:47", source: "devto", region: "overseas", title: "How to deploy Postgres?",
+  description: "Backup and restore guide", tags: ["postgres"], url: "https://dev.to/example/restore",
+  publishedAt: time, comments: 5, points: 20,
+};
+const topic = summarizeTopic("backup", [source], now);
+const { dailyDigest, surgingKeywords } = buildReports([topic], now);
+const yesterday = buildReports([topic], now - 86_400_000).dailyDigest;
+const snapshot: ClientRadarSnapshot = {
+  topics: [topic], surgingKeywords, sourceHealth: [{ source: "devto", status: "ok", itemCount: 1, latencyMs: 18 }],
+  dailyDigest, dailyDigests: [dailyDigest, yesterday], dataMode: "partial", itemCount: 1, fetchedAt: time, checkedAt: time,
+};
+const pending: RadarView = { data: null, cache: "", error: "", local: false };
+const restored: RadarView = { ...pending, local: true, data: snapshot };
+function storage() {
+  const data = new Map<string, string>();
+  return { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); } };
+}
+
+describe("local SWR snapshot", () => {
+  it("round-trips a partial feed with full history and a single copy of today's digest", () => {
+    const target = storage();
+    const payload = { ...snapshot, heatmapData: [], sources: [] };
+    const next = parseRadarResponse(payload)!;
+    expect(next).toEqual(snapshot);
+    expect(writeRadarSnapshot(next, target)).toBe(true);
+    const entry = JSON.parse(target.getItem(snapshotKey)!);
+    expect(entry.days.map((day: {date: string}) => day.date)).toEqual([dailyDigest.date, yesterday.date]);
+    expect(entry.days[0]).not.toHaveProperty("markdown");
+    expect(target.getItem(snapshotKey)!.length).toBeLessThan(JSON.stringify(payload).length);
+    expect(readRadarSnapshot(target)).toEqual(snapshot);
+  });
+
+  it.each([
+    ["version", 90],
+    ["data.sourceHealth.0.source", "unknown"],
+    ["data.checkedAt", "invalid"],
+    ["data.dataMode", ["live"]],
+    ["data.topics.0.primaryItem.url", "javascript:alert(1)"],
+    ["days.0.date", "??"],
+    ["days.0.topTrend.url", "javascript:alert(1)"],
+    ["days.0.topTrend.snapshot.topic", {}],
+    ["data.surgingKeywords", [{ term: { bad: true } }]],
+  ] as const)("discards an invalid %s", (path, replacement) => {
+    const target = storage();
+    writeRadarSnapshot(snapshot, target);
+    const value: Record<string, unknown> = JSON.parse(target.getItem(snapshotKey)!);
+    const keys = path.split(".");
+    let container = value;
+    for (const key of keys.slice(0, -1)) container = container[key] as Record<string, unknown>;
+    container[keys.at(-1)!] = replacement;
+    target.setItem(snapshotKey, JSON.stringify(value));
+    expect(readRadarSnapshot(target)).toBeNull();
+  });
+
+  it("handles inaccessible, oversized and corrupt storage without hiding the live result", () => {
+    const target = storage();
+    expect(readRadarSnapshot(target)).toBeNull();
+    target.setItem(snapshotKey, "{");
+    expect(readRadarSnapshot(target)).toBeNull();
+    target.setItem(snapshotKey, "x".repeat(1_000_000));
+    expect(readRadarSnapshot(target)).toBeNull();
+    const blocked = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => { throw new Error("SecurityError"); } };
+    expect(writeRadarSnapshot(snapshot, blocked)).toBe(false);
+    expect(readRadarSnapshot(blocked)).toBeNull();
+    expect(reconcileRadar(pending, snapshot).data).toBe(snapshot);
+  });
+
+  it("keeps the current day's full snapshot when history cannot fit, preserving other browser data", () => {
+    const target = storage();
+    target.setItem("brief", "saved notes");
+    const small = {
+      ...target,
+      setItem: (key: string, raw: string) => {
+        if (JSON.parse(raw).days.length > 1) throw new Error("QuotaExceededError");
+        target.setItem(key, raw);
+      },
+    };
+    expect(writeRadarSnapshot(snapshot, small)).toBe(true);
+    expect(readRadarSnapshot(target)).toEqual({ ...snapshot, dailyDigests: [dailyDigest] });
+    const full = { ...target, setItem: vi.fn(() => { throw new Error("QuotaExceededError"); }) };
+    expect(writeRadarSnapshot(snapshot, full)).toBe(false);
+    expect(target.getItem("brief")).toBe("saved notes");
+    expect(readRadarSnapshot(target)?.topics).toEqual(snapshot.topics);
+  });
+
+  it("does not replace the last successful cache with outages or a slower tab's earlier response", () => {
+    const target = storage();
+    writeRadarSnapshot(snapshot, target);
+    const observations: Partial<ClientRadarSnapshot>[] = [
+      { dataMode: "offline" }, { dataMode: "stale" }, { topics: [], itemCount: 0 }, { fetchedAt: "2026-11-26T08:00:00Z" },
+    ];
+    for (const change of observations) expect(writeRadarSnapshot({ ...snapshot, ...change }, target)).toBe(false);
+    expect(readRadarSnapshot(target)).toEqual(snapshot);
+  });
+});
+
+describe("radar revalidation", () => {
+  it("keeps a restored feed on network errors, invalid responses, or an empty outage from the server", () => {
+    for (const next of [null, parseRadarResponse({ ...snapshot, topics: [null] }),
+      { ...snapshot, dataMode: "offline" as const, itemCount: 0, topics: [] }]) {
+      expect(reconcileRadar(restored, next)).toMatchObject({ data: { topics: snapshot.topics }, local: true });
+      expect(reconcileRadar(restored, next).error).toMatch(/快照/u);
+    }
+    expect(reconcileRadar(pending, null)).toMatchObject({ data: null, error: expect.stringContaining("连接失败") });
+  });
+
+  it("keeps local content and reports the new failed health check on a 200 stale response", () => {
+    const check: ClientRadarSnapshot = { ...snapshot, dataMode: "stale", checkedAt: new Date(now + 12000).toISOString(),
+      sourceHealth: [{ source: "devto", status: "error", itemCount: 0, latencyMs: 5000 }] };
+    const view = reconcileRadar(restored, check);
+    expect(view).toMatchObject({ local: true, data: { fetchedAt: snapshot.fetchedAt, itemCount: snapshot.itemCount,
+      checkedAt: check.checkedAt, sourceHealth: check.sourceHealth } });
+    expect(view.data?.topics).toBe(snapshot.topics);
+    expect(view.error).toContain("继续显示上次快照");
+    expect(reconcileRadar(restored, { ...check, fetchedAt: new Date(now + 5000).toISOString() }))
+      .toMatchObject({ local: false, data: { dataMode: "stale" }, error: expect.stringContaining("上次快照") });
+  });
+
+  it("installs the new observation and clears the fallback notice after a successful retry", () => {
+    const retry = reconcileRadar(restored, null);
+    const next = { ...snapshot, fetchedAt: new Date(now + 1000).toISOString() };
+    expect(reconcileRadar(retry, next, "miss")).toEqual({ data: next, local: false, cache: "miss", error: "" });
+    expect(reconcileRadar({ ...restored, data: next }, snapshot).data).toBe(next);
+  });
+
+  it("shows the API's normal cold offline and server stale responses on a browser without a snapshot", () => {
+    const offline = { ...snapshot, topics: [], dataMode: "offline" as const, itemCount: 0 };
+    expect(reconcileRadar(pending, offline).data).toBe(offline);
+    const stale = { ...snapshot, dataMode: "stale" as const };
+    expect(reconcileRadar(pending, stale).data).toBe(stale);
+  });
+});
