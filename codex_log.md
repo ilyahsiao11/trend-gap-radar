@@ -537,3 +537,25 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (41/41 files, 513/513 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 22 before dispatching Round 23.
+
+---
+
+## Round 23: Topic Vault Progress Overview Strip & Multi-Criterion Sorting
+
+- **Dispatched At**: 2026-11-28 00:37 CST
+- **Queued Message ID**: `01a21dde-26d1-7593-bfef-34f7fd5fd794`
+- **Baseline Rollout Lines**: 7568
+- **Directive Summary**:
+  1. Add restrained editorial progress summary strip in `选题库` (`总收藏 / 待写 / 起稿中 / 已发布 / 含备注` + slim 3-segment status progress bar).
+  2. Add compact sorting selector (`最近更新` / `按缺口分` / `按流速`) with deterministic tie-breakers and WYSIWYG ordering inside exported `.md` groups.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome checks.
+
+### Round 23 Verification & Visual Review
+- **Completed At**: 2026-11-28 00:42 CST (Rollout line 7838, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (41/41 files, 526/526 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
+  - Visually inspected `mobile-light.png` & `mobile-dark.png`: crisp 390px Topic Vault layout with editorial progress strip + 3px tri-color progress bar, zero horizontal overflow.
+- **Picky PM Critique (Dispatched as Round 24)**:
+  1. When sorting `选题库` by `按缺口分` or `按流速`, saved cards don't display their numeric `velocityScore` / `gapScore` pills — add compact tabular velocity & gap score badges to saved card headers.
+  2. Add 1-click 「复制」 (copy single saved topic Markdown including personal notes & creator status) on each `选题库` card so creators can grab any single brief in 1 click.
+- **Git Commit**: Committing Round 23 before dispatching Round 24.

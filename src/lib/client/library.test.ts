@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { TopicCluster } from "../types";
 import type { ArchivedTopic } from "./model";
 import { contentOutline } from "./outline";
-import { changeEntry, filterLibrary, libraryMarkdown, libraryPrefix, libraryStatusCounts, parseEntry, readLibrary,
-  saveButtonLabel, savedStatusesById, statusLabels, topicBriefMarkdown, writeEntry } from "./library";
+import { changeEntry, filterLibrary, libraryMarkdown, libraryOverview, libraryPrefix, libraryStatusCounts, parseEntry, readLibrary,
+  saveButtonLabel, savedStatusesById, sortLibrary, statusLabels, topicBriefMarkdown, writeEntry, type LibraryEntry } from "./library";
 
 const time = new Date("2026-11-27T08:00:00.000Z");
 const live: TopicCluster = {
@@ -152,6 +152,74 @@ describe("local idea library", () => {
     ]) expect(parseEntry(JSON.stringify({ ...valid, topic }), topic.id)).toBeNull();
     expect(parseEntry(JSON.stringify(valid), "different-id")).toBeNull();
     expect(readLibrary(storage)).toEqual([valid]);
+  });
+});
+
+describe("library progress overview", () => {
+  it("returns zero counts for an empty library", () => {
+    expect(libraryOverview([])).toEqual({ total: 0, planned: 0, drafting: 0, published: 0, withNotes: 0 });
+  });
+
+  it("counts every workflow stage and counts multiline notes once, excluding whitespace-only notes", () => {
+    const planned = changeEntry(undefined, live, "第一行\n第二行", time)!;
+    const archived = changeEntry(undefined, archive, "　\n\t", time)!;
+    const drafting = { ...archived, status: "drafting" as const };
+    const published = { ...planned, topic: { ...live, id: "published" }, status: "published" as const, note: "" };
+    expect(libraryOverview([planned, drafting, published]))
+      .toEqual({ total: 3, planned: 1, drafting: 1, published: 1, withNotes: 1 });
+    const started = changeEntry(planned, live, { status: "drafting" }, time)!;
+    const cleared = changeEntry(started, live, "", time)!;
+    expect(libraryOverview([cleared, drafting, published]))
+      .toEqual({ total: 3, planned: 0, drafting: 2, published: 1, withNotes: 0 });
+  });
+});
+
+describe("library ordering", () => {
+  function entry(id: string, gapScore: number, velocityScore: number, savedAt: string, status: LibraryEntry["status"]): LibraryEntry {
+    return { topic: { ...archive, id, title: id, gapScore, velocityScore }, savedAt, status, note: "" };
+  }
+  const records = [
+    entry("Atlas", 80, 90, "2026-11-27T07:00:00Z", "planned"),
+    entry("Birch", 90, 60, "2026-11-27T07:30:00Z", "planned"),
+    entry("Cedar", 80, 95, "2026-11-27T09:00:00Z", "drafting"),
+    entry("Dune", 85, 60, "2026-11-27T08:00:00Z", "drafting"),
+    entry("Echo", 0, 100, "2026-11-27T18:00:00+08:00", "published"),
+  ];
+  const ids = (entries: LibraryEntry[]) => entries.map(item => item.topic.id);
+
+  it("sorts by last edit by default and uses the original save time for untouched and legacy records", () => {
+    const edited = changeEntry(records[0], records[0].topic, "Edited", new Date("2026-11-27T11:00:00Z"))!;
+    expect(ids(sortLibrary([edited, ...records.slice(1)]))).toEqual(["Atlas", "Echo", "Cedar", "Dune", "Birch"]);
+  });
+
+  it.each([
+    ["gap", ["Birch", "Dune", "Cedar", "Atlas", "Echo"]],
+    ["velocity", ["Echo", "Cedar", "Atlas", "Birch", "Dune"]],
+  ] as const)("ranks by %s, using the other score to settle a tie without mutating the input", (sort, expected) => {
+    const original = ids(records);
+    expect(ids(sortLibrary(records, sort))).toEqual(expected);
+    expect(ids(records)).toEqual(original);
+  });
+
+  it.each(["updated", "gap", "velocity"] as const)("keeps %s ties deterministic across input orders", sort => {
+    const older = records[0];
+    const updatedAt = "2026-11-28T00:00:00Z";
+    const newer = { ...older, topic: { ...older.topic, id: "Zulu" }, updatedAt };
+    const sameInstant = { ...newer, topic: { ...newer.topic, id: "Birch" }, savedAt: "2026-11-28T08:00:00+08:00", updatedAt: undefined };
+    const tied = [older, newer, sameInstant];
+    expect(ids(sortLibrary(tied, sort))).toEqual(["Birch", "Zulu", "Atlas"]);
+    expect(ids(sortLibrary([...tied].reverse(), sort))).toEqual(["Birch", "Zulu", "Atlas"]);
+  });
+
+  it.each([
+    ["updated", ["Birch", "Atlas", "Cedar", "Dune"]],
+    ["gap", ["Birch", "Atlas", "Dune", "Cedar"]],
+    ["velocity", ["Atlas", "Birch", "Cedar", "Dune"]],
+  ] as const)("keeps the displayed %s order within each Markdown group when exporting a selection", (sort, expected) => {
+    const visible = sortLibrary(records.filter(item => item.status !== "published"), sort);
+    const result = libraryMarkdown(visible, "2026-11-28");
+    expect(result.match(/^## .+$/gm)).toEqual(["## 待写", "## 起稿中"]);
+    expect(result.match(/^### .+$/gm)).toEqual(expected.map(id => `### ${id}`));
   });
 });
 

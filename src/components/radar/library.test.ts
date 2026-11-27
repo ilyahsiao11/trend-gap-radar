@@ -29,6 +29,7 @@ describe("library empty actions", () => {
     expect(html.match(/<input type="file"[^>]+>/g)).toHaveLength(1);
     expect(html).toContain('accept=".json,application/json"');
     expect(html).not.toContain("重置筛选");
+    expect(html).not.toContain("选题库进度概览");
   });
 
   it("offers a filter reset when saved topics exist outside the active sources", () => {
@@ -44,5 +45,33 @@ describe("library empty actions", () => {
     expect(html).toContain("SQLite indexes</button>");
     expect(html).not.toContain('class="idea-empty"');
     expect(html).toContain('aria-label="导入"');
+  });
+});
+
+describe("library progress and ordering", () => {
+  const revised: LibraryEntry = {
+    ...saved, topic: { ...saved.topic, id: "cache", title: "Cache report" },
+    savedAt: "2026-11-21T09:00:00Z", updatedAt: "2026-11-28T07:12:30Z",
+    note: "研究读写模式", status: "drafting",
+  };
+
+  it("keeps the whole collection in the overview when a source filter hides a draft", () => {
+    const html = renderLibrary([saved, revised], [saved]);
+    expect(html).not.toContain("Cache report");
+    for (const [label, count] of [["总收藏", 2], ["待写", 1], ["起稿中", 1], ["已发布", 0], ["含备注", 1]]) {
+      expect(html).toContain(`<dt>${label}</dt><dd>${count}</dd>`);
+    }
+    expect(html).toContain('<div class="idea-progress" aria-hidden="true">');
+    expect(html).toContain('<span data-stage="published" style="flex-grow:0">');
+  });
+
+  it("renders recent edits first and exposes all three ordering choices beside search", () => {
+    const html = renderLibrary([saved, revised]);
+    const titles = Array.from(html.matchAll(/class="idea-open">([^<]+)<\/button>/g), match => match[1]);
+    expect(titles).toEqual(["Cache report", "SQLite indexes"]);
+    const selector = html.match(/<select aria-label="选题库排序">([\s\S]*?)<\/select>/)?.[1];
+    expect(selector).toContain('<option value="updated" selected="">最近更新</option>');
+    expect(selector).toContain('<option value="gap">按缺口分</option>');
+    expect(selector).toContain('<option value="velocity">按流速</option>');
   });
 });

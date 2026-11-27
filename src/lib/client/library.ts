@@ -7,6 +7,7 @@ import { record, safeUrl, validTopic } from "./validation";
 
 export const statusLabels = { planned: "待写", drafting: "起稿中", published: "已发布" } as const;
 export type WritingStatus = keyof typeof statusLabels;
+export type LibrarySort = "updated" | "gap" | "velocity";
 export type SavedStatuses = ReadonlyMap<string, WritingStatus>;
 export const writingStatuses = Object.keys(statusLabels) as WritingStatus[];
 
@@ -93,6 +94,24 @@ export function libraryStatusCounts(entries: readonly LibraryEntry[]): Record<Wr
   const counts = { planned: 0, drafting: 0, published: 0 };
   for (const entry of entries) counts[entry.status]++;
   return counts;
+}
+
+export function libraryOverview(entries: readonly LibraryEntry[]) {
+  const withNotes = entries.filter(entry => entry.note.trim().length > 0).length;
+  return { total: entries.length, ...libraryStatusCounts(entries), withNotes };
+}
+
+export function sortLibrary(entries: readonly LibraryEntry[], sort: LibrarySort = "updated"): LibraryEntry[] {
+  return [...entries].sort((a, b) => {
+    if (sort !== "updated") {
+      const gap = b.topic.gapScore - a.topic.gapScore;
+      const velocity = b.topic.velocityScore - a.topic.velocityScore;
+      const byScore = sort === "gap" ? gap || velocity : velocity || gap;
+      if (byScore) return byScore;
+    }
+    const recent = Date.parse(b.updatedAt ?? b.savedAt) - Date.parse(a.updatedAt ?? a.savedAt);
+    return recent || a.topic.id.localeCompare(b.topic.id, "en");
+  });
 }
 
 function literal(text: string) {

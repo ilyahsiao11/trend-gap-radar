@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from "react";
-import { Bookmark, Check, CircleAlert, Copy, Download, FileDown, PencilLine, Search, Trash2, Upload } from "lucide-react";
+import { ArrowDownWideNarrow, Bookmark, Check, ChevronDown, CircleAlert, Copy, Download, FileDown, PencilLine, Search, Trash2, Upload } from "lucide-react";
 import { exportBackup, restoreBackup } from "@/lib/client/backup";
 import { copyText } from "@/lib/client/clipboard";
 import { downloadMarkdown, downloadTextFile } from "@/lib/client/download";
 import { highlightTerms, type HighlightTerms } from "@/lib/client/highlight";
 import { clearPublishedEntries } from "@/lib/client/library-cleanup";
-import { changeEntry, filterLibrary, libraryMarkdown, libraryPrefix, libraryStatusCounts, parseEntry, readLibrary,
-  statusLabels, writeEntry, writingStatuses, type LibraryEntry, type WritingStatus } from "@/lib/client/library";
+import { changeEntry, filterLibrary, libraryMarkdown, libraryOverview, libraryPrefix, libraryStatusCounts, parseEntry,
+  readLibrary, sortLibrary, statusLabels, writeEntry, writingStatuses, type LibraryEntry, type LibrarySort,
+  type WritingStatus } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
 import type { GapType } from "@/lib/types";
 import { GapBadge, HighlightedText, SourceDots } from "./feed";
@@ -123,6 +124,22 @@ function downloadBrief(entries: LibraryEntry[]) {
   downloadMarkdown(`trend-gap-brief-${date}.md`, libraryMarkdown(entries, date));
 }
 
+function LibraryOverview({ entries }: { entries: LibraryEntry[] }) {
+  const overview = libraryOverview(entries);
+  return <section className="idea-overview" aria-label="选题库进度概览">
+    <dl className="idea-counts">
+      <div><dt>总收藏</dt><dd>{overview.total}</dd></div>
+      {writingStatuses.map(status => <div key={status} data-stage={status}>
+        <dt>{statusLabels[status]}</dt><dd>{overview[status]}</dd>
+      </div>)}
+      <div><dt>含备注</dt><dd>{overview.withNotes}</dd></div>
+    </dl>
+    <div className="idea-progress" aria-hidden="true">
+      {writingStatuses.map(status => <span key={status} data-stage={status} style={{ flexGrow: overview[status] }} />)}
+    </div>
+  </section>;
+}
+
 function PublishedCleanup({ ids, hiddenCount, onConfirm }: {
   ids: string[]; hiddenCount: number; onConfirm: (ids: string[]) => void;
 }) {
@@ -155,18 +172,28 @@ function NotePreview({ note, terms }: { note: string; terms: HighlightTerms }) {
 export function Library({ entries, allEntries, searchRef, watchwords, onRestore, onClearPublished, onOpen, onSave, onNote, onStatus, onBrowseGolden, onReset }: LibraryProps) {
   const [type, setType] = useState<GapType | "all">("all");
   const [status, setStatus] = useState<WritingStatus | "all">("all");
+  const [sort, setSort] = useState<LibrarySort>("updated");
   const [query, setQuery] = useState("");
-  const [editingId, setEditingId] = useState<string>();
+  const [editor, setEditor] = useState<{ id: string; index: number }>();
   const highlights = useMemo(() => highlightTerms(query, "", null, []), [query]);
   const [copyState, setCopyState] = useState<"ready" | "copied" | "error">("ready");
   const [importing, setImporting] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const publishedIds = allEntries.filter(entry => entry.status === "published").map(entry => entry.topic.id);
-  const eligible = filterLibrary(entries, type, "all", query);
+  const ordered = useMemo(() => sortLibrary(entries, sort), [entries, sort]);
+  const eligible = filterLibrary(ordered, type, "all", query);
   const counts = libraryStatusCounts(eligible);
   const visible = status === "all" ? eligible : filterLibrary(eligible, "all", status);
-  const displayed = highlights.literals.size && editingId ? filterLibrary(entries, type, status, query, editingId) : visible;
+  const displayed = editor ? filterLibrary(ordered, type, status, query, editor.id) : visible;
+  if (editor) {
+    // Auto-saving a note changes its update time. Keep the field in place until blur.
+    const index = displayed.findIndex(entry => entry.topic.id === editor.id);
+    if (index >= 0 && index !== editor.index) {
+      const [editing] = displayed.splice(index, 1);
+      displayed.splice(editor.index, 0, editing);
+    }
+  }
 
   useEffect(() => {
     if (copyState === "ready") return;
@@ -176,7 +203,7 @@ export function Library({ entries, allEntries, searchRef, watchwords, onRestore,
 
   async function copyAll() {
     try {
-      await copyText(libraryMarkdown(allEntries, exportDate.format(new Date())));
+      await copyText(libraryMarkdown(sortLibrary(allEntries, sort), exportDate.format(new Date())));
       setCopyState("copied");
     } catch {
       setCopyState("error");
@@ -220,11 +247,22 @@ export function Library({ entries, allEntries, searchRef, watchwords, onRestore,
   return <section className="idea-library" aria-label="收藏的选题">
     <div className="idea-toolbar">
       <div className="idea-toolbar-group idea-filters">
-        <label className="search-field idea-search"><Search size={15} aria-hidden="true" />
-          <input ref={searchRef} type="search" aria-label="搜索选题库" placeholder="搜索标题、切入理由或备注"
-            aria-keyshortcuts="/" value={query} onChange={event => setQuery(event.target.value)} />
-          <kbd aria-hidden="true">/</kbd>
-        </label>
+        <div className="idea-search-sort">
+          <label className="search-field idea-search"><Search size={15} aria-hidden="true" />
+            <input ref={searchRef} type="search" aria-label="搜索选题库" placeholder="搜索标题、切入理由或备注"
+              aria-keyshortcuts="/" value={query} onChange={event => setQuery(event.target.value)} />
+            <kbd aria-hidden="true">/</kbd>
+          </label>
+          <label className="stream-sort idea-sort">
+            <ArrowDownWideNarrow size={14} aria-hidden="true" />
+            <select aria-label="选题库排序" value={sort} onChange={event => setSort(event.target.value as LibrarySort)}>
+              <option value="updated">最近更新</option>
+              <option value="gap">按缺口分</option>
+              <option value="velocity">按流速</option>
+            </select>
+            <ChevronDown size={12} aria-hidden="true" />
+          </label>
+        </div>
         <label className="idea-filter">缺口类型
           <select value={type} onChange={event => setType(event.target.value as typeof type)}>
             <option value="all">全部类型</option>
@@ -268,12 +306,13 @@ export function Library({ entries, allEntries, searchRef, watchwords, onRestore,
           }} />}
       </div>
     </div>
+    {allEntries.length > 0 && <LibraryOverview entries={allEntries} />}
     {feedback && <p className="idea-backup-feedback" role={feedback.error ? "alert" : "status"}>
       {feedback.error ? <CircleAlert size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
       {feedback.message}
     </p>}
     {displayed.length ? <div className="idea-records">
-      {displayed.map(({ topic, note, savedAt, status: currentStatus }) => <article className="idea-record" key={topic.id} onClick={event => {
+      {displayed.map(({ topic, note, savedAt, status: currentStatus }, index) => <article className="idea-record" key={topic.id} onClick={event => {
         if (event.target instanceof Element && !event.target.closest("button, a, label, textarea, select")
           && !window.getSelection()?.toString()) onOpen(topic);
       }}>
@@ -297,9 +336,9 @@ export function Library({ entries, allEntries, searchRef, watchwords, onRestore,
           <span><PencilLine size={14} aria-hidden="true" />灵感备注</span>
           <span className="idea-note-field">
             <textarea rows={2} value={note} onChange={event => onNote(topic, event.target.value)}
-              onFocus={() => setEditingId(topic.id)} onBlur={() => setEditingId(undefined)}
+              onFocus={() => setEditor({ id: topic.id, index })} onBlur={() => setEditor(undefined)}
               aria-label={`灵感备注：${topic.title}`} placeholder="记下切入角度或待核实的问题…" />
-            {note && highlights.literals.size > 0 && topic.id !== editingId && <NotePreview note={note} terms={highlights} />}
+            {note && highlights.literals.size > 0 && topic.id !== editor?.id && <NotePreview note={note} terms={highlights} />}
           </span>
         </label>
       </article>)}
