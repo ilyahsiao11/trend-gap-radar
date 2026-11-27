@@ -83,7 +83,7 @@
 .feed-related a { color: var(--text); overflow-wrap: anywhere; }
 .feed-related a svg { display: inline-block; vertical-align: baseline; }
 .feed-card-foot {
-  gap: 15px; min-height: 37px; margin-top: 13px;
+  flex-wrap: wrap; gap: 0 15px; min-height: 37px; margin-top: 13px;
   border-top: 1px solid var(--line); color: var(--muted); font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
@@ -94,7 +94,10 @@
   background: var(--source-color);
   border: 1px solid color-mix(in srgb, var(--source-color) 42%, var(--text));
 }
-.feed-save { align-self: stretch; margin-left: auto; color: var(--muted); font-size: 12px; }
+.feed-card-actions { display: flex; gap: 14px; align-self: stretch; margin-inline-start: auto; }
+.feed-save, .topic-copy { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.topic-copy { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; }
+.topic-copy:hover { color: var(--text); }
 .feed-save:hover, .feed-save[aria-pressed="true"] { color: var(--accent); }
 .feed-more {
   justify-content: center; gap: 7px; width: 100%; padding: 11px 16px;

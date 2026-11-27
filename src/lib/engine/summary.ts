@@ -6,6 +6,7 @@ import { calculateVelocity } from "./velocity";
 // The server and browser use the same scoring rules for a set of visible discussions.
 export function summarizeTopic(id: string, members: SourceItem[], now: number,
   titleTerms = [...new Set(members.flatMap(item => extractKeywords(item.title)))],
+  primaryGapOnly = false,
 ): TopicCluster {
   const [primaryItem, ...relatedItems] = members;
   const tagTerms = members.map(item => item.tags.flatMap(extractKeywords));
@@ -16,6 +17,7 @@ export function summarizeTopic(id: string, members: SourceItem[], now: number,
     category: categorizeKeywords([...titleTerms, ...tagTerms.flat()]),
     keywords: [...new Set([...titleTerms, ...context])],
     ...calculateVelocity(members, now),
-    ...classifyGap(members),
+    // Related discussions of one product can have different editorial intent.
+    ...classifyGap(primaryGapOnly ? [primaryItem] : members),
   };
 }

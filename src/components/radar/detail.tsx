@@ -3,9 +3,10 @@
 import { useEffect, useRef } from "react";
 import { Bookmark, BookmarkCheck, ExternalLink, Flame, MessageSquare, PencilLine, ThumbsUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
-import { gapLabels, isArchived, trendLabels, type IdeaTopic } from "@/lib/client/model";
+import { discussionLabel, discussionUrl, gapLabels, isArchived, trendLabels, type IdeaTopic } from "@/lib/client/model";
 import type { GapType } from "@/lib/types";
-import { categoryLabels, discussionUrl, GapBadge, SourceDots, Sparkline } from "./feed";
+import { categoryLabels, GapBadge, SourceDots, Sparkline } from "./feed";
+import { CopyTopic } from "./copy-topic";
 import "./library.css";
 
 interface DetailProps {
@@ -56,7 +57,10 @@ export function DetailDrawer({ topic, saved, note, onClose, onSave, onNote,
     <div className="idea-dialog-body">
       <header className="idea-dialog-header">
         <span>话题详情</span>
-        <button type="button" autoFocus className="idea-close" onClick={onClose} aria-label="关闭详情"><X size={19} /></button>
+        <div className="idea-header-actions">
+          <CopyTopic topic={topic} />
+          <button type="button" autoFocus className="idea-close" onClick={onClose} aria-label="关闭详情"><X size={19} /></button>
+        </div>
       </header>
       <div className="idea-dialog-content">
         <div className="idea-byline"><SourceDots ids={topic.sourceIds} /><span>{topic.sourceIds.map(id => sources[id].name).join("、")}</span>
@@ -90,10 +94,10 @@ export function DetailDrawer({ topic, saved, note, onClose, onSave, onNote,
           <p>{topic.gapReason}</p>
         </section>}
         <section className="idea-discussions">
-          <h3>{archived ? "归档来源" : "关联讨论"}<span>{archived ? "" : items.length}</span></h3>
+          <h3>{archived ? "归档来源" : topic.resonance ? `关于 ${topic.resonance.entity} 的讨论` : "关联讨论"}<span>{archived ? "" : items.length}</span></h3>
           {archived ? <a href={topic.url} target="_blank" rel="noopener noreferrer">{topic.title}<ExternalLink size={14} /></a>
             : items.map(item => <a key={item.source + item.id} href={discussionUrl(item)} target="_blank" rel="noopener noreferrer">
-              <span><small>{sources[item.source].name}</small>{item.title}</span><ExternalLink size={14} />
+              <span><small>{sources[item.source].name}</small>{discussionLabel(item)}</span><ExternalLink size={14} />
             </a>)}
         </section>
         <section className="idea-drawer-library">

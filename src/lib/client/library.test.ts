@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { TopicCluster } from "../types";
 import type { ArchivedTopic } from "./model";
-import { changeEntry, libraryMarkdown, libraryPrefix, parseEntry, readLibrary, writeEntry } from "./library";
+import { changeEntry, libraryMarkdown, libraryPrefix, parseEntry, readLibrary, topicBriefMarkdown, writeEntry } from "./library";
 
 const time = new Date("2026-11-27T08:00:00.000Z");
 const live: TopicCluster = {
@@ -70,6 +70,7 @@ describe("local idea library", () => {
       { ...live, primaryItem: {} }, { ...live, sourceIds: ["constructor"] },
       { ...archive, url: "javascript:alert(1)" },
       { ...live, relatedItems: [{ title: "incomplete" }] },
+      { ...live, resonance: { entity: "MCP", sourceGroups: ["missing-sources"] } },
     ]) expect(parseEntry(JSON.stringify({ ...valid, topic }), topic.id)).toBeNull();
     expect(parseEntry(JSON.stringify(valid), "different-id")).toBeNull();
     expect(readLibrary(storage)).toEqual([valid]);
@@ -93,5 +94,47 @@ describe("library Markdown brief", () => {
     expect(result).toContain(archive.url);
     expect(result).toContain("V2EX");
     expect(result).not.toContain("灵感备注");
+  });
+});
+
+describe("copy topic brief", () => {
+  it("includes the editorial pitch, scores, original article and each community's own thread", () => {
+    const result = topicBriefMarkdown({
+      ...live, sourceIds: ["hackernews", "v2ex"], resonance: { entity: "SQLite", sourceGroups: [["hackernews"], ["v2ex"]] },
+      relatedItems: [{ ...live.primaryItem, id: "v2ex:7", source: "v2ex", region: "cn",
+        title: "SQLite 索引怎么用？", url: "https://www.v2ex.com/t/7" }],
+    });
+    expect(result).toBe([
+      "# A \\[SQLite\\] guide", "", "流速 73/100 · 缺口分 74/100 · 求教程", "",
+      "## 选题切入", "", live.gapReason, "", "## 原帖", "",
+      "- Hacker News · [SQLite guide](<https://example.org/sqlite>) · [社区讨论](<https://news.ycombinator.com/item?id=42>)",
+      "", "## 关联讨论 · SQLite", "", "- V2EX · [SQLite 索引怎么用？](<https://www.v2ex.com/t/7>)", "",
+    ].join("\n"));
+  });
+
+  it("copies an ordinary single-source topic without inventing an angle or duplicate link", () => {
+    const url = "https://news.ycombinator.com/item?id=42";
+    const result = topicBriefMarkdown({ ...live, primaryItem: { ...live.primaryItem, url }, gapType: null, gapScore: 0, gapReason: "" });
+    expect(result).toContain("缺口分 0/100 · 普通热点");
+    expect(result).toContain("当前话题尚未识别出内容缺口。");
+    expect(result).not.toContain("## 关联讨论");
+    expect(result.split(url)).toHaveLength(2);
+  });
+
+  it("retains a legacy archive link without inventing threads for its other known platforms", () => {
+    const result = topicBriefMarkdown({ ...archive, sourceIds: ["hackernews", "v2ex"] });
+    expect(result).toContain(`[Index internals](<${archive.url}>)`);
+    expect(result).toContain("缺口分 78/100 · 深度科普");
+    expect(result).not.toContain("## 关联讨论");
+    expect(result).not.toContain("news.ycombinator.com");
+  });
+
+  it("keeps user-supplied Markdown literal, including link labels and malformed destinations", () => {
+    const result = topicBriefMarkdown({ ...archive, title: "[Click](x)\n# Extra",
+      url: "javascript:alert(1)", gapReason: "<b>Try</b> `SQL`" });
+    expect(result).toContain("# \\[Click\\](x) \\# Extra");
+    expect(result).toContain("\\<b\\>Try\\</b\\> \\`SQL\\`");
+    expect(result).not.toContain("javascript:");
+    expect(result).not.toContain("\n# Extra");
   });
 });

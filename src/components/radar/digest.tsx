@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { CalendarDays, Check, ChevronRight, Copy, FileText, TrendingUp } from "lucide-react";
 import type { DailyDigest, DigestTopic } from "@/lib/engine/reports";
 import { digestMarkdown } from "@/lib/engine/reports";
+import { copyText } from "@/lib/client/clipboard";
 import { projectDigest } from "@/lib/client/filters";
 import { gapTypes } from "@/lib/client/gap-distribution";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
@@ -41,7 +42,7 @@ function DigestDay({ report, filtered, onOpen, onReset, selectedGap, onGapChange
   const copyState = lastCopy?.markdown === markdown ? lastCopy.state : "ready";
   async function copy() {
     try {
-      await navigator.clipboard.writeText(markdown);
+      await copyText(markdown);
       setLastCopy({ markdown, state: "copied" });
     } catch {
       setLastCopy({ markdown, state: "manual" });

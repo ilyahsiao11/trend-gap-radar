@@ -1,4 +1,4 @@
-import type { GapType, SourceId, TopicCluster, TrendStatus } from "../types";
+import type { GapType, SourceId, SourceItem, TopicCluster, TrendStatus } from "../types";
 
 export interface ArchivedTopic {
   archived: true;
@@ -16,6 +16,19 @@ export interface ArchivedTopic {
 
 export type IdeaTopic = TopicCluster | ArchivedTopic;
 export const isArchived = (topic: IdeaTopic): topic is ArchivedTopic => "archived" in topic;
+
+// Product Hunt often supplies only a product name as its headline.
+export function discussionLabel(item: SourceItem) {
+  if (item.source !== "producthunt") return item.title;
+  const tagline = item.description.replace(/\s*Discussion\s*\|\s*Link\s*$/iu, "").trim();
+  if (!tagline || tagline === item.title) return item.title;
+  return item.title + " · " + (tagline.length > 120 ? tagline.slice(0, 119).trimEnd() + "…" : tagline);
+}
+
+export function discussionUrl(item: SourceItem) {
+  const hnId = item.source === "hackernews" && item.id.match(/^(?:hackernews:)?(\d+)$/u)?.[1];
+  return hnId ? "https://news.ycombinator.com/item?id=" + hnId : item.url;
+}
 
 export const gapLabels: Record<GapType, string> = {
   tutorial: "求教程", alternative: "求平替对比", pain_point: "痛点吐槽", deep_dive: "深度科普",

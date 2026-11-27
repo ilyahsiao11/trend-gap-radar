@@ -119,3 +119,31 @@
   - Independently ran `npm test` (14/14 files, 144/144 tests passed in 442ms) and `npm run build` (clean production build).
   - Visually verified Round 4 light/dark/mobile bubble cloud screenshots.
 - **Git Commit**: Committing Round 4, then running independent built-in browser E2E verification & checking Vercel deployment readiness.
+
+### Local Live Check & Environment Notes
+- Verified local production server (`next start -p 3099`) and `/api/radar` response (`topics` payload, Golden Zone scoring confirmed on live V2EX topic `velocity=75, gap=73`).
+- Built-in `webview_browser` subagent returned `ISOLATED_WORLD_UNAVAILABLE` on this host (Electron isolated world unavailable); visual E2E checks continue to rely on Codex's real Chrome verification + our direct screenshot inspection.
+- Vercel CLI is not yet installed/authenticated on this Mac (`~/.vercel` absent); will prepare `vercel.json` / serverless route config in Round 5 and ask user to authenticate Vercel when they ask for progress or are ready to publish.
+
+---
+
+## Round 5: Cross-Platform Entity-Aware Clustering (TrendRadar/AIHOT Style), Creator Pitch Copy, Keyboard Shortcuts & Vercel Readiness
+
+- **Dispatched At**: 2026-11-27 21:08 CST
+- **Baseline Rollout Lines**: 1888
+- **Directive Summary**:
+  1. Build bilingual entity/concept alias map (`src/lib/engine/aliases.ts`) and two-tier cross-platform clustering so real live stories across HN/PH/Dev.to/V2EX genuinely cluster into 「另外 X 个社区也在讨论」 + multi-color Source Dots (bounded max cluster size, no over-merging generic `ai`).
+  2. Add one-click 「复制选题」 (Copy Creator Pitch Markdown) on cards & Detail Drawer + keyboard shortcuts (`/`, `1-4`, `Esc`) with subtle hint.
+  3. Add Vercel serverless readiness (`maxDuration`, `dynamic = "force-dynamic"`, clean SEO/OG metadata in `layout.tsx`, `README.md` with Vercel deploy instructions).
+  4. Update Vitest tests, verify `npm test`, `npm run build`, and live cross-platform cluster count in Chrome.
+
+### Round 5 Verification & Visual Review
+- **Completed At**: 2026-11-27 21:22 CST (Rollout line 2429, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (16/16 files, 176/176 tests passed in 470ms) and `npm run build` (clean production build).
+  - Inspected `docs/images/community-resonance.png` and `public/share-card.png`: 3 genuine cross-platform clusters (`Claude Code` across HN+Dev.to+PH, `MCP` across HN+Dev.to, `Codex` across V2EX+HN), clean expanded accordion + 3-dot resonance indicator + copy/bookmark actions + crisp OG share card.
+- **Picky PM Critique (Dispatched as Round 6)**:
+  1. `Ask HN: Is Claude Code nerfing AI and agent-harness projects?` scored 0 gap despite being a textbook `Ask HN` + product regression (`nerfing`) pain point — expand `Ask HN` & regression/rate-limit/paywall signals in `gaps.ts`.
+  2. Add 1-click `黄金选题` and `跨平台共振` filter pills + compact sort selector (`综合` / `流速` / `缺口分` / `最新`) in `精选`.
+  3. Add URL tab persistence (`?tab=...`) + structured 3-bullet zero-token "建议内容大纲" inside Detail Drawer and copied Markdown pitch.
+- **Git Commit**: Committing Round 5 before dispatching Round 6.

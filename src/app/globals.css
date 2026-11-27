@@ -116,6 +116,8 @@ body:has(dialog[open]) { overflow: hidden; }
 .search-field:focus-within { border-color:var(--muted); }
 .search-field input { width:100%; min-width:0; background:transparent; font-size:12px; outline:none; }
 .search-field input::placeholder { color:var(--muted); }
+.search-field kbd { flex-shrink:0; border:1px solid var(--line); border-radius:3px; padding:0 4px; font:11px/16px ui-monospace,monospace; color:var(--muted); }
+@media (pointer:coarse) { .search-field kbd { display:none; } }
 .filter-summary { flex-wrap:wrap; gap:7px; color:var(--muted); padding-top:9px; font-size:12px; overflow-wrap:anywhere; }
 .filter-summary button { margin-left:auto; gap:3px; color:var(--text); }
 .source-notice { align-items:flex-start; gap:7px; padding:8px 10px; margin:0 0 12px; border:1px solid var(--line); border-radius:5px; color:var(--muted); font-size:12px; line-height:1.5; }

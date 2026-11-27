@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { CalendarDays, ChevronDown, CircleAlert, ListFilter, Search, TrendingUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
 import { filterTopics, projectTopics, visibleKeywords, type QuickFilter } from "@/lib/client/filters";
 import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { insightSlices } from "@/lib/client/insights";
+import { workspaceShortcut } from "@/lib/client/shortcuts";
 import { HIGH_GAP_SCORE } from "@/lib/engine/gaps";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import { DetailDrawer } from "./detail";
@@ -30,14 +31,17 @@ function currentView(): View {
   return Object.hasOwn(views, name) ? name as View : "feed";
 }
 
+function navigate(next: View) { window.location.hash = next; }
+
 function Loading() {
   return <div className="radar-skeleton" role="status" aria-label="正在加载情报">{[0,1,2].map(i=>
     <div key={i} aria-hidden="true"><i/><b/><b/><span/></div>
   )}</div>;
 }
 
-function Toolbar({ mode, query, chartFilters, enabledCount, total, onMode, onQuery, onClear }: {
+function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, onMode, onQuery, onClear }: {
   mode: QuickFilter; query: string; chartFilters: {label: string; clear: () => void}[]; enabledCount: number; total?: number;
+  searchRef: RefObject<HTMLInputElement | null>;
   onMode: (value: QuickFilter) => void; onQuery: (value: string) => void; onClear: () => void;
 }) {
   const active = [mode === "all" ? "" : quickLabels[mode], query.trim() && "搜索「"+query.trim()+"」",
@@ -46,7 +50,9 @@ function Toolbar({ mode, query, chartFilters, enabledCount, total, onMode, onQue
     <div className="filter-row"><div className="quick-filters" role="group" aria-label="筛选话题">{(Object.keys(quickLabels) as QuickFilter[]).map(key=>
       <button type="button" key={key} aria-pressed={mode === key} onClick={()=>onMode(key)}>{quickLabels[key]}</button>
     )}</div>
-    <label className="search-field"><Search size={15}/><input type="search" aria-label="搜索话题" placeholder="搜索关键词" value={query} onChange={e=>onQuery(e.target.value)}/></label></div>
+    <label className="search-field"><Search size={15}/><input ref={searchRef} type="search" aria-label="搜索话题"
+      aria-keyshortcuts="/" placeholder="搜索关键词" value={query} onChange={e=>onQuery(e.target.value)}/>
+      <kbd aria-hidden="true">/</kbd></label></div>
     {(active.length > 0 || chartFilters.length > 0) && <div className="filter-summary">
       <ListFilter size={13}/>{active.length > 0 && <span>{active.join(" / ")}</span>}
       {chartFilters.map(chip => <button className="remove-chart-filter" key={chip.label}
@@ -58,6 +64,8 @@ function Toolbar({ mode, query, chartFilters, enabledCount, total, onMode, onQue
 
 export function RadarWorkspace() {
   const view = useSyncExternalStore(watchHash, currentView, (): View => "feed");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const pendingSearch = useRef(false);
   const { data, busy, error, cache, refresh } = useRadar();
   const library = useLibrary();
   const [enabled, setEnabled] = useState<SourceId[]>(sourceIds);
@@ -104,8 +112,38 @@ export function RadarWorkspace() {
     setDetail(null);
     window.scrollTo(0,0);
     document.title = views[view].label+" · TrendGap Radar";
+    if (pendingSearch.current) {
+      searchRef.current?.focus();
+      pendingSearch.current = false;
+    }
   },[view]);
-  function navigate(next: View) { window.location.hash = next; }
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target instanceof Element ? event.target : document.activeElement;
+      const search = searchRef.current;
+      const editing = target?.closest("input, textarea, select, [role=textbox], [role=combobox]")
+        || (target instanceof HTMLElement && target.isContentEditable);
+      // Native dialogs own Escape and keep page shortcuts out of their focus trap.
+      const scope = document.querySelector("dialog[open]") ? "dialog"
+        : search && target === search ? "search" : editing ? "editor" : "page";
+      const action = workspaceShortcut(event, scope);
+      if (!action) return;
+      event.preventDefault();
+      if (action === "blur-search") search?.blur();
+      else if (action === "focus-search") {
+        if (search) search.focus();
+        else {
+          pendingSearch.current = true;
+          navigate("feed");
+        }
+      } else {
+        pendingSearch.current = false;
+        navigate(action);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   function reset() {
     setFeedMode("all"); setRankMode("all"); setFeedQuery(""); setRankQuery(""); setKeyword("");
     setGap(null); setDigestGap(null); setCategory(null);
@@ -154,7 +192,7 @@ export function RadarWorkspace() {
       {library.error && <p className="source-notice" role="status"><CircleAlert size={14}/>{library.error}</p>}
       <div className={onFeed?"content-grid with-rail":"content-grid"}>
         <div className="content-body">
-          {listView && <Toolbar mode={mode} query={query} chartFilters={chartFilters} enabledCount={enabled.length} total={shown.length} onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
+          {listView && <Toolbar mode={mode} query={query} searchRef={searchRef} chartFilters={chartFilters} enabledCount={enabled.length} total={shown.length} onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
           {status && view !== "library" && <div className="source-notice" role="status"><CircleAlert size={14}/><span>{status}</span>{showNoticeRetry && <button disabled={busy} onClick={refresh}>重新抓取</button>}</div>}
           {view === "library" ? <Library key={resetId} entries={savedVisible} filtered={enabled.length!==sourceIds.length} onReset={reset} onOpen={setDetail} onSave={save} onNote={note}/> :
             !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled} topics={topics}

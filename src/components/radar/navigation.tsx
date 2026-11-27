@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Activity, ArrowUpRight, Bookmark, Check, FileText, ListFilter, Menu, Monitor, Moon, RefreshCw, Rows3, Sun, X } from "lucide-react";
 import { sources } from "@/config/sources";
+import { shortcutViews } from "@/lib/client/shortcuts";
 import { readTheme, THEME_KEY, type Theme } from "@/lib/client/theme";
 import type { RadarSnapshot } from "@/lib/radar";
 import type { SourceId } from "@/lib/types";
@@ -73,9 +74,9 @@ export function Navigation(props: NavProps) {
     <div className="brand-row"><Brand/>{mobile && <button className="icon-control" aria-label="关闭导航" onClick={()=>setOpen(false)}><X size={18}/></button>}</div>
     <div className="sync-row"><div><span className="cache-state">{cacheLabel}</span><time dateTime={data?.fetchedAt} title={fullStamp && "快照时间 " + fullStamp}>{stamp}</time></div>
       <button className="icon-control" onClick={onRefresh} disabled={busy} aria-label="手动刷新" title="重新抓取所有信源"><RefreshCw size={15} className={busy ? "refreshing" : ""}/></button></div>
-    <nav className="main-nav" aria-label="主导航">{(Object.keys(views) as View[]).map(key => {
+    <nav className="main-nav" aria-label="主导航">{shortcutViews.map((key, index) => {
       const { icon: Icon, label } = views[key];
-      return <a key={key} href={"#"+key} aria-current={key === view ? "page" : undefined} onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();navigate(key);}}>
+      return <a key={key} href={"#"+key} aria-current={key === view ? "page" : undefined} aria-keyshortcuts={mobile ? undefined : String(index + 1)} onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();navigate(key);}}>
         <Icon size={18}/><span>{label}</span>{key === "library" && <span className="nav-count">{savedCount}</span>}{key === view && key !== "library" && <ArrowUpRight className="nav-current" size={14}/>}
       </a>;
     })}</nav>

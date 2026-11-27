@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sources } from "../config/sources";
 import { createDigestArchive } from "./archive";
@@ -33,9 +34,13 @@ export interface RadarSnapshot {
   sparklineBasis: "modeled";
 }
 
+const defaultArchiveDir = process.env.VERCEL === "1"
+  ? join(tmpdir(), "trend-gap-radar")
+  : join(process.cwd(), ".radar-data");
+
 export function createRadarService(
   fetchSources = fetchAllSources,
-  archive = createDigestArchive(process.env.RADAR_ARCHIVE_DIR ?? join(process.cwd(), ".radar-data")),
+  archive = createDigestArchive(process.env.RADAR_ARCHIVE_DIR ?? defaultArchiveDir),
   clock: () => number = Date.now,
 ) {
   return createCache<RadarSnapshot>(async (previous) => {

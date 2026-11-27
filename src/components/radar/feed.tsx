@@ -8,8 +8,9 @@ import {
 } from "lucide-react";
 import { sources } from "@/config/sources";
 import type { SurgingKeyword } from "@/lib/engine/reports";
-import type { GapType, SourceId, SourceItem, TopicCluster } from "@/lib/types";
-import { gapLabels, trendLabels } from "@/lib/client/model";
+import type { GapType, SourceId, TopicCluster } from "@/lib/types";
+import { discussionLabel, discussionUrl, gapLabels, trendLabels } from "@/lib/client/model";
+import { CopyTopic } from "./copy-topic";
 import "./feed.css";
 
 export const categoryLabels: Record<string, string> = {
@@ -84,32 +85,26 @@ function timeLabel(value: string | null) {
   return dateFormat.format(date);
 }
 
-export function discussionUrl(item: SourceItem) {
-  const hnId = item.source === "hackernews" && item.id.match(/^(?:hackernews:)?(\d+)$/u)?.[1];
-  return hnId ? "https://news.ycombinator.com/item?id=" + hnId : item.url;
-}
-
 function RelatedDiscussion({ topic }: { topic: TopicCluster }) {
   const others = topic.sourceIds.filter(id => id !== topic.primaryItem.source);
   return <details className="feed-related">
     <summary>
-      <span>{others.length ? `另外 ${others.length} 个社区也在讨论` : `同社区还有 ${topic.relatedItems.length} 条讨论`}</span>
+      <span>{others.length ? `另外 ${others.length} 个社区也在讨论` : `同社区还有 ${topic.relatedItems.length} 条讨论`}
+        {topic.resonance && <> {topic.resonance.entity}</>}</span>
       <ChevronDown size={13} aria-hidden="true" />
     </summary>
     <ul>{topic.relatedItems.map(item => <li key={`${item.source}-${item.id}`}>
       <span>{sources[item.source].name}</span>
-      <a href={discussionUrl(item)} target="_blank" rel="noopener noreferrer">{item.title} <ExternalLink size={11} /></a>
+      <a href={discussionUrl(item)} target="_blank" rel="noopener noreferrer">{discussionLabel(item)} <ExternalLink size={11} /></a>
     </li>)}</ul>
   </details>;
 }
 
 function compactSummary(topic: TopicCluster) {
-  const entries = [topic.primaryItem, ...topic.relatedItems];
-  for (const entry of entries) {
-    const description = entry.description.trim().replace(/\s+/g, " ");
-    if (description && description.toLowerCase() !== entry.title.toLowerCase()) {
-      return description.length > 210 ? description.slice(0, 209).trimEnd() + "…" : description;
-    }
+  const { description: original, title } = topic.primaryItem;
+  const description = original.trim().replace(/\s+/g, " ");
+  if (description && description.toLowerCase() !== title.toLowerCase()) {
+    return description.length > 210 ? description.slice(0, 209).trimEnd() + "…" : description;
   }
   // Some feeds only publish headlines. The origin is still useful context.
   try {
@@ -153,8 +148,11 @@ function TopicCard({ topic, saved, onOpen, onSave }: {
       <span className="feed-coverage" title="覆盖平台"><SourceDots ids={topic.sourceIds} />{topic.sourceIds.length} 个平台</span>
       <span className="feed-interaction" aria-label={`获赞 ${totals.points}`} title="已采集的赞数"><ThumbsUp size={13} />{numberFormat.format(totals.points)}</span>
       <span className="feed-interaction" aria-label={`评论 ${totals.comments}`} title="已采集的评论数"><MessageSquare size={13} />{numberFormat.format(totals.comments)}</span>
-      <button className="feed-save" type="button" onClick={() => onSave(topic)} aria-pressed={saved}
-        title={saved ? "从选题库移除" : "收藏到选题库"}>{saved ? <Check size={14} /> : <Bookmark size={14} />}{saved ? "已收藏" : "收藏"}</button>
+      <div className="feed-card-actions">
+        <CopyTopic topic={topic} />
+        <button className="feed-save" type="button" onClick={() => onSave(topic)} aria-pressed={saved}
+          title={saved ? "从选题库移除" : "收藏到选题库"}>{saved ? <Check size={14} /> : <Bookmark size={14} />}{saved ? "已收藏" : "收藏"}</button>
+      </div>
     </footer>
   </article>;
 }

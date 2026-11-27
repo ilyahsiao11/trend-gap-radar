@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { SourceItem, TopicCluster } from '../types';
+import type { SourceId, SourceItem, TopicCluster } from '../types';
+import { broadTerms, resonanceLabel, resonanceSignals } from './aliases';
 import { summarizeTopic } from './summary';
 import { extractKeywords } from './keywords';
 import { calculateVelocity } from './velocity';
@@ -12,90 +13,187 @@ function canonicalUrl(value: string): string {
       if (/^(?:utm_.+|fbclid|gclid)$/iu.test(key)) url.searchParams.delete(key);
     }
     url.searchParams.sort();
-    // A site's homepage is weak evidence: multiple stories may link there.
-    if (url.pathname === '/' && !url.search) return '';
-    return url.host.toLowerCase().replace(/^www\./u, '') + url.pathname.replace(/\/$/u, '') + url.search + (/^#\//u.test(url.hash) ? url.hash : '');
+    const route = /^#\//u.test(url.hash) ? url.hash : '';
+    if (url.pathname === '/' && !url.search && !route) return '';
+    return url.host.toLowerCase().replace(/^www\./u, '') + url.pathname.replace(/\/$/u, '') + url.search + route;
   } catch {
     return '';
   }
 }
 
-const broadTerms = new Set(['ai', 'app', 'api', 'model', 'llm', 'data', 'software', 'opensource', 'code', 'developer', 'architecture', 'deploy', 'local', 'system', 'performance', 'database']);
-
 function prepare(item: SourceItem, now: number) {
+  const url = canonicalUrl(item.url);
+  const signals = resonanceSignals(item);
+  const evidence = new Set<string>();
+  for (const anchor of signals.anchors) {
+    if (signals.fine.has(anchor)) evidence.add(anchor);
+    for (const word of signals.context) evidence.add(anchor + ':' + word);
+  }
   return {
-    item,
-    key: `${item.source}:${item.id}`,
-    url: canonicalUrl(item.url),
-    title: item.title.normalize('NFKC').toLowerCase().replace(/^(?:(?:show|ask|tell) hn\s*:)\s*/u, '').replace(/[\p{P}\s]+/gu, ' ').trim(),
+    item, key: item.source + ':' + item.id, url, domain: url.split(/[/?#]/u)[0], evidence, signals,
+    title: item.title.normalize('NFKC').toLowerCase().replace(/^(?:(?:show|ask|tell) hn\s*:)\s*/u, '')
+      .replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim(),
     tokens: new Set(extractKeywords(item.title)),
+    versions: new Set(Array.from(item.title.normalize('NFKC').matchAll(/\bv?(\d+\.\d+(?:\.\d+)*)\b/giu), match => match[1])),
     rank: calculateVelocity([item], now).velocityScore,
+    engagement: item.points + 2 * item.comments,
   };
 }
 type Entry = ReturnType<typeof prepare>;
 
 function sameArticle(a: Entry, b: Entry) {
-  return Boolean(a.url && a.url === b.url) || (a.title.length >= 8 && a.title === b.title);
+  return Boolean(a.url && a.url === b.url) || (a.title.length >= 8 && a.title === b.title
+    && [...a.tokens].some(token => !broadTerms.has(token)));
 }
 
-function similarity(a: Entry, b: Entry, weights: Map<string, number>) {
-  let shared = 0;
-  let overlapWeight = 0;
-  let specific = false;
-  for (const token of a.tokens) {
-    if (!b.tokens.has(token)) continue;
-    shared += 1;
-    specific ||= !broadTerms.has(token);
-    overlapWeight += weights.get(token) ?? 1;
+function headlineSimilarity(a: Entry, b: Entry, weights: Map<string, number>) {
+  if (a.versions.size && b.versions.size && !intersection(a.versions, b.versions).size) return 0;
+  const shared = [...a.tokens].filter(token => b.tokens.has(token));
+  if (shared.length < 2 || !shared.some(token => !broadTerms.has(token))) return 0;
+  // Removing boilerplate can reduce unrelated headlines to the same product
+  // name ("Claude Code guide", "Claude Code alternatives"). Such an overlap
+  // belongs to the cross-platform pass.
+  if (intersection(a.signals.anchors, b.signals.anchors).size
+    && !intersection(a.signals.context, b.signals.context).size) return 0;
+  const sum = (tokens: Iterable<string>) => [...tokens].reduce((n, token) => n + (weights.get(token) ?? 1), 0);
+  const common = sum(shared);
+  const left = sum(a.tokens), right = sum(b.tokens);
+  const jaccard = common / (left + right - common);
+  const sameDomain = a.domain && a.domain === b.domain;
+  return jaccard >= 0.66 || (sameDomain && jaccard >= 0.52 && common / Math.min(left, right) >= 0.8)
+    ? jaccard : 0;
+}
+
+function findEvents(entries: Entry[]) {
+  const direct: Entry[][] = [];
+  for (const entry of entries) {
+    const matches = direct.filter(group => group.some(other => sameArticle(entry, other)));
+    if (!matches.length) { direct.push([entry]); continue; }
+    matches[0].push(entry);
+    // A repost's headline and URL can connect two previously separate copies.
+    for (const group of matches.slice(1)) {
+      matches[0].push(...group);
+      direct.splice(direct.indexOf(group), 1);
+    }
   }
-  if (shared < 2 || !specific) return 0;
-  const sum = (tokens: Set<string>) => [...tokens].reduce((total, token) => total + (weights.get(token) ?? 1), 0);
-  const left = sum(a.tokens);
-  const right = sum(b.tokens);
-  const jaccard = overlapWeight / (left + right - overlapWeight);
-  const containment = overlapWeight / Math.min(left, right);
-  if (jaccard < 0.28 || containment < 0.54) return 0;
-  return 0.65 * jaccard + 0.35 * containment;
-}
-
-export function clusterTopics(items: SourceItem[], now = Date.now()): TopicCluster[] {
-  const entries = items.filter(item => item.title.trim()).map(item => prepare(item, now))
-    .sort((a, b) => b.rank - a.rank || a.key.localeCompare(b.key, 'en'));
-  const unique = new Map<string, Entry>();
-  for (const entry of entries) if (!unique.has(entry.key)) unique.set(entry.key, entry);
-
   const frequency = new Map<string, number>();
-  for (const entry of unique.values()) {
+  for (const entry of entries) {
     for (const token of entry.tokens) frequency.set(token, 1 + (frequency.get(token) ?? 0));
   }
   const weights = new Map<string, number>();
   for (const [token, count] of frequency) {
-    weights.set(token, (1 + Math.log((unique.size + 1) / (count + 1))) * (broadTerms.has(token) ? 0.6 : 1));
+    weights.set(token, (1 + Math.log((entries.length + 1) / (count + 1))) * (broadTerms.has(token) ? 0.6 : 1));
   }
 
-  const groups: Entry[][] = [];
-  for (const entry of unique.values()) {
+  const events: Entry[][] = [];
+  for (const copies of direct) {
     let best: Entry[] | undefined;
-    let bestScore = 0.45;
-    for (const group of groups) {
-      // A direct repost can share any member's URL. For fuzzy matches only
-      // use the representative, so small successive changes do not chain.
-      const score = group.some(member => sameArticle(entry, member)) ? 1
-        : similarity(entry, group[0], weights);
-      if (score > bestScore) {
-        best = group;
-        bestScore = score;
-      }
+    let bestScore = 0;
+    for (const event of events) {
+      // Fuzzy reposts must match the representative rather than extend a chain.
+      const score = Math.max(...copies.map(copy => headlineSimilarity(copy, event[0], weights)));
+      if (score > bestScore) { bestScore = score; best = event; }
     }
-    if (best) best.push(entry);
-    else groups.push([entry]);
+    if (best) best.push(...copies);
+    else events.push(copies);
   }
+  return events;
+}
 
-  return groups.map(group => {
-    const members = group.map(entry => entry.item);
-    const keywords = [...new Set(group.flatMap(entry => [...entry.tokens]))];
-    const stableKey = group.map(entry => entry.key).sort()[0];
-    const id = createHash('sha256').update(stableKey).digest('hex').slice(0, 16);
-    return summarizeTopic(id, members, now, keywords);
-  }).sort((a, b) => b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex || a.id.localeCompare(b.id));
+function intersection<T>(left: Set<T>, right: Set<T>) {
+  return new Set([...left].filter(value => right.has(value)));
+}
+
+// The key includes the independent context word except for narrowly named products.
+// Keep the intersection across the entire group so a multi-product post cannot
+// act as a bridge between unrelated communities.
+function bestAnchor(keys: Set<string>) {
+  const scores = new Map<string, number>();
+  for (const key of keys) {
+    const [entity, context] = key.split(':');
+    scores.set(entity, (scores.get(entity) ?? 0) + (context ? 3 : 2));
+  }
+  return [...scores].sort(([a, x], [b, y]) => y - x || a.localeCompare(b, 'en'))[0];
+}
+
+function groupResonance(events: Entry[][]) {
+  const groups = events.map((entries, index) => ({
+    indices: [index],
+    evidence: new Set(entries.flatMap(entry => [...entry.evidence])),
+    sources: new Set(entries.map(entry => entry.item.source)),
+  }));
+  const edges: { left: number; right: number; score: number }[] = [];
+  for (let left = 0; left < events.length; left++) {
+    for (let right = left + 1; right < events.length; right++) {
+      const a = groups[left], b = groups[right];
+      if (intersection(a.sources, b.sources).size || !a.evidence.size || !b.evidence.size) continue;
+      const match = bestAnchor(intersection(a.evidence, b.evidence));
+      if (match) edges.push({ left, right, score: match[1] });
+    }
+  }
+  // Match the strongest common angle first, independent of fetch completion order.
+  edges.sort((a, b) => b.score - a.score || a.left - b.left || a.right - b.right);
+  for (const edge of edges) {
+    const a = groups[edge.left], b = groups[edge.right];
+    if (a === b || intersection(a.sources, b.sources).size) continue;
+    const common = intersection(a.evidence, b.evidence);
+    if (!common.size) continue;
+    a.evidence = common;
+    for (const source of b.sources) a.sources.add(source);
+    for (const index of b.indices) { groups[index] = a; a.indices.push(index); }
+  }
+  return [...new Set(groups)];
+}
+
+function byRank(a: Entry, b: Entry) {
+  return b.rank - a.rank || b.engagement - a.engagement || a.key.localeCompare(b.key, 'en');
+}
+
+// Additional copies stay in the feed as their own panels. Every original ID
+// is still counted by heatmaps, keyword reports and source-filter projections.
+function takePanel(remaining: Entry[]) {
+  const [primary] = remaining.splice(0, 1);
+  const members = [primary];
+  const sources = new Set<SourceId>([primary.item.source]);
+  while (members.length < 6 && remaining.length) {
+    let best = 0;
+    for (let i = 1; i < remaining.length; i++) {
+      const a = remaining[i], b = remaining[best];
+      const fresh = Number(!sources.has(a.item.source)) - Number(!sources.has(b.item.source));
+      if (fresh > 0 || (fresh === 0 && a.engagement > b.engagement)) best = i;
+    }
+    const [entry] = remaining.splice(best, 1);
+    members.push(entry);
+    sources.add(entry.item.source);
+  }
+  return members;
+}
+
+export function clusterTopics(items: SourceItem[], now = Date.now()): TopicCluster[] {
+  const entries = items.filter(item => item.title.trim()).map(item => prepare(item, now)).sort(byRank);
+  const unique = new Map<string, Entry>();
+  for (const entry of entries) if (!unique.has(entry.key)) unique.set(entry.key, entry);
+  const events = findEvents([...unique.values()]);
+  const topics: TopicCluster[] = [];
+  for (const group of groupResonance(events)) {
+    const membersByEvent = group.indices.map(index => events[index]);
+    const remaining = membersByEvent.flat().sort(byRank);
+    const entity = group.indices.length > 1 ? bestAnchor(group.evidence)?.[0] : undefined;
+    while (remaining.length) {
+      const panel = takePanel(remaining);
+      const id = createHash('sha256').update(panel.map(entry => entry.key).sort()[0]).digest('hex').slice(0, 16);
+      const keywords = [...new Set(panel.flatMap(entry => [...entry.tokens]))];
+      const represented = membersByEvent.filter(event => event.some(entry => panel.includes(entry)));
+      const topic = summarizeTopic(id, panel.map(entry => entry.item), now, keywords, represented.length > 1);
+      if (entity) {
+        const evidence = [...group.evidence].filter(key => key === entity || key.startsWith(entity + ':'));
+        const sourceGroups = represented.map(event => [...new Set(event
+          .filter(entry => panel.includes(entry) && evidence.some(key => entry.evidence.has(key)))
+          .map(entry => entry.item.source))]).filter(sources => sources.length);
+        if (sourceGroups.length >= 2) topic.resonance = { entity: resonanceLabel(entity), sourceGroups };
+      }
+      topics.push(topic);
+    }
+  }
+  return topics.sort((a, b) => b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex || a.id.localeCompare(b.id));
 }

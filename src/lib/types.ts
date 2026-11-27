@@ -30,6 +30,8 @@ export interface TopicCluster {
   primaryItem: SourceItem;
   relatedItems: SourceItem[];
   sourceIds: SourceId[];
+  /** Platforms carrying the shared entity, grouped by independent event. */
+  resonance?: { entity: string; sourceGroups: SourceId[][] };
   category: string;
   keywords: string[];
   velocityScore: number;

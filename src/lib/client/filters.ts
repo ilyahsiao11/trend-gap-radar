@@ -9,7 +9,14 @@ export type QuickFilter = "all" | "gap" | "overseas" | "cn";
 function projectTopic(topic: TopicCluster, enabled: Set<SourceId>, now: number) {
   if (topic.sourceIds.every(id => enabled.has(id))) return topic;
   const items = [topic.primaryItem, ...topic.relatedItems].filter(item => enabled.has(item.source));
-  return items.length ? summarizeTopic(topic.id, items, now) : null;
+  if (!items.length) return null;
+  const visible = summarizeTopic(topic.id, items, now, undefined, Boolean(topic.resonance));
+  if (topic.resonance) {
+    const sourceGroups = topic.resonance.sourceGroups
+      .map(group => group.filter(source => enabled.has(source))).filter(group => group.length);
+    if (sourceGroups.length >= 2) visible.resonance = { entity: topic.resonance.entity, sourceGroups };
+  }
+  return visible;
 }
 
 export function projectTopics(topics: TopicCluster[], sources: SourceId[], now: number): TopicCluster[] {

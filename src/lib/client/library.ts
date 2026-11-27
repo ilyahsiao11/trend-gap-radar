@@ -1,6 +1,6 @@
 import { sources } from "@/config/sources";
-import type { SourceId } from "../types";
-import { gapLabels, isArchived, type IdeaTopic } from "./model";
+import type { SourceId, SourceItem } from "../types";
+import { discussionLabel, discussionUrl, gapLabels, isArchived, type IdeaTopic } from "./model";
 
 export interface LibraryEntry {
   topic: IdeaTopic;
@@ -48,6 +48,10 @@ function validTopic(topic: unknown): topic is IdeaTopic {
     || !(topic.gapType === null || (typeof topic.gapType === "string" && Object.hasOwn(gapLabels, topic.gapType)))) return false;
 
   if ("archived" in topic) return topic.archived === true && safeUrl(topic.url) && typeof topic.date === "string";
+  const resonance = topic.resonance;
+  if (resonance !== undefined && !(record(resonance) && typeof resonance.entity === "string"
+    && Array.isArray(resonance.sourceGroups) && resonance.sourceGroups.every(group =>
+      Array.isArray(group) && group.every(isSource)))) return false;
   return validItem(topic.primaryItem) && Array.isArray(topic.relatedItems) && topic.relatedItems.every(validItem)
     && Array.isArray(topic.sparkline) && topic.sparkline.every(Number.isFinite)
     && ["surging", "rising", "steady", "cooling"].includes(String(topic.trendStatus))
@@ -94,14 +98,49 @@ function literal(text: string) {
   return text.replace(/([\\`*_{}\[\]<>#!|~])/gu, "\\$1");
 }
 
+function singleLine(text: string) {
+  return literal(text.replace(/\s+/gu, " ").trim());
+}
+
+function markdownLink(label: string, url: string) {
+  return safeUrl(url) ? `[${singleLine(label)}](<${new URL(url).href}>)` : singleLine(label);
+}
+
+function sourceLine(item: SourceItem) {
+  const discussion = discussionUrl(item);
+  const article = markdownLink(discussionLabel(item), item.url);
+  const links = discussion === item.url ? article : article + " · " + markdownLink("社区讨论", discussion);
+  return `- ${sources[item.source].name} · ${links}`;
+}
+
+export function topicBriefMarkdown(topic: IdeaTopic) {
+  const type = topic.gapType ? gapLabels[topic.gapType] : "普通热点";
+  const lines = [`# ${singleLine(topic.title)}`, "",
+    `流速 ${topic.velocityScore}/100 · 缺口分 ${topic.gapScore}/100 · ${type}`,
+    "", "## 选题切入", "",
+    singleLine(topic.gapReason) || (topic.gapType ? "暂无切入理由。" : "当前话题尚未识别出内容缺口。"),
+    "", "## 原帖", "",
+  ];
+  if (isArchived(topic)) {
+    lines.push(`- ${markdownLink(topic.title, topic.url)}`);
+  } else {
+    lines.push(sourceLine(topic.primaryItem));
+    if (topic.relatedItems.length) {
+      const heading = topic.resonance ? "## 关联讨论 · " + singleLine(topic.resonance.entity) : "## 关联讨论";
+      lines.push("", heading, "", ...topic.relatedItems.map(sourceLine));
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
 export function libraryMarkdown(entries: readonly LibraryEntry[], date: string) {
   const lines = ["# TrendGap Radar 选题简报", "", `导出日期 ${date}，共 ${entries.length} 条选题。`];
   for (const { topic, note } of entries) {
     const url = isArchived(topic) ? topic.url : topic.primaryItem.url;
-    const title = literal(topic.title.replace(/\s+/gu, " ").trim());
+    const title = singleLine(topic.title);
     lines.push("", `## ${title}`, "", `- 流速 ${topic.velocityScore}/100 · 热度 ${topic.heatIndex}/100`,
       `- 信源：${topic.sourceIds.map(id => sources[id].name).join("、")}`);
-    if (safeUrl(url)) lines.push(`- [查看原帖](<${new URL(url).href}>)`);
+    if (safeUrl(url)) lines.push("- " + markdownLink("查看原帖", url));
     if (topic.gapType) {
       lines.push(`- ${gapLabels[topic.gapType]} · 缺口分 ${topic.gapScore}/100`);
       if (topic.gapReason) lines.push("", literal(topic.gapReason.replace(/\s+/gu, " ")));
