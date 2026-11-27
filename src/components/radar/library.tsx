@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Bookmark, Check, CircleAlert, Copy, Download, FileDown, PencilLine, Trash2, Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from "react";
+import { Bookmark, Check, CircleAlert, Copy, Download, FileDown, PencilLine, Search, Trash2, Upload } from "lucide-react";
 import { exportBackup, restoreBackup } from "@/lib/client/backup";
 import { copyText } from "@/lib/client/clipboard";
 import { downloadMarkdown, downloadTextFile } from "@/lib/client/download";
+import { highlightTerms, type HighlightTerms } from "@/lib/client/highlight";
+import { clearPublishedEntries } from "@/lib/client/library-cleanup";
 import { changeEntry, filterLibrary, libraryMarkdown, libraryPrefix, libraryStatusCounts, parseEntry, readLibrary,
   statusLabels, writeEntry, writingStatuses, type LibraryEntry, type WritingStatus } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
 import type { GapType } from "@/lib/types";
-import { GapBadge, SourceDots } from "./feed";
+import { GapBadge, HighlightedText, SourceDots } from "./feed";
 import "./library.css";
 
 export type { LibraryEntry } from "@/lib/client/library";
@@ -83,16 +85,28 @@ export function useLibrary() {
     setError("");
     return result;
   }, [update]);
-  return { entries, restore, toggle: (topic: IdeaTopic) => edit(topic),
+  const clearPublished = useCallback((ids: readonly string[]) => {
+    let storage: Storage;
+    try { storage = window.localStorage; }
+    catch { return { removedCount: 0, failedCount: new Set(ids).size }; }
+    const result = clearPublishedEntries(storage, latest.current, ids, unsaved.current);
+    for (const id of result.removedIds) unsaved.current.delete(id);
+    update(result.entries);
+    if (!unsaved.current.size && !result.failedCount) setError("");
+    return { removedCount: result.removedIds.length, failedCount: result.failedCount };
+  }, [update]);
+  return { entries, restore, clearPublished, toggle: (topic: IdeaTopic) => edit(topic),
     setNote: (topic: IdeaTopic, note: string) => edit(topic, note),
     setStatus: (topic: IdeaTopic, status: WritingStatus) => edit(topic, { status }), error };
 }
 
 interface LibraryProps {
+  searchRef: RefObject<HTMLInputElement | null>;
   entries: LibraryEntry[];
   allEntries: LibraryEntry[];
   watchwords: string[];
   onRestore: (raw: string) => ReturnType<typeof restoreBackup>;
+  onClearPublished: ReturnType<typeof useLibrary>["clearPublished"];
   onOpen: (topic: IdeaTopic) => void;
   onSave: (topic: IdeaTopic) => void;
   onNote: (topic: IdeaTopic, note: string) => void;
@@ -109,17 +123,51 @@ function downloadBrief(entries: LibraryEntry[]) {
   downloadMarkdown(`trend-gap-brief-${date}.md`, libraryMarkdown(entries, date));
 }
 
-export function Library({ entries, allEntries, watchwords, onRestore, onOpen, onSave, onNote, onStatus, onReset, filtered }: LibraryProps) {
+function PublishedCleanup({ ids, hiddenCount, onConfirm }: {
+  ids: string[]; hiddenCount: number; onConfirm: (ids: string[]) => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  return <div className="idea-cleanup" role="group" aria-label="清理已发布选题">
+    <button type="button" className="idea-action idea-cleanup-trigger" aria-expanded={confirming}
+      title={confirming ? undefined : "清理整个选题库中的已发布选题"} onClick={() => setConfirming(value => !value)}>
+      <span aria-hidden={confirming || undefined}><Trash2 size={15} aria-hidden="true" />清理已发布 ({ids.length})</span>
+      {confirming && <span>取消</span>}
+    </button>
+    {confirming && <>
+      <button type="button" className="idea-action idea-confirm-cleanup" aria-describedby={hiddenCount ? "cleanup-scope" : undefined}
+        onClick={() => { setConfirming(false); onConfirm(ids); }}>确认清理 {ids.length} 条</button>
+      {hiddenCount > 0 && <small id="cleanup-scope">含当前筛选外的 {hiddenCount} 条</small>}
+    </>}
+  </div>;
+}
+
+function NotePreview({ note, terms }: { note: string; terms: HighlightTerms }) {
+  const preview = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const box = preview.current;
+    if (box) box.scrollTop = Math.max(0, (box.querySelector("mark")?.offsetTop ?? 0) - box.clientHeight / 3);
+  }, [note, terms]);
+  return <span className="idea-note-preview" ref={preview} aria-hidden="true">
+    <HighlightedText text={note} terms={terms} />
+  </span>;
+}
+
+export function Library({ entries, allEntries, searchRef, watchwords, onRestore, onClearPublished, onOpen, onSave, onNote, onStatus, onReset, filtered }: LibraryProps) {
   const [type, setType] = useState<GapType | "all">("all");
   const [status, setStatus] = useState<WritingStatus | "all">("all");
+  const [query, setQuery] = useState("");
+  const [editingId, setEditingId] = useState<string>();
+  const highlights = useMemo(() => highlightTerms(query, "", null, []), [query]);
   const [copyState, setCopyState] = useState<"ready" | "copied" | "error">("ready");
   const [importing, setImporting] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const eligible = filterLibrary(entries, type, "all");
+  const publishedIds = allEntries.filter(entry => entry.status === "published").map(entry => entry.topic.id);
+  const eligible = filterLibrary(entries, type, "all", query);
   const counts = libraryStatusCounts(eligible);
   const visible = status === "all" ? eligible : filterLibrary(eligible, "all", status);
-  const hasFilter = filtered || type !== "all" || status !== "all";
+  const displayed = highlights.literals.size && editingId ? filterLibrary(entries, type, status, query, editingId) : visible;
+  const hasFilter = filtered || type !== "all" || status !== "all" || highlights.literals.size > 0;
 
   useEffect(() => {
     if (copyState === "ready") return;
@@ -168,7 +216,12 @@ export function Library({ entries, allEntries, watchwords, onRestore, onOpen, on
 
   return <section className="idea-library" aria-label="收藏的选题">
     <div className="idea-toolbar">
-      <div className="idea-toolbar-group">
+      <div className="idea-toolbar-group idea-filters">
+        <label className="search-field idea-search"><Search size={15} aria-hidden="true" />
+          <input ref={searchRef} type="search" aria-label="搜索选题库" placeholder="搜索标题、切入理由或备注"
+            aria-keyshortcuts="/" value={query} onChange={event => setQuery(event.target.value)} />
+          <kbd aria-hidden="true">/</kbd>
+        </label>
         <label className="idea-filter">缺口类型
           <select value={type} onChange={event => setType(event.target.value as typeof type)}>
             <option value="all">全部类型</option>
@@ -202,14 +255,22 @@ export function Library({ entries, allEntries, watchwords, onRestore, onOpen, on
           </button>
           <input type="file" ref={fileInput} aria-label="导入备份文件" accept=".json,application/json" hidden onChange={importFile} />
         </div>
+        {publishedIds.length > 0 && <PublishedCleanup key={JSON.stringify(publishedIds)} ids={publishedIds}
+          hiddenCount={publishedIds.length - visible.filter(entry => entry.status === "published").length}
+          onConfirm={ids => {
+            const { removedCount, failedCount } = onClearPublished(ids);
+            setFeedback({ error: failedCount > 0, message: `已清理 ${removedCount} 条已发布选题。` +
+              (failedCount ? `另有 ${failedCount} 条清理失败，可重试。` : "") });
+            searchRef.current?.focus({ preventScroll: true });
+          }} />}
       </div>
     </div>
     {feedback && <p className="idea-backup-feedback" role={feedback.error ? "alert" : "status"}>
       {feedback.error ? <CircleAlert size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
       {feedback.message}
     </p>}
-    {visible.length ? <div className="idea-records">
-      {visible.map(({ topic, note, savedAt, status: currentStatus }) => <article className="idea-record" key={topic.id} onClick={event => {
+    {displayed.length ? <div className="idea-records">
+      {displayed.map(({ topic, note, savedAt, status: currentStatus }) => <article className="idea-record" key={topic.id} onClick={event => {
         if (event.target instanceof Element && !event.target.closest("button, a, label, textarea, select")
           && !window.getSelection()?.toString()) onOpen(topic);
       }}>
@@ -225,18 +286,24 @@ export function Library({ entries, allEntries, watchwords, onRestore, onOpen, on
             <Trash2 size={16} aria-hidden="true" />
           </button>
         </div>
-        <h2><button type="button" className="idea-open" onClick={() => onOpen(topic)}>{topic.title}</button></h2>
-        {topic.gapReason && <p className="idea-reason">{topic.gapReason}</p>}
+        <h2><button type="button" className="idea-open" onClick={() => onOpen(topic)}>
+          <HighlightedText text={topic.title} terms={highlights} />
+        </button></h2>
+        {topic.gapReason && <p className="idea-reason"><HighlightedText text={topic.gapReason} terms={highlights} /></p>}
         <label className="idea-notes">
           <span><PencilLine size={14} aria-hidden="true" />灵感备注</span>
-          <textarea rows={2} value={note} onChange={event => onNote(topic, event.target.value)}
-            aria-label={`灵感备注：${topic.title}`} placeholder="记下切入角度或待核实的问题…" />
+          <span className="idea-note-field">
+            <textarea rows={2} value={note} onChange={event => onNote(topic, event.target.value)}
+              onFocus={() => setEditingId(topic.id)} onBlur={() => setEditingId(undefined)}
+              aria-label={`灵感备注：${topic.title}`} placeholder="记下切入角度或待核实的问题…" />
+            {note && highlights.literals.size > 0 && topic.id !== editingId && <NotePreview note={note} terms={highlights} />}
+          </span>
         </label>
       </article>)}
     </div> : <div className="idea-empty">
       <Bookmark size={26} strokeWidth={1.5} aria-hidden="true" />
       <h2>{hasFilter ? "没有符合筛选的收藏" : "选题库还是空的"}</h2>
-      {hasFilter ? <button className="idea-action" onClick={() => { setType("all"); setStatus("all"); onReset(); }}>重置筛选</button>
+      {hasFilter ? <button className="idea-action" onClick={() => { setQuery(""); setType("all"); setStatus("all"); onReset(); }}>重置筛选</button>
         : <p>在情报卡片或话题详情中点击收藏，即可在这里整理选题。</p>}
     </div>}
   </section>;

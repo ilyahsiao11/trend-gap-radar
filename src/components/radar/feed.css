@@ -67,7 +67,7 @@
 .feed-title button, .feed-rank-open, .feed-top-list button { color: inherit; font: inherit; text-align: left; }
 .feed-title button { display: block; overflow-wrap: anywhere; width: 100%; }
 .feed-title button:hover, .feed-related a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.feed-card mark {
+.radar-highlight {
   background-color: color-mix(in srgb, var(--warn) 28%, var(--card));
   color: var(--text);
   border-radius: 2px;

@@ -315,6 +315,7 @@ export function RadarWorkspace() {
             featured={onFeed ? { filter, counts, hasNewTopics, sort: feedSort, onFilter: setFeedFilter, onSort: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
           {view === "library" ? <Library key={resetId} entries={savedVisible} allEntries={library.entries} watchwords={watch.words}
+            searchRef={searchRef} onClearPublished={library.clearPublished}
             onRestore={raw => {
               const result = library.restore(raw, watch.sessionOnly ? watch.words : undefined);
               watch.applyRestore(result.watchwords);

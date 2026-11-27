@@ -124,9 +124,9 @@ function compactSummary(topic: TopicCluster) {
   } catch { return ""; }
 }
 
-function HighlightedText({ text, terms }: { text: string; terms: HighlightTerms }) {
+export function HighlightedText({ text, terms }: { text: string; terms: HighlightTerms }) {
   return splitHighlights(text, terms).map((part, index) =>
-    part.matched ? <mark key={index}>{part.text}</mark> : part.text);
+    part.matched ? <mark className="radar-highlight" key={index}>{part.text}</mark> : part.text);
 }
 
 function TopicCard({ topic, delta, saved, highlights, onOpen, onSave, cursorRef }: {

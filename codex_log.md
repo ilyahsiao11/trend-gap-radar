@@ -405,3 +405,24 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (30/30 files, 397/397 tests passed in 702ms) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 16 before dispatching Round 17.
+
+---
+
+## Round 17: Topic Vault Full-Text Search & Highlight + Safe Inline Two-Step Clear Published
+
+- **Dispatched At**: 2026-11-27 23:41 CST
+- **Queued Message ID**: `01a21daa-f4dd-71e0-ad87-a887e0e8b21b`
+- **Baseline Rollout Lines**: 5901
+- **Directive Summary**:
+  1. Add instant full-text search box in `选题库` (searches title, gapReason, personal notes; `/` focuses search; safe `<mark>` highlighting; composes with status & gap type filters + 1-click reset).
+  2. Add safe inline two-step "清理已发布 (N)" bulk action (no `window.confirm`, removes only `published` items while preserving `todo`/`drafting`).
+  3. Add Vitest unit tests (surpassing 400+ tests), verify `npm test`, `npm run build`, and Chrome checks.
+
+### Round 17 Verification & Results
+- **Completed At**: 2026-11-27 23:48 CST (Rollout line 6138, `task_complete`)
+- **Highlights**:
+  - `选题库` full-text search (title/gapReason/notes, NFKC full-width tolerant, deferred re-filter during inline note edit, `/` shortcut focus, safe `<mark>` highlight) composed cleanly with status & gap type filters.
+  - Safe inline two-step "清理已发布" with out-of-filter count warning and cross-tab confirmation invalidation.
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (32/32 files, 411/411 tests passed in 717ms) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 17 before dispatching Round 18.

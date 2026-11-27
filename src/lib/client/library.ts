@@ -2,6 +2,9 @@ import { sources } from "@/config/sources";
 import type { GapType, SourceItem } from "../types";
 import { discussionLabel, discussionUrl, gapLabels, isArchived, type IdeaTopic } from "./model";
 import { contentOutline } from "./outline";
+import { highlightTerms } from "./highlight";
+import { findLiteral } from "./literal-match";
+import { normalizeWatchword } from "./watchwords";
 import { record, safeUrl, validTopic } from "./validation";
 
 export const statusLabels = { planned: "待写", drafting: "起稿中", published: "已发布" } as const;
@@ -65,9 +68,18 @@ export function changeEntry(previous: LibraryEntry | undefined, topic: IdeaTopic
   return { ...previous, note, status, updatedAt };
 }
 
-export function filterLibrary(entries: LibraryEntry[], type: GapType | "all", status: WritingStatus | "all") {
-  return entries.filter(entry => (type === "all" || entry.topic.gapType === type)
-    && (status === "all" || entry.status === status));
+export function filterLibrary(
+  entries: readonly LibraryEntry[], type: GapType | "all", status: WritingStatus | "all", query = "", editingId?: string,
+) {
+  const terms = query ? [...highlightTerms(query, "", null, []).literals.keys()] : [];
+  return entries.filter(({ topic, note, status: entryStatus }) => {
+    if (type !== "all" && topic.gapType !== type) return false;
+    if (status !== "all" && entryStatus !== status) return false;
+    // Keep the focused note editor mounted while its text is being changed.
+    if (!terms.length || topic.id === editingId) return true;
+    const text = normalizeWatchword([topic.title, topic.gapReason, note].join(" ")).toLowerCase();
+    return terms.every(term => findLiteral(text, term, false) >= 0);
+  });
 }
 
 export function libraryStatusCounts(entries: readonly LibraryEntry[]): Record<WritingStatus, number> {
