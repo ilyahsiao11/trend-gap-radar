@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Crosshair, Plus, X } from "lucide-react";
 import {
-  editWatchwords, readWatchwords, recommendWatchwords, watchwordKey, watchwordLimit, type WatchFilter,
+  clearConfirmedWatchwords, editWatchwords, readWatchwords, recommendWatchwords, watchwordKey, watchwordLimit, type WatchFilter,
 } from "@/lib/client/watchwords";
 import type { SurgingKeyword } from "@/lib/engine/reports";
 import { RssSubscription } from "./rss-subscription";
@@ -49,17 +49,46 @@ export function useWatchwords() {
     update(next);
     setSessionOnly(false);
   }
-  return { words, selection, setSelection, sessionOnly, applyRestore, add: (word: string) => edit(word, "add"), remove: (word: string) => edit(word, "remove") };
+  function clear(confirmed: readonly string[]) {
+    const result = clearConfirmedWatchwords(confirmed);
+    update(result.words);
+    setSessionOnly(result.sessionOnly);
+    setSelection(null);
+    return result;
+  }
+  return { words, selection, setSelection, sessionOnly, applyRestore, clear, add: (word: string) => edit(word, "add"), remove: (word: string) => edit(word, "remove") };
 }
 
-export function WatchwordPanel({ radar, matches, keywords, onSelect }: {
+export function WatchwordCleanup({ words, pending, onPending, onConfirm }: {
+  words: readonly string[];
+  pending: readonly string[] | null;
+  onPending: (words: readonly string[] | null) => void;
+  onConfirm: (words: readonly string[]) => void;
+}) {
+  if (words.length < 3) return null;
+  const confirming = pending === words;
+  return <span className="watchword-cleanup" role="group" aria-label="清空关注词">
+    <button type="button" aria-expanded={confirming} onClick={() => onPending(confirming ? null : words)}>
+      {confirming ? "取消" : "清空"}
+    </button>
+    {confirming && <button type="button" className="watchword-confirm" onClick={() => {
+      onPending(null);
+      onConfirm(words);
+    }}>确认清空</button>}
+  </span>;
+}
+
+export function WatchwordPanel({ radar, matches, keywords, onSelect, onNotice }: {
   radar: ReturnType<typeof useWatchwords>;
   matches: Map<string, Set<string>>;
   keywords: readonly SurgingKeyword[];
   onSelect: (selection: WatchFilter) => void;
+  onNotice: (message: string) => void;
 }) {
   const [draft, setDraft] = useState("");
   const [message, setMessage] = useState("");
+  const [pending, setPending] = useState<readonly string[] | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const { words, selection } = radar;
   const selectedWord = selection && selection !== "any" ? selection.word : null;
   function add(word: string) {
@@ -69,7 +98,7 @@ export function WatchwordPanel({ radar, matches, keywords, onSelect }: {
   }
   return <section className="feed-rail-panel watchword-panel" aria-labelledby="watchword-heading">
     <div className="feed-rail-head watchword-heading">
-      <h2 id="watchword-heading"><Crosshair size={15} aria-hidden="true" />关注词雷达</h2>
+      <h2 id="watchword-heading" tabIndex={-1} ref={heading}><Crosshair size={15} aria-hidden="true" />关注词雷达</h2>
       <span className="watchword-capacity" title="最多可添加 12 个关注词">{words.length} / {watchwordLimit}</span>
       {selectedWord && <RssSubscription key={selectedWord} filters={{ mode: "all", q: selectedWord }} />}
     </div>
@@ -101,8 +130,17 @@ export function WatchwordPanel({ radar, matches, keywords, onSelect }: {
             onClick={() => { radar.remove(word); setMessage(""); }}><X size={12} aria-hidden="true" /></button>
         </li>;
       })}</ul>
-      <label className="watchword-toggle"><input type="checkbox" checked={selection === "any"}
-        onChange={event => onSelect(event.target.checked ? "any" : null)} />仅看命中关注词</label>
+      <div className="watchword-actions">
+        <label className="watchword-toggle"><input type="checkbox" checked={selection === "any"}
+          onChange={event => onSelect(event.target.checked ? "any" : null)} />仅看命中关注词</label>
+        <WatchwordCleanup words={words} pending={pending} onPending={setPending} onConfirm={confirmed => {
+          const result = radar.clear(confirmed);
+          setMessage("");
+          const notice = result.words.length ? "已保留其他页面新添加的关注词" : "已清空关注词";
+          onNotice(result.sessionOnly ? notice + "，更改仅在当前页面生效" : notice);
+          heading.current?.focus({ preventScroll: true });
+        }} />
+      </div>
     </>}
   </section>;
 }

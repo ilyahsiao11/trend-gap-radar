@@ -92,13 +92,18 @@
 .idea-dialog-content h2 { font-size: clamp(1.45rem, 3vw, 1.8rem); font-weight: 700; letter-spacing: -.025em; line-height: 1.35; overflow-wrap: anywhere; margin: .55rem 0 .85rem; }
 .idea-dialog h3 { color: var(--text); font-size: .94rem; font-weight: 650; }
 .idea-breakdown, .idea-discussions, .idea-drawer-library { margin-top: 1.4rem; border-top: 1px solid var(--line); padding-top: 1.05rem; }
-.idea-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: .8rem 0; }
+.idea-metrics { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: .8rem 0; }
 .idea-metrics > div { min-width: 0; padding: 0 .55rem; border-inline-start: 1px solid var(--line); }
 .idea-metrics > div:first-child { border: 0; padding-left: 0; }
 .idea-metrics dt { font-size: .71rem; gap: .23rem; }
 .idea-metrics dd { display: flex; align-items: baseline; gap: 2px; font-size: 1.3rem; line-height: 1.3; font-weight: 650; margin: .25rem 0 0; }
 .idea-metrics dd svg { align-self: center; }
+.idea-metrics dd.idea-platform-heat { display: grid; gap: .1rem; white-space: nowrap; }
 .idea-metrics small { font-size: .65rem; font-weight: 400; color: var(--muted); }
+.idea-metrics:has(> :nth-child(5)) { grid-auto-flow: row; grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: .65rem; }
+.idea-metrics:has(> :nth-child(5)) > div { grid-column: span 2; }
+.idea-metrics:has(> :nth-child(5)) > :nth-child(-n+2) { grid-column: span 3; }
+.idea-metrics:has(> :nth-child(5)) > :nth-child(3) { padding-inline-start: 0; border: 0; }
 .idea-velocity { color: var(--accent); }
 .idea-chart { background: var(--bg); padding: .7rem .85rem; border-radius: 5px; }
 .idea-chart > div:first-child, .idea-chart p { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: .75rem; }
@@ -145,5 +150,6 @@
   .idea-record-scores { flex-basis: 100%; }
   .idea-metrics > div { padding-inline: .3rem; }
   .idea-metrics dt svg { display: none; }
+  .idea-metrics dd { font-size: clamp(1rem, 4.2vw, 1.3rem); }
 }
 @media (prefers-reduced-motion: reduce) { .idea-dialog[open] { animation: none; } }

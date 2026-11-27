@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import type { WatchFilter } from "@/lib/client/watchwords";
-import { WatchwordPanel } from "./watchwords";
+import { WatchwordCleanup, WatchwordPanel } from "./watchwords";
 
 const word = "C++ & AI";
 
@@ -10,9 +10,9 @@ function renderPanel(selection: WatchFilter, words: string[] = [word]) {
   return renderToStaticMarkup(createElement(WatchwordPanel, {
     radar: {
       selection, words, sessionOnly: false, setSelection: vi.fn(),
-      add: vi.fn(), remove: vi.fn(), applyRestore: vi.fn(),
+      add: vi.fn(), remove: vi.fn(), applyRestore: vi.fn(), clear: vi.fn(),
     },
-    matches: new Map([[word, new Set(["topic"])]]), keywords: [], onSelect: vi.fn(),
+    matches: new Map([[word, new Set(["topic"])]]), keywords: [], onSelect: vi.fn(), onNotice: vi.fn(),
   }));
 }
 
@@ -38,4 +38,45 @@ it("replaces suggestions with the saved word's match count and the watch-only fi
   expect(html).not.toContain('aria-label="推荐关注词"');
   expect(html).toContain('aria-label="C++ &amp; AI，命中 1 个话题"');
   expect(html).toContain("仅看命中关注词");
+});
+
+it.each([0, 1, 2, 3, 12])("offers inline cleanup only for three or more watchwords (%i saved)", count => {
+  const html = renderPanel(null, Array.from({ length: count }, (_, index) => "word" + index));
+  expect(html.includes('aria-label="清空关注词"')).toBe(count >= 3);
+  expect(html).not.toContain("确认清空");
+});
+
+function cleanupControls() {
+  const words = ["Codex", "NAS", "独立开发"];
+  let pending: readonly string[] | null = null;
+  const onConfirm = vi.fn();
+  const render = (current = words) => WatchwordCleanup({
+    words: current, pending, onPending: next => { pending = next; }, onConfirm,
+  })!;
+  return { words, render, onConfirm };
+}
+
+it("requests confirmation without deleting and allows cancellation in place", () => {
+  const { render, onConfirm } = cleanupControls();
+  render().props.children[0].props.onClick();
+  expect(renderToStaticMarkup(render())).toContain("确认清空");
+  expect(onConfirm).not.toHaveBeenCalled();
+  render().props.children[0].props.onClick();
+  expect(renderToStaticMarkup(render())).not.toContain("确认清空");
+  expect(onConfirm).not.toHaveBeenCalled();
+});
+
+it("clears exactly the displayed words after explicit confirmation", () => {
+  const { render, words, onConfirm } = cleanupControls();
+  render().props.children[0].props.onClick();
+  render().props.children[1].props.onClick();
+  expect(onConfirm).toHaveBeenCalledExactlyOnceWith(words);
+  expect(renderToStaticMarkup(render())).not.toContain("确认清空");
+});
+
+it("disarms a pending confirmation when another tab updates the displayed words", () => {
+  const { render, words, onConfirm } = cleanupControls();
+  render().props.children[0].props.onClick();
+  expect(renderToStaticMarkup(render([...words, "Rust"]))).not.toContain("确认清空");
+  expect(onConfirm).not.toHaveBeenCalled();
 });

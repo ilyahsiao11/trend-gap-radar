@@ -472,7 +472,7 @@ export function RadarWorkspace() {
             {!data && busy ? <Loading/> : <RightRail topTopics={topTopics} savedStatuses={savedStatuses} keywords={words} keyword={keyword}
               onOpen={topic => openListTopic(topic, "rail")} focusTopicId={railCursor && !detail ? cursor.id : undefined}
               onKeyword={value=>{setKeyword(value);setRailOpen(false);}} onRank={()=>navigate("ranking")}>
-              <WatchwordPanel radar={watch} matches={watchMatches} keywords={words} onSelect={value => {
+              <WatchwordPanel radar={watch} matches={watchMatches} keywords={words} onNotice={text => setShortcutNotice({ text })} onSelect={value => {
                 watch.setSelection(value);
                 if (!value || value === "any") setRailOpen(false);
               }}/>

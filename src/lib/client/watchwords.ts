@@ -50,6 +50,19 @@ export function writeWatchwords(storage: Pick<Storage, "setItem">, words: string
   storage.setItem(watchwordKey, JSON.stringify(words));
 }
 
+export function clearConfirmedWatchwords(confirmed: readonly string[], storage?: WatchwordStorage) {
+  let remaining: string[] = [];
+  try {
+    storage ??= window.localStorage;
+    // A different tab may add a word before its storage event reaches this page.
+    remaining = readWatchwords(storage).filter(word => !confirmed.includes(word));
+    writeWatchwords(storage, remaining);
+    return { words: remaining, sessionOnly: false };
+  } catch {
+    return { words: remaining, sessionOnly: true };
+  }
+}
+
 // Recheck the saved list at click time: another tab may have added the word or filled the last slot.
 export function editWatchwords(current: string[], word: string, action: "add" | "remove", sessionOnly: boolean,
   storage?: WatchwordStorage): WordList & { sessionOnly: boolean } {

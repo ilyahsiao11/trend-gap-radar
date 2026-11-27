@@ -3,7 +3,7 @@ import type { SourceId, SourceItem } from "../types";
 import type { SurgingKeyword } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
 import { projectTopics } from "./filters";
-import { addWatchword, editWatchwords, filterWatchedTopics, readWatchwords, recommendWatchwords, watchwordKey, watchwordLimit, watchwordMatches, writeWatchwords } from "./watchwords";
+import { addWatchword, clearConfirmedWatchwords, editWatchwords, filterWatchedTopics, readWatchwords, recommendWatchwords, watchwordKey, watchwordLimit, watchwordMatches, writeWatchwords } from "./watchwords";
 
 function browserStorage() {
   const data = new Map<string, string>();
@@ -68,6 +68,31 @@ describe("personal watchword storage", () => {
     const saved = editWatchwords(result.words, "尊界", "add", result.sessionOnly, available);
     expect(saved.sessionOnly).toBe(false);
     expect(readWatchwords(available)).toEqual(["Codex", "尊界"]);
+  });
+
+  it("persists an empty list after confirmation and leaves unrelated local data intact", () => {
+    const storage = browserStorage();
+    const confirmed = ["Rust", "NAS", "独立开发"];
+    storage.setItem("other", "keep");
+    writeWatchwords(storage, confirmed);
+    expect(clearConfirmedWatchwords(confirmed, storage)).toEqual({ words: [], sessionOnly: false });
+    expect(readWatchwords(storage)).toEqual([]);
+    expect(storage.getItem("other")).toBe("keep");
+  });
+
+  it("preserves words added in another tab before confirmation, including after storage recovers", () => {
+    const storage = browserStorage();
+    writeWatchwords(storage, ["Codex", "MCP"]);
+    expect(clearConfirmedWatchwords(["Codex", "NAS", "独立开发"], storage)).toEqual({ words: ["MCP"], sessionOnly: false });
+    expect(readWatchwords(storage)).toEqual(["MCP"]);
+  });
+
+  it("reports a session-only clear when browser storage cannot be read or written", () => {
+    const denied = () => { throw new Error("denied"); };
+    expect(clearConfirmedWatchwords(["Rust", "NAS", "独立开发"], { getItem: denied, setItem: denied }))
+      .toEqual({ words: [], sessionOnly: true });
+    expect(clearConfirmedWatchwords(["Rust", "NAS", "独立开发"], { getItem: () => '["NAS","MCP"]', setItem: denied }))
+      .toEqual({ words: ["MCP"], sessionOnly: true });
   });
 });
 

@@ -6,7 +6,7 @@ import type { ArchivedTopic, IdeaTopic } from "@/lib/client/model";
 import { summarizeTopic } from "@/lib/engine/summary";
 import { DetailDrawer } from "./detail";
 import { Feed } from "./feed";
-import type { SourceId } from "@/lib/types";
+import type { SourceId, SourceItem } from "@/lib/types";
 import { highlightTerms } from "@/lib/client/highlight";
 
 const topic: ArchivedTopic = {
@@ -20,6 +20,62 @@ function renderDrawer(status?: WritingStatus, entry: IdeaTopic = topic, navigati
     topic: entry, status, note: "", navigation, onClose: vi.fn(), onSave: vi.fn(), onNote: vi.fn(), onStatus: vi.fn(),
   }));
 }
+
+describe("interaction metrics in the drawer", () => {
+  function item(source: SourceId, metrics: Partial<SourceItem> = {}): SourceItem {
+    return { id: source, source, region: "cn", title: "今日话题", description: "", url: "https://example.org/story",
+      publishedAt: null, tags: [], points: 0, comments: 0, ...metrics };
+  }
+
+  function metrics(...items: SourceItem[]) {
+    const entry = items.length ? summarizeTopic("metrics", items, 0) : topic;
+    return renderDrawer(undefined, entry).match(/<dl class="idea-metrics">(.*?)<\/dl>/su)![1];
+  }
+
+  it("shows the original Douyin heat with a visible attribution and no artificial votes or comments", () => {
+    const html = metrics(item("douyin", { heatValue: 11_085_000 }));
+    expect(html.match(/<dt>/gu)).toHaveLength(3);
+    expect(html).toContain("<dt>平台热度</dt>");
+    expect(html).toContain('title="11,085,000">1,108.5 万<small>抖音热榜</small>');
+    expect(html).not.toMatch(/累计赞数|累计评论/u);
+  });
+
+  it("adds answers to the Zhihu heat index without a votes slot", () => {
+    const html = metrics(item("zhihu", { comments: 134, heatValue: 4_460_000 }));
+    expect(html.match(/<dt>/gu)).toHaveLength(4);
+    expect(html).toContain("446 万<small>知乎热榜</small>");
+    expect(html).toMatch(/回答\/评论<\/dt><dd[^>]*>134<\/dd>/u);
+    expect(html).not.toContain("累计赞数");
+  });
+
+  it.each(["baidu", "ithome", "sspai", "producthunt"] as const)("only shows the scores on %s", source => {
+    const html = metrics(item(source));
+    expect(html.match(/<dt>[^<]*<\/dt>/gu)).toEqual(["<dt>流速分</dt>", "<dt>热度指数</dt>"]);
+    expect(html.match(/<dt>/gu)).toHaveLength(2);
+  });
+
+  it.each(["hackernews", "bilibili"] as const)("keeps real interaction slots including reported zeros on %s", source => {
+    const html = metrics(item(source, { points: 125 }));
+    expect(html.match(/<dt>/gu)).toHaveLength(4);
+    expect(html).toMatch(/累计赞数<\/dt><dd[^>]*>125<\/dd>/u);
+    expect(html).toMatch(/累计评论<\/dt><dd[^>]*>0<\/dd>/u);
+  });
+
+  it("preserves the first reported platform heat alongside engagement from related platforms", () => {
+    const html = metrics(item("hackernews", { points: 97, comments: 4 }), item("zhihu", { heatValue: 4_460_000, comments: 129 }),
+      item("douyin", { heatValue: 11_085_000 }));
+    expect(html.match(/<dt>/gu)).toHaveLength(5);
+    expect(html).toContain("446 万<small>知乎热榜</small>");
+    expect(html).toMatch(/累计赞数<\/dt><dd[^>]*>97<\/dd>/u);
+    expect(html).toMatch(/累计评论<\/dt><dd[^>]*>133<\/dd>/u);
+  });
+
+  it("hides missing reports from fallback feeds, headline-only clusters and summary-only archives", () => {
+    expect(metrics(item("reddit", { interactionsUnavailable: true })).match(/<dt>/gu)).toHaveLength(2);
+    expect(metrics(item("baidu"), item("ithome")).match(/<dt>/gu)).toHaveLength(2);
+    expect(metrics().match(/<dt>/gu)).toHaveLength(2);
+  });
+});
 
 describe("publication times on cards and in the drawer", () => {
   function renderBylines(source: SourceId, publishedAt: string | null) {

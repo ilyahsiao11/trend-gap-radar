@@ -14,14 +14,13 @@ import { nextRankingSort, type RankingSort, type RankingSortKey } from "@/lib/cl
 import { saveButtonLabel, statusLabels, type SavedStatuses, type WritingStatus } from "@/lib/client/library";
 import { categoryLabels, discussionLabel, discussionUrl, gapLabels, isArchived, itemDescription, trendLabels, type IdeaTopic } from "@/lib/client/model";
 import { splitHighlights, type HighlightTerms } from "@/lib/client/highlight";
+import { formatMagnitude, interactionCount, topicInteractions } from "@/lib/client/interactions";
 import { CopyTopic } from "./copy-topic";
 import { DiscussionLink } from "./discussion-link";
 import "./feed.css";
 
 export { categoryLabels };
 const gapIcons = { tutorial: BookOpen, alternative: GitCompareArrows, pain_point: TriangleAlert, deep_dive: Layers };
-const numberFormat = new Intl.NumberFormat("zh-CN");
-const heatFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric", timeZone: "Asia/Shanghai" });
 const pageSize = 24;
 
@@ -165,30 +164,18 @@ export function HighlightedText({ text, terms }: { text: string; terms: Highligh
     part.matched ? <mark className="radar-highlight" key={index}>{part.text}</mark> : part.text);
 }
 
-function heatLabel(value: number) {
-  if (value >= 100_000_000) return `${heatFormat.format(value / 100_000_000)} 亿热度`;
-  if (value >= 10_000) return `${heatFormat.format(value / 10_000)} 万热度`;
-  return `${numberFormat.format(value)} 热度`;
-}
-
 function CardInteractions({ topic }: { topic: TopicCluster }) {
-  const items = [topic.primaryItem, ...topic.relatedItems];
-  const { points, comments } = items.reduce((sum, item) => ({
-    points: sum.points + item.points, comments: sum.comments + item.comments,
-  }), { points: 0, comments: 0 });
-  const reported = items.filter(item => !item.interactionsUnavailable).map(item => sources[item.source].interactions);
-  // Each publisher defines its own index. Prefer the primary item's reading when available.
-  const heatItem = points === 0 ? items.find(item => (item.heatValue ?? 0) > 0) : undefined;
+  const { points, comments, heat } = topicInteractions([topic.primaryItem, ...topic.relatedItems]);
   const repliesLabel = topic.sourceIds.includes("zhihu") ? "回答或评论" : "评论";
   return <>
-    {heatItem?.heatValue !== undefined
-      ? <span className="feed-interaction" title={`${sources[heatItem.source].name} · 平台热度 ${numberFormat.format(heatItem.heatValue)}`}>
-        {heatItem.source !== topic.primaryItem.source && `${sources[heatItem.source].name} `}{heatLabel(heatItem.heatValue)}
+    {heat && !points
+      ? <span className="feed-interaction" title={`${sources[heat.source].name} · 平台热度 ${interactionCount.format(heat.value)}`}>
+        {heat.source !== topic.primaryItem.source && `${sources[heat.source].name} `}{formatMagnitude(heat.value, "热度")}
       </span>
-      : (points > 0 || reported.some(counts => counts.points)) && <span className="feed-interaction" aria-label={`获赞 ${points}`}
-        title="已采集的赞数"><ThumbsUp size={13} />{numberFormat.format(points)}</span>}
-    {(comments > 0 || reported.some(counts => counts.comments)) && <span className="feed-interaction" aria-label={`${repliesLabel} ${comments}`}
-      title={`已采集的${repliesLabel}数`}><MessageSquare size={13} />{numberFormat.format(comments)}</span>}
+      : points !== null && <span className="feed-interaction" aria-label={`获赞 ${points}`}
+        title="已采集的赞数"><ThumbsUp size={13} />{interactionCount.format(points)}</span>}
+    {comments !== null && <span className="feed-interaction" aria-label={`${repliesLabel} ${comments}`}
+      title={`已采集的${repliesLabel}数`}><MessageSquare size={13} />{interactionCount.format(comments)}</span>}
   </>;
 }
 

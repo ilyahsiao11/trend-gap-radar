@@ -6,6 +6,7 @@ import { sources } from "@/config/sources";
 import { statusLabels, writingStatuses, type WritingStatus } from "@/lib/client/library";
 import { discussionLabel, discussionUrl, gapLabels, isArchived, itemDescription, trendLabels, type IdeaTopic } from "@/lib/client/model";
 import { contentOutline } from "@/lib/client/outline";
+import { formatMagnitude, interactionCount, topicInteractions } from "@/lib/client/interactions";
 import type { GapType } from "@/lib/types";
 import { categoryLabels, GapBadge, SourceDots, SourceTimestamp, Sparkline } from "./feed";
 import { CopyTopic } from "./copy-topic";
@@ -27,8 +28,6 @@ interface DetailProps {
   onKeyword?: (value: string) => void;
   keywordChoices?: string[];
 }
-
-const count = new Intl.NumberFormat("zh-CN");
 
 export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, onClose, onSave, onNote, onStatus,
   onGap, onCategory, onKeyword, keywordChoices = [] }: DetailProps) {
@@ -70,8 +69,7 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
   const archived = isArchived(topic);
   const description = archived ? "" : itemDescription(topic.primaryItem);
   const items = archived ? [] : [topic.primaryItem, ...topic.relatedItems];
-  const points = items.reduce((total, item) => total + item.points, 0);
-  const comments = items.reduce((total, item) => total + item.comments, 0);
+  const { points, comments, heat } = topicInteractions(items);
   const saved = status !== undefined;
   const SaveIcon = saved ? BookmarkCheck : Bookmark;
   const type = topic.gapType;
@@ -120,8 +118,15 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
           <dl className="idea-metrics">
             <div><dt>流速分</dt><dd className="idea-velocity"><Flame size={18} />{topic.velocityScore}<small>/100</small></dd></div>
             <div><dt>热度指数</dt><dd>{topic.heatIndex}<small>/100</small></dd></div>
-            <div><dt><ThumbsUp size={13} />累计赞数</dt><dd>{archived ? "—" : count.format(points)}</dd></div>
-            <div><dt><MessageSquare size={13} />累计评论</dt><dd>{archived ? "—" : count.format(comments)}</dd></div>
+            {heat && <div><dt>平台热度</dt>
+              <dd className="idea-platform-heat" title={interactionCount.format(heat.value)}>
+                {formatMagnitude(heat.value)}<small>{sources[heat.source].name}</small>
+              </dd></div>}
+            {points !== null && <div><dt><ThumbsUp size={13} />累计赞数</dt>
+              <dd title={interactionCount.format(points)}>{formatMagnitude(points)}</dd></div>}
+            {comments !== null && <div><dt><MessageSquare size={13} />
+              {topic.sourceIds.length === 1 && topic.sourceIds[0] === "zhihu" ? "回答/评论" : "累计评论"}</dt>
+              <dd title={interactionCount.format(comments)}>{formatMagnitude(comments)}</dd></div>}
           </dl>
           {!archived ? <div className="idea-chart">
             <div><span>24 小时走势估算</span><b>{trendLabels[topic.trendStatus]}</b></div>

@@ -997,3 +997,28 @@
   - Visually inspected `/tmp/trendgap-round42-qa/desktop-light-digest-reader.png` and `mobile-dark-library-unsaved.png`:
     - All 4 tabs (`精选`, `飙升榜`, `缺口日报`, `选题库`) + Top 5 now share unified `‹ k / N ›` + `[` / `]` / `s` / `c` / `o` Detail Drawer sequence navigation, safely surviving unbookmarking and status changes inside `选题库` with smart focus restoration.
 - **Git Commit**: Committing Round 42 and restarting local preview server before dispatching Round 43.
+
+---
+
+## Round 43: Detail Drawer Velocity Breakdown Parity (Platform Heat & Adaptive Grid) & Watchlist Safe Two-Step Clear
+
+- **Dispatched At**: 2026-11-28 04:36 CST
+- **Queued Message ID**: `01a21eb8-fd84-7ff2-89de-287ea056cd3c`
+- **Baseline Rollout Lines**: 14320
+- **Directive Summary** (dispatched in Chinese):
+  1. Unify Detail Drawer `增速拆解` metrics grid with feed card rules: display `平台热度` on Douyin/Zhihu, hide meaningless `累计赞数 0` / `累计评论 0` on RSS & rank-only sources, and auto-fit 2/3/4 columns cleanly across desktop & 390px mobile.
+  2. Add inline two-step safe `清空` (`确认清空 / 取消`, zero `window.confirm`) to Watchlist Radar when `>= 3` watchwords exist, resetting watch-only filter cleanly.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks across Douyin, Zhihu, Baidu, and HN drawers.
+
+
+### Round 43 Verification & Visual Critique
+- **Completed At**: 2026-11-28 04:58 CST (Rollout line 14690, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (47/47 files, **1,079/1,079 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round43-qa/mobile-dark-zhihu.png` and `desktop-light-watch-confirm.png`:
+    - Detail Drawer `增速拆解` now shares feed card interaction rules (Zhihu shows `平台热度 264 万` + `回答/评论 144`, Douyin shows 3 cells, Baidu/ITHome/SSPAI/PH show 2 clean cells).
+    - Watchlist Radar inline two-step `清空` (`确认清空 / 取消`) prevents accidental double-click deletion and aligns cleanly.
+- **Picky PM Critique (Dispatched as Round 44)**:
+  1. In `desktop-light-watch-confirm.png`, `让 Claude Code 重构了一个 1500 多行的函数，测试全过了，但我还是不太放心` received a "使用限制实测" angle because `pain_point` sub-angle matching picked up `nerf`/limit signals from a clustered secondary item instead of the primary title's code-refactoring/reliability theme — prioritize primary-item signals and add an engineering reliability/refactoring sub-angle.
+  2. Add a compact `原帖` external-link button in the sticky Detail Drawer header (beside `复制`) for 1-click access on desktop & mobile touch (matching the `o` shortcut, strictly `safeHttpUrl` + `noopener,noreferrer`).
+- **Git Commit**: Committing Round 43 and restarting local preview server before dispatching Round 44.
