@@ -83,13 +83,40 @@ describe('velocity', () => {
     expect(calculateVelocity([item({ points: 4, comments: 0 })], now).trendStatus).toBe('rising');
   });
 
-  it('models post-peak cooling and avoids a new spike when the date is unknown', () => {
-    const old = calculateVelocity([item({ publishedAt: hoursAgo(12), points: 500 })], now);
-    expect(old.trendStatus).toBe('cooling');
-    const unknown = calculateVelocity([item({ publishedAt: null, points: NaN, comments: -5 })], now);
-    expect(unknown.trendStatus).toBe('steady');
-    expect(new Set(unknown.sparkline).size).toBe(1);
-    expect(unknown.velocityScore).toBeGreaterThan(0);
+  it('calibrates replies and reactions to the scale of their platform', () => {
+    const score = (overrides: Partial<SourceItem>) => calculateVelocity([
+      item({ publishedAt: hoursAgo(9), points: 0, comments: 88, ...overrides }),
+    ], now).velocityScore;
+    expect(score({ source: 'v2ex' })).toBeGreaterThanOrEqual(50);
+    expect(score({ source: 'v2ex' })).toBeGreaterThan(score({ source: 'hackernews' }));
+    expect(score({ source: 'v2ex', comments: 2 })).toBeLessThan(50);
+    expect(score({ source: 'hackernews', points: 400, comments: 275 })).toBeGreaterThan(75);
+    expect(score({ source: 'devto', points: 40, comments: 6 })).toBeGreaterThan(
+      score({ source: 'reddit', points: 40, comments: 6 }),
+    );
+  });
+
+  it.each([[6, 'surging'], [12, 'rising'], [14, 'steady'], [24, 'cooling']] as const)(
+    'models the current phase of a busy %i-hour discussion as %s', (age, status) => {
+      const result = calculateVelocity([item({ publishedAt: hoursAgo(age), points: 500 })], now);
+      expect(result.trendStatus).toBe(status);
+      const lastChange = result.sparkline[8] - result.sparkline[7];
+      if (status === 'surging' || status === 'rising') expect(lastChange).toBeGreaterThan(0);
+      if (status === 'cooling') expect(lastChange).toBeLessThan(0);
+    },
+  );
+
+  it('keeps undated and unscored feeds out of momentum alerts', () => {
+    for (const publishedAt of [null, 'invalid', hoursAgo(-12)]) {
+      const unknown = calculateVelocity([item({ publishedAt, points: 900, comments: 500 })], now);
+      expect(unknown.trendStatus).toBe('steady');
+      expect(new Set(unknown.sparkline).size).toBe(1);
+      expect(unknown.velocityScore).toBeGreaterThan(0);
+      expect(unknown.velocityScore).toBeLessThan(10);
+    }
+    const rss = calculateVelocity([item({ source: 'sspai', points: NaN, comments: -5 })], now);
+    expect(rss.trendStatus).toBe('steady');
+    expect(rss.velocityScore).toBeLessThan(10);
     expect(calculateVelocity([], now).heatIndex).toBe(0);
   });
 });
@@ -105,7 +132,7 @@ describe('bilingual gap classification', () => {
     expect(evaluation.gapType).toBe(expected);
     expect(evaluation.gapScore).toBeGreaterThanOrEqual(HIGH_GAP_SCORE);
     expect(evaluation.gapReason).toContain(subject);
-    expect(evaluation.gapReason).toContain('可写《');
+    expect(evaluation.gapReason).toMatch(/实测|教程|记录|复盘|原理拆解|方案/);
   });
 
   it('derives distinct editorial proposals from comparison subjects, use case, and pricing evidence', () => {

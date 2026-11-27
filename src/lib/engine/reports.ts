@@ -1,6 +1,6 @@
 import type { GapType, Region, SourceId, TopicCluster } from "../types";
 import { HIGH_GAP_SCORE } from "./gaps";
-import { extractKeywords } from "./keywords";
+import { itemKeywords } from "./keywords";
 
 export interface HeatmapRow {
   category: string;
@@ -21,7 +21,7 @@ export interface SurgingKeyword {
 
 export interface DigestTopic {
   // Older local archives contain the headline and peak scores only.
-  snapshot?: { topic: TopicCluster; observedAt: number };
+  snapshot?: { topic: TopicCluster; observedAt: number; scoringVersion?: number };
   id: string;
   title: string;
   url: string;
@@ -41,6 +41,7 @@ export interface DailyDigest {
 }
 
 const timeZone = "Asia/Shanghai";
+const scoringVersion = 2;
 const reportDate = new Intl.DateTimeFormat("en-CA", {
   timeZone,
   year: "numeric",
@@ -115,7 +116,7 @@ export function buildKeywords(clusters: TopicCluster[]): SurgingKeyword[] {
   for (const cluster of clusters) {
     const accelerating = cluster.trendStatus === "rising" || cluster.trendStatus === "surging";
     for (const item of [cluster.primaryItem, ...cluster.relatedItems]) {
-      for (const term of new Set(extractKeywords(item.title))) {
+      for (const term of itemKeywords(item)) {
         const stats: WordStats = terms.get(term) ?? {
           frequency: 0, velocitySum: 0, accelerating: false,
           sources: new Set(), categories: new Map(),
@@ -140,14 +141,15 @@ export function buildKeywords(clusters: TopicCluster[]): SurgingKeyword[] {
       averageVelocity: round(stats.velocitySum / stats.frequency),
     });
   }
-  const rank = (word: SurgingKeyword) => word.averageVelocity * Math.log2(1 + word.frequency);
-  return words.sort((a, b) => rank(b) - rank(a) || a.term.localeCompare(b.term)).slice(0, 20);
+  const rank = (word: SurgingKeyword) => word.averageVelocity * Math.log2(1 + word.frequency)
+    * (1 + 0.15 * (word.sourceIds.length - 2));
+  return words.sort((a, b) => rank(b) - rank(a) || a.term.localeCompare(b.term)).slice(0, 14);
 }
 
 export function digestTopic(cluster: TopicCluster, observedAt: number): DigestTopic {
   const { id, title, sourceIds, velocityScore, heatIndex, gapReason, gapScore } = cluster;
   return { id, title, url: cluster.primaryItem.url, sourceIds, velocityScore, heatIndex, gapReason, gapScore,
-    snapshot: { topic: cluster, observedAt } };
+    snapshot: { topic: cluster, observedAt, scoringVersion } };
 }
 
 function escapeMarkdown(value: string) {
@@ -219,13 +221,25 @@ function buildDigest(clusters: TopicCluster[], now: number): DailyDigest {
   return renderDigest(reportDate.format(now), topics.sort(byVelocity)[0] ?? null, topGaps);
 }
 
-export function mergeDailyDigests(previous: DailyDigest, current: DailyDigest): DailyDigest {
+export function mergeDailyDigests(previous: DailyDigest, current: DailyDigest, observations: readonly TopicCluster[] = []): DailyDigest {
   if (previous.date !== current.date) return current;
+  // A refresh can reclassify a topic even when it drops out of every top-three list.
+  const observed = new Map(observations.map(topic => [topic.id, topic]));
+  function keepPeak(entry: DigestTopic, type?: GapType) {
+    const latest = observed.get(entry.id);
+    if (!latest) return true;
+    if (entry.snapshot?.scoringVersion !== scoringVersion) return false;
+    if (type) return latest.gapType === type && latest.gapScore >= HIGH_GAP_SCORE;
+    return entry.snapshot.topic.gapType === latest.gapType
+      && (entry.gapScore >= HIGH_GAP_SCORE) === (latest.gapScore >= HIGH_GAP_SCORE);
+  }
+
   const topGaps = emptyGaps();
   for (const type of Object.keys(gapLabels) as GapType[]) {
-    topGaps[type] = rankGaps([...current.topGaps[type], ...previous.topGaps[type]]);
+    topGaps[type] = rankGaps([...current.topGaps[type], ...previous.topGaps[type].filter(entry => keepPeak(entry, type))]);
   }
-  const trends = [current.topTrend, previous.topTrend].filter(topic => topic !== null);
+  const trends = [current.topTrend, previous.topTrend && keepPeak(previous.topTrend) ? previous.topTrend : null]
+    .filter(topic => topic !== null);
   return renderDigest(current.date, trends.sort(byVelocity)[0] ?? null, topGaps);
 }
 

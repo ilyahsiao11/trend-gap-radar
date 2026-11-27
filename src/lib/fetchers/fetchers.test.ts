@@ -34,6 +34,60 @@ describe("multi-source fetch", () => {
     expect(urls.filter((url) => url.includes("hn.algolia.com"))).toHaveLength(2);
     expect(urls.filter((url) => url.includes("hot.json"))).toHaveLength(6); // Five subreddits and V2EX.
     expect(urls.filter((url) => url.includes("hot.rss"))).toHaveLength(1);
+    expect(urls.some(url => url.includes("old.reddit.com"))).toBe(false);
+  });
+
+  it("tries old Reddit per community after a failed or empty www feed", async () => {
+    const paths: string[] = [];
+    const fetcher = async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (!url.host.endsWith(".reddit.com")) return new Response(null, { status: 503 });
+      paths.push(url.host + url.pathname);
+      const name = url.pathname.split("/")[2];
+      if (url.host === "www.reddit.com") {
+        if (url.pathname.endsWith(".json")) return new Response(null, { status: 403 });
+        return name === "artificial" ? new Response("<feed/>") : new Response(null, { status: 429 });
+      }
+      return new Response(atomFeed("t3_" + name));
+    };
+    const { items, sourceHealth } = await fetchAllSources(fetcher);
+    for (const topic of items) {
+      const [name] = topic.tags;
+      expect(paths.filter(path => path.includes(`/r/${name}/`))).toEqual([
+        `www.reddit.com/r/${name}/hot.json`, `www.reddit.com/r/${name}/hot.rss`,
+        `old.reddit.com/r/${name}/.rss`,
+      ]);
+    }
+    expect(sourceHealth).toContainEqual(expect.objectContaining({
+      source: "reddit", status: "degraded", itemCount: 5, error: expect.stringContaining("old.reddit.com RSS fallback"),
+    }));
+  });
+
+  it("shares the original five-second deadline across all three Reddit attempts", async () => {
+    const nativeTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => nativeTimeout(ms === 5000 ? 120 : 8));
+    const finalSignals: AbortSignal[] = [];
+    try {
+      const result = await fetchAllSources(async (input, init) => {
+        const url = new URL(String(input));
+        if (!url.host.endsWith(".reddit.com")) return new Response(null, { status: 503 });
+        const signal = init!.signal!;
+        if (url.host === "old.reddit.com") finalSignals.push(signal);
+        return new Promise<Response>((_, reject) => {
+          signal.throwIfAborted();
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        });
+      });
+      expect(finalSignals).toHaveLength(5);
+      expect(new Set(finalSignals).size).toBe(1);
+      expect(finalSignals[0].aborted).toBe(true);
+      expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(6);
+      expect(result.sourceHealth).toContainEqual(expect.objectContaining({
+        source: "reddit", status: "error", error: expect.stringContaining("old.reddit.com RSS: Request timed out"),
+      }));
+    } finally {
+      timeout.mockRestore();
+    }
   });
 
   it("handles a full outage without injecting sample items", async () => {

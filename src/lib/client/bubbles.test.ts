@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SurgingKeyword } from "../engine/reports";
-import { bubbleLabel, layoutBubbles } from "./bubbles";
+import { bubbleColor, bubbleLabel, bubbleScale, layoutBubbles } from "./bubbles";
 
 function word(term: string, frequency: number, averageVelocity = 50): SurgingKeyword {
   return { term, frequency, averageVelocity, category: "development", sourceIds: ["devto", "hackernews"] };
@@ -51,7 +51,7 @@ describe("bubble layout", () => {
   it("forms a multirow desktop cluster and retains common technical terms on one line", () => {
     const sample = [
       word("ai", 16), word("agent", 5), word("language", 3), word("claude", 3),
-      word("programming", 2), word("think", 2), word("code", 2), word("down", 2),
+      word("programming", 2), word("linux", 2), word("code", 2), word("mcp", 2),
     ];
     const { bubbles, height } = layoutBubbles(sample, 1100);
     const centers = bubbles.map(bubble => bubble.y);
@@ -60,10 +60,27 @@ describe("bubble layout", () => {
     for (const bubble of bubbles) {
       const label = bubbleLabel(bubble.word.term, bubble.radius);
       expect(label.lines.map(line => line.text)).toEqual([bubble.word.term]);
-      expect(label.fontSize).toBeGreaterThanOrEqual(12);
+      expect(label.fontSize).toBeGreaterThanOrEqual(10.5);
+      expect(label.lines[0].width).toBeLessThanOrEqual(bubble.radius * 1.56);
     }
     const phrase = bubbleLabel("local agent", 27);
     expect(phrase.lines.map(line => line.text)).toEqual(["local", "agent"]);
+    const compact = bubbleLabel("programming", 24);
+    expect(compact.lines.map(line => line.text)).toEqual([expect.stringMatching(/^prog.*…$/u)]);
+    expect(compact.lines[0].width).toBeLessThanOrEqual(24 * 1.56);
+  });
+
+  it("uses distinct cool, middle and warm anchors for observed word velocities", () => {
+    const sample = [word("rust", 4, 20.8), word("linux", 5, 36), word("显卡", 2, 52)];
+    const scale = bubbleScale(sample);
+    expect(scale).toEqual({ low: 20, high: 52 });
+    expect(bubbleColor(20, scale)).toBe("var(--bubble-0)");
+    expect(bubbleColor(36, scale)).toBe("var(--bubble-50)");
+    expect(bubbleColor(52, scale)).toBe("var(--bubble-100)");
+    expect(bubbleColor(50, scale)).toContain("color-mix");
+    expect(bubbleScale([word("ai", 2, 60), word("ml", 3, 61)])).toEqual({ low: 50, high: 70 });
+    expect(bubbleScale([word("ai", 2, 99)])).toEqual({ low: 80, high: 100 });
+    expect(bubbleScale([])).toEqual({ low: 0, high: 100 });
   });
 
   it("produces no marks for hidden panels, empty words or nonfinite values", () => {
@@ -78,7 +95,7 @@ describe("bubble layout", () => {
     expect(lines).toHaveLength(2);
     expect(lines[1].text).toMatch(/…$/u);
     for (const line of lines) {
-      expect(line.width).toBeLessThanOrEqual(26 * 1.65 + 0.001);
+      expect(line.width).toBeLessThanOrEqual(26 * 1.44 + 0.001);
       expect(line.text.replaceAll(emoji, "")).not.toMatch(/[👨💻\u200d]/u);
     }
     expect(bubbleLabel("AI", 30).lines.map(line => line.text)).toEqual(["AI"]);

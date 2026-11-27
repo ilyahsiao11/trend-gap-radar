@@ -1,16 +1,30 @@
-.word-cloud { min-width: 0; }
+.word-cloud {
+  min-width: 0;
+  --bubble-0: light-dark(#e1e8f1, #2c3949);
+  --bubble-30: light-dark(#a9c5d6, #364e64);
+  --bubble-50: light-dark(#80cbc9, #215e63);
+  --bubble-67: light-dark(#ebc785, #715632);
+  --bubble-85: light-dark(#f1a578, #85472e);
+  --bubble-100: light-dark(#ee895f, #933d30);
+}
 .word-cloud-header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 14px; }
 .word-cloud-header h3 { color: var(--text); font-size: 15px; font-weight: 660; margin: 0; }
 .word-cloud-header span, .word-cloud-empty { color: var(--muted); font-size: 12px; }
+.word-cloud-key { display: inline-flex; gap: 3px; align-items: center; white-space: nowrap; }
+.word-cloud-key i { width: 8px; height: 8px; border-radius: 50%; margin-inline-start: 4px; }
+.word-cloud-cool { background: var(--bubble-0); }
+.word-cloud-mid { background: var(--bubble-50); }
+.word-cloud-hot { background: var(--bubble-100); }
 .word-cloud-plot { position: relative; margin-top: 10px; min-width: 0; }
 .word-cloud-empty { padding: 16px 0; margin: 0; }
 .word-cloud-svg { display: block; }
 .word-cloud-bubble { cursor: pointer; outline: none; }
 .word-cloud-bubble text { fill: var(--text); font-weight: 600; user-select: none; pointer-events: none; }
-.word-cloud-disc { fill: color-mix(in srgb, var(--tutorial) var(--bubble-fill), var(--card)); stroke: color-mix(in srgb, var(--tutorial) 60%, var(--card)); }
+.word-cloud-bubble .word-cloud-count { font-size: 11px; font-weight: 450; }
+.word-cloud-disc { fill: var(--bubble-fill); stroke: color-mix(in srgb, var(--bubble-fill) 68%, var(--text)); }
 .word-cloud-bubble:hover .word-cloud-disc { stroke: var(--text); }
 .word-cloud-ring { fill: none; stroke: none; pointer-events: none; }
-.word-cloud-bubble[aria-pressed="true"] .word-cloud-ring { stroke: var(--accent); stroke-width: 2px; }
+.word-cloud-bubble[aria-pressed="true"] .word-cloud-ring { stroke: var(--text); stroke-width: 2px; }
 .word-cloud-bubble:focus-visible .word-cloud-disc { stroke: var(--text); stroke-width: 2px; stroke-dasharray: 4 2; }
 .word-cloud-tip { position: absolute; z-index: 2; display: flex; flex-wrap: wrap; gap: 3px 8px; padding: 6px 9px; color: var(--muted); background: var(--card); border: 1px solid var(--muted); border-radius: 5px; font-size: 12px; pointer-events: none; }
 .word-cloud-tip strong { flex-basis: 100%; overflow-wrap: anywhere; color: var(--text); font-weight: 650; }

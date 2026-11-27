@@ -1,56 +1,68 @@
 import type { SourceId, SourceItem, TrendStatus } from '../types';
 
 const hour = 3_600_000;
-const steps = 9;
+
+// Reference hourly pace in weighted interactions (one vote or half a reply).
+// V2EX exposes replies; Dev.to exposes reactions plus comments. Fixed scales
+// keep a topic's score stable when unrelated topics or sources are filtered.
+const referencePace: Record<SourceId, number> = {
+  hackernews: 12, reddit: 10, devto: 2.5, v2ex: 5, producthunt: 10, sspai: 5,
+};
 
 function positive(value: number) {
   return Number.isFinite(value) ? Math.max(0, value) : 0;
 }
 
-// Nine 3-hour samples. Each historical value models how much of today's
-// engagement had accumulated then. It is an estimate from a single snapshot.
+function resonance(sourceCount: number) {
+  return 1 + 0.13 * Math.max(0, sourceCount - 1);
+}
+
 export function calculateVelocity(items: SourceItem[], now: number) {
-  const weighted = items.map(item => {
+  const observations = items.map(item => {
     const published = item.publishedAt ? Date.parse(item.publishedAt) : NaN;
-    const age = Number.isFinite(published) ? positive((now - published) / hour) : null;
-    return { source: item.source, age, interactions: positive(item.points) + 2 * positive(item.comments) };
+    const age = published <= now ? (now - published) / hour : null;
+    const interactions = positive(item.points) + 2 * positive(item.comments);
+    // Two hours of smoothing limit the influence of the first few votes.
+    const pace = age === null ? 0 : interactions / ((age + 2) * referencePace[item.source]);
+    const peakHour = 4 + Math.min(14, 4 * Math.log2(1 + pace));
+    const heat = (7 + 10 * Math.log1p(interactions)) * 2 ** (-(age ?? 36) / 36);
+    return { source: item.source, age, pace, peakHour, heat };
   });
 
+  // Each point uses the same observed hourly pace. The lifecycle estimates
+  // an initial build-up, a later peak for busier discussions, then decay.
+  // It does not infer historical vote counts or require stored observations.
   function sample(hoursAgo: number) {
     const bySource = new Map<SourceId, number>();
-    let heat = 0;
-    for (const { source, age, interactions } of weighted) {
-      // Undated RSS records have no placement on the timeline. Give them
-      // a conservative constant contribution rather than a fabricated spike.
-      const ageThen = (age ?? 36) - (age === null ? 0 : hoursAgo);
-      if (ageThen < 0) continue;
-      const accrued = age === null || hoursAgo === 0 ? 1
-        : -Math.expm1(-ageThen / 8) / -Math.expm1(-Math.max(age, 0.001) / 8);
-      const signals = interactions * accrued;
-      const freshness = 2 ** (-ageThen / 36);
-      // The base signal lets unscored feeds participate. The rate term keeps
-      // a day-old post with many votes distinct from a fast new discussion.
-      const rate = (4 + 15 * Math.log1p(signals / (ageThen + 2))) * freshness;
-      bySource.set(source, Math.max(bySource.get(source) ?? 0, rate));
-      heat += (7 + 10 * Math.log1p(signals)) * freshness;
+    for (const { source, age, pace, peakHour } of observations) {
+      if (age !== null && age < hoursAgo) continue;
+      const elapsed = age === null ? 36 : age - hoursAgo;
+      const activity = elapsed < peakHour
+        ? 0.35 * Math.min(1, elapsed + 0.1) + 0.65 * elapsed / peakHour
+        : 2 ** (-(elapsed - peakHour) / 20);
+      // At peak, one reference pace contributes ~52 points. Ten reach 100.
+      const engagement = 100 * Math.log1p(10 * pace * activity) / Math.log(101);
+      const velocity = 4 * 2 ** (-elapsed / 36) + engagement;
+      bySource.set(source, Math.max(bySource.get(source) ?? 0, velocity));
     }
     const rates = [...bySource.values()].sort((a, b) => b - a);
     const strongest = rates[0] ?? 0;
-    const others = rates.slice(1).reduce((sum, value) => sum + value, 0);
-    const resonance = 1 + 0.13 * Math.max(0, rates.length - 1);
-    return {
-      velocity: Math.min(100, Math.round((strongest + 0.18 * others) * resonance)),
-      heatIndex: Math.round(100 * (1 - Math.exp(-heat * resonance / 70))),
-    };
+    const others = rates.slice(1).reduce((sum, rate) => sum + rate, 0);
+    return Math.min(100, (strongest + 0.18 * others) * resonance(rates.length));
   }
 
-  const current = sample(0);
-  const sparkline = Array.from({ length: steps - 1 }, (_, i) => sample(24 - 3 * i).velocity);
-  const delta = current.velocity - sparkline[sparkline.length - 1];
-  sparkline.push(current.velocity);
+  const samples = Array.from({ length: 9 }, (_, index) => sample(24 - 3 * index));
+  const sparkline = samples.map(Math.round);
+  const velocityScore = sparkline[8];
+  const delta = samples[8] - samples[7];
   let trendStatus: TrendStatus = 'steady';
-  if (current.velocity >= 55 && delta >= 6) trendStatus = 'surging';
-  else if (delta >= 3) trendStatus = 'rising';
-  else if (delta <= -3) trendStatus = 'cooling';
-  return { velocityScore: current.velocity, heatIndex: current.heatIndex, trendStatus, sparkline };
+  if (observations.some(({ pace }) => pace > 0)) {
+    if (velocityScore >= 55 && delta >= 4) trendStatus = 'surging';
+    else if (delta >= 2) trendStatus = 'rising';
+    else if (delta <= -2) trendStatus = 'cooling';
+  }
+  const sourceCount = new Set(observations.map(({ source }) => source)).size;
+  const heat = observations.reduce((sum, entry) => sum + entry.heat, 0);
+  const heatIndex = Math.round(100 * (1 - Math.exp(-heat * resonance(sourceCount) / 70)));
+  return { velocityScore, heatIndex, trendStatus, sparkline };
 }

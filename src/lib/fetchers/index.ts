@@ -127,10 +127,13 @@ async function hackernews(context: RequestContext): Promise<Batch> {
 }
 
 async function subreddit(url: string, name: string, context: RequestContext): Promise<Batch> {
+  const attempts: string[] = [];
+  // Reserve time for both RSS paths even when the previous endpoint stalls.
+  const within = (ms: number) => ({
+    ...context, signal: AbortSignal.any([context.signal, AbortSignal.timeout(ms)]),
+  });
   try {
-    // Leave time for RSS on a slow JSON response, inside the same source deadline.
-    const signal = AbortSignal.any([context.signal, AbortSignal.timeout(2800)]);
-    const listing = row(await json(`${url}.json?limit=20&raw_json=1`, { ...context, signal }));
+    const listing = row(await json(`${url}.json?limit=20&raw_json=1`, within(2200)));
     const items = rows(row(listing.data).children).flatMap((child) => {
       const post = row(child.data);
       return item("reddit", {
@@ -139,19 +142,29 @@ async function subreddit(url: string, name: string, context: RequestContext): Pr
         comments: post.num_comments, tags: [name, post.link_flair_text],
       });
     });
+    if (!items.length) throw new Error("Empty listing");
     return { items, warnings: [] };
   } catch (error) {
-    const reason = `r/${name} JSON: ${message(error)}`;
+    attempts.push(`JSON: ${message(error)}`);
+  }
+  const feeds = [
+    { label: "RSS", url: `${url}.rss?limit=20`, budget: 1400 },
+    { label: "old.reddit.com RSS", url: `https://old.reddit.com/r/${name}/.rss?limit=20` },
+  ];
+  for (const path of feeds) {
+    if (context.signal.aborted) break;
     try {
-      const items = await feed("reddit", `${url}.rss?limit=20`, context);
+      const items = await feed("reddit", path.url, path.budget ? within(path.budget) : context);
+      if (!items.length) throw new Error("Empty feed");
       return {
         items: items.map((item) => ({ ...item, tags: [...new Set([name, ...item.tags])] })),
-        warnings: [`${reason} (RSS fallback)`],
+        warnings: [`r/${name} ${attempts.join(", ")} (${path.label} fallback)`],
       };
-    } catch (rssError) {
-      throw new Error(`${reason}, RSS: ${message(rssError)}`);
+    } catch (error) {
+      attempts.push(`${path.label}: ${message(error)}`);
     }
   }
+  throw new Error(attempts.join(", "));
 }
 
 async function readSource(source: SourceId, context: RequestContext): Promise<Batch> {

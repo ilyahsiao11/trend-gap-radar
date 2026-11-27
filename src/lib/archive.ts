@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { mergeDailyDigests, type DailyDigest, type DigestTopic } from "./engine/reports";
+import type { TopicCluster } from "./types";
 
 const dayFile = /^\d{4}-\d{2}-\d{2}\.json$/;
 const historyLimit = 30;
@@ -32,10 +33,10 @@ export function createDigestArchive(directory: string) {
     }
   }
 
-  return async (current: DailyDigest, record: boolean) => {
+  return async (current: DailyDigest, record: boolean, observations: readonly TopicCluster[] = []) => {
     let archiveStorage: "disk" | "memory" = "disk";
     const previous = await readDay(current.date);
-    const digest = previous && record ? mergeDailyDigests(previous, current) : previous ?? current;
+    const digest = previous && record ? mergeDailyDigests(previous, current, observations) : previous ?? current;
     if (record) {
       memory.set(digest.date, digest);
       while (memory.size > historyLimit) memory.delete([...memory.keys()].sort()[0]);

@@ -79,6 +79,29 @@ export function layoutBubbles(words: readonly SurgingKeyword[], width: number) {
 
 const graphemes = new Intl.Segmenter("zh-CN", { granularity: "grapheme" });
 
+// The legend prints the displayed domain. A 20-point minimum span keeps a
+// near tie from looking like a large velocity difference.
+export function bubbleScale(words: readonly SurgingKeyword[]) {
+  const scores = words.map(word => word.averageVelocity).filter(Number.isFinite);
+  if (!scores.length) return { low: 0, high: 100 };
+  const low = Math.floor(Math.min(...scores));
+  const high = Math.ceil(Math.max(...scores));
+  if (high - low >= 20) return { low, high };
+  const start = Math.max(0, Math.min(80, Math.floor((low + high) / 2) - 10));
+  return { low: start, high: start + 20 };
+}
+
+const anchors = [0, 30, 50, 67, 85, 100];
+export function bubbleColor(velocity: number, scale: { low: number; high: number }) {
+  const normalized = 100 * (velocity - scale.low) / (scale.high - scale.low);
+  const score = Math.max(0, Math.min(100, normalized));
+  const upper = anchors.findIndex(stop => stop >= score);
+  if (score === anchors[upper]) return `var(--bubble-${anchors[upper]})`;
+  const start = anchors[upper - 1], end = anchors[upper];
+  const blend = Math.round(100 * (score - start) / (end - start));
+  return `color-mix(in srgb, var(--bubble-${end}) ${blend}%, var(--bubble-${start}))`;
+}
+
 function emWidth(char: string) {
   if (/^[ilj.,':!|\s]$/u.test(char)) return 0.32;
   if (/^[mwMW@%]$/u.test(char)) return 0.88;
@@ -90,17 +113,30 @@ function emWidth(char: string) {
 // a natural break near the middle and keep each line within the circle's chord.
 export function bubbleLabel(term: string, radius: number) {
   const preferredSize = Math.min(15, radius * 0.43);
-  const minimumSize = Math.min(12, preferredSize);
+  const minimumSize = Math.min(10.5, preferredSize);
   const glyphs = Array.from(graphemes.segment(term), part => part.segment);
   const widths = glyphs.map(emWidth);
   const total = widths.reduce((sum, value) => sum + value, 0);
-  const singleWidth = radius * 1.86;
-  if (total * minimumSize <= singleWidth * 1.06) {
+  const singleWidth = radius * 1.56;
+  if (total * minimumSize <= singleWidth * 1.12) {
     const fontSize = Math.max(minimumSize, Math.min(preferredSize, singleWidth / Math.max(1, total)));
     return { fontSize, lines: [{ text: term, width: Math.min(singleWidth, total * fontSize) }] };
   }
 
-  const lineWidth = radius * 1.62;
+  // Preserve word shapes. An ellipsis on a long unbroken identifier reads
+  // better than an arbitrary mid-syllable break; the tooltip has the full term.
+  if (/^[a-z0-9.]+$/iu.test(term)) {
+    let em = 1;
+    let end = 0;
+    while (end < widths.length && (em + widths[end]) * minimumSize <= singleWidth) {
+      em += widths[end];
+      end++;
+    }
+    const text = glyphs.slice(0, end).join("") + "…";
+    return { fontSize: minimumSize, lines: [{ text, width: Math.min(singleWidth, em * minimumSize) }] };
+  }
+
+  const lineWidth = radius * 1.44;
   const emLimit = lineWidth / minimumSize;
   let left = 0;
   let best = Infinity;

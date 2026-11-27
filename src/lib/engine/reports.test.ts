@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { GapType, SourceItem, TopicCluster } from "../types";
-import { buildReports, mergeDailyDigests } from "./reports";
+import { buildKeywords, buildReports, mergeDailyDigests } from "./reports";
+import { extractKeywords } from "./keywords";
+import { summarizeTopic } from "./summary";
 
 const now = Date.parse("2026-11-27T16:30:00Z");
 
@@ -60,6 +62,38 @@ describe("heatmap and surging keywords", () => {
     const { surgingKeywords } = buildReports([{ ...shared, trendStatus: "cooling" }, other], now);
     expect(surgingKeywords).toEqual([]);
   });
+
+  it("filters English and Chinese filler and preserves Chinese compounds and bilingual aliases", () => {
+    expect(extractKeywords("think down make need just good best real work time year using based thing people want")).toEqual([]);
+    expect(extractKeywords("觉得 最近 真的 需要 这些 方法")).toEqual([]);
+    expect(extractKeywords("小红书上的具身智能机器人和固态电池")).toEqual(["小红书", "具身智能", "机器人", "固态电池"]);
+    expect(extractKeywords("Huawei HarmonyOS on WeChat, 华为鸿蒙微信")).toEqual(["华为", "鸿蒙", "微信"]);
+  });
+
+  it("counts a term once per article across title, trusted tags and lead, and makes every counted article filterable", () => {
+    const first = { ...item("chat", "v2ex", "微信最近怎么样"), tags: ["微信", "问与答"] };
+    const second = { ...item("sdk", "devto", "Transport bridges"), tags: ["wechat", "beginners"], description: "WeChat SDK for bots" };
+    const third = { ...item("keyboard", "producthunt", "Keyboard Kit"), description: "A shortcut manager for WeChat" };
+    const fourth = { ...item("travel", "hackernews", "A walking tour"), description: "An unrelated city guide" };
+    const clusters = [first, second, third, fourth].map(article => ({
+      ...summarizeTopic(article.id, [article], now), trendStatus: "rising" as const,
+    }));
+    expect(buildKeywords(clusters)).toEqual([expect.objectContaining({
+      term: "微信", frequency: 3, sourceIds: ["devto", "producthunt", "v2ex"],
+    })]);
+    expect(clusters.filter(topic => topic.keywords.includes("微信")).map(topic => topic.id))
+      .toEqual(["chat", "sdk", "keyboard"]);
+  });
+
+  it("caps a well-supported set at fourteen and never pads sparse feeds", () => {
+    const title = "python rust docker nextjs nodejs postgres redis sqlite git github linux aws azure figma chatgpt claude";
+    const a = item("languages", "devto", title);
+    const b = item("packages", "hackernews", title);
+    const words = buildKeywords([cluster("list", a, { relatedItems: [b] })]);
+    expect(words).toHaveLength(14);
+    expect(words.every(word => word.frequency === 2 && word.sourceIds.length === 2)).toBe(true);
+    expect(buildKeywords([cluster("list", a)])).toEqual([]);
+  });
 });
 
 describe("daily digest", () => {
@@ -95,16 +129,31 @@ describe("daily digest", () => {
 
   it("archives same-day peaks and distinct top gaps, with Markdown matching the merged result", () => {
     const earlier = buildReports(gaps, now).dailyDigest;
-    const later = buildReports([
+    const observations: TopicCluster[] = [
       { ...gaps[0], gapScore: 80 },
       { ...shared, gapType: "tutorial", gapScore: 91, velocityScore: 98, gapReason: "数据库查询教程" },
-    ], now + 900_000).dailyDigest;
-    const merged = mergeDailyDigests(earlier, later);
+    ];
+    const later = buildReports(observations, now + 900_000).dailyDigest;
+    const merged = mergeDailyDigests(earlier, later, observations);
     expect(merged.topTrend?.id).toBe("databases");
     expect(merged.topGaps.tutorial.map(topic => [topic.id, topic.gapScore])).toEqual([["databases", 91], ["tutorial", 90]]);
     expect(merged.topGaps.deep_dive).toEqual(earlier.topGaps.deep_dive);
     expect(merged.markdown).toContain("数据库查询教程");
-    expect(mergeDailyDigests(merged, later)).toEqual(merged);
-    expect(mergeDailyDigests(merged, { ...later, date: "2026-11-29" }).topGaps.deep_dive).toEqual([]);
+    expect(mergeDailyDigests(merged, later, observations)).toEqual(merged);
+    expect(mergeDailyDigests(merged, { ...later, date: "2026-11-29" }, observations).topGaps.deep_dive).toEqual([]);
+  });
+
+  it("updates category and eligibility when reobserved in the same scoring version", () => {
+    const previous = buildReports(gaps, now).dailyDigest;
+    const observations: TopicCluster[] = [
+      { ...gaps[0], gapType: "pain_point", gapReason: "更新价格痛点" },
+      { ...gaps[1], gapScore: 10 },
+    ];
+    const current = buildReports(observations, now + 900_000).dailyDigest;
+    const merged = mergeDailyDigests(previous, current, observations);
+    expect(merged.topGaps.tutorial).toEqual([]);
+    expect(merged.topGaps.alternative).toEqual([]);
+    expect(merged.topGaps.pain_point[0].gapReason).toBe("更新价格痛点");
+    expect(merged.topGaps.deep_dive).toEqual(previous.topGaps.deep_dive);
   });
 });

@@ -1,19 +1,20 @@
 import type { SourceItem, TopicCluster } from "../types";
 import { classifyGap } from "./gaps";
-import { categorizeKeywords, extractKeywords } from "./keywords";
+import { categorizeKeywords, contextKeywords, extractKeywords } from "./keywords";
 import { calculateVelocity } from "./velocity";
 
 // The server and browser use the same scoring rules for a set of visible discussions.
 export function summarizeTopic(id: string, members: SourceItem[], now: number,
-  keywords = [...new Set(members.flatMap(item => extractKeywords(item.title)))],
+  titleTerms = [...new Set(members.flatMap(item => extractKeywords(item.title)))],
 ): TopicCluster {
   const [primaryItem, ...relatedItems] = members;
-  const tagKeywords = members.flatMap(item => item.tags.flatMap(extractKeywords));
+  const tagTerms = members.map(item => item.tags.flatMap(extractKeywords));
+  const context = members.flatMap((item, index) => contextKeywords(item, tagTerms[index]));
   return {
     id, title: primaryItem.title, primaryItem, relatedItems,
     sourceIds: [...new Set(members.map(item => item.source))],
-    category: categorizeKeywords([...keywords, ...tagKeywords]),
-    keywords,
+    category: categorizeKeywords([...titleTerms, ...tagTerms.flat()]),
+    keywords: [...new Set([...titleTerms, ...context])],
     ...calculateVelocity(members, now),
     ...classifyGap(members),
   };

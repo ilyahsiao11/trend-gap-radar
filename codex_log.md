@@ -92,3 +92,30 @@
   3. **Bubble Word Cloud Polish**: Generic words (`think`, `down`) appear; bubble color ramp looks nearly monochromatic; `"programming"` label touches bubble border. Expand stopword filter, extract 10–14 topical EN/ZH keywords, enhance velocity color ramp & text padding.
   4. **Cross-Platform Clustering & Fetcher Resilience**: Improve entity-aware clustering recall without over-merging; add `old.reddit.com` RSS fallback for Reddit.
 - **Git Commit**: Committing Round 3 milestone before dispatching Round 4.
+
+---
+
+## Round 4: Data Cleaning, Gap Accuracy, Velocity/Golden Zone Calibration & Bubble Cloud Polish
+
+- **Dispatched At**: 2026-11-27 20:50 CST
+- **Queued Message ID**: `01a21d0e-ced9-7af0-9bd4-8c36b5f4c2da`
+- **Baseline Rollout Lines**: 1363
+- **Directive Summary**:
+  1. Strip raw Markdown syntax (`**`, `#`, `[text](url)`, backticks, HTML) from normalized descriptions.
+  2. Fix gap classifier false-positives (`比较可以` != `alternative`), boost `pain_point` recall, refine natural Chinese `gapReason` templates, calibrate `gapScore` with discussion heat.
+  3. Normalize `velocityScore` per-platform scale so high-heat gaps land in Golden Zone (`X>=50, Y>=55`); calibrate `trendStatus` & sparkline curves.
+  4. Expand EN/ZH stopwords in `keywords.ts`, extract 10–14 topical terms, enhance multi-step velocity color ramp & text padding in SVG bubble cloud.
+  5. Add `old.reddit.com` RSS secondary fallback within 5s timeout.
+  6. Update Vitest unit tests, verify `npm test`, `npm run build`, and live metrics.
+
+### Round 4 Verification & Results
+- **Completed At**: 2026-11-27 21:04 CST (Rollout line 1888, `task_complete`)
+- **Before / After on Identical 129-item Snapshot**:
+  - Golden Zone topics (`velocity >= 50 && gap >= 55`): `0` -> **6**
+  - Gap breakdown: `求教程` 8->9, `求平替对比` 8->6 (removed `比较可以` false positive), `痛点吐槽` 0->3 (HN hard drive pricing -> 83), `深度科普` 7->7
+  - Trend statuses: 8 飙升 / 21 上升 / 83 平稳 / 17 回落 (previously all cooling)
+  - Surging keywords: 8 -> **14** high-signal multi-platform terms (`ai`, `agent`, `claude`, `google`, `gemini`, `chatgpt`, `codex`, `mcp`, `编程语言`, `android`, `ios`, `linux`, `browser`, `ml`) with multi-step velocity color ramp and clean mobile layout.
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (14/14 files, 144/144 tests passed in 442ms) and `npm run build` (clean production build).
+  - Visually verified Round 4 light/dark/mobile bubble cloud screenshots.
+- **Git Commit**: Committing Round 4, then running independent built-in browser E2E verification & checking Vercel deployment readiness.

@@ -2,113 +2,184 @@ import type { GapType, SourceItem } from '../types';
 
 export const HIGH_GAP_SCORE = 60;
 
-const gapRules: Record<GapType, RegExp[]> = {
+type Rule = readonly [pattern: RegExp | typeof eitherOr, strength: number, titleOnly?: boolean];
+type GapAssessment = { gapType: GapType | null; gapScore: number; gapReason: string };
+
+const gapRules: Record<GapType, Rule[]> = {
   alternative: [
-    /\b(?:alternatives?|replacements?|instead of)\b|平替|替代(?:品|方案)?/iu,
-    /\b(?:vs\.?|versus|compar(?:e|ed|ing|ison)|switch(?:ing)? from)\b|对比|比较|该选哪个/iu,
+    [/\b(?:alternatives?|replacements?|instead of|switch(?:ing)? from)\b|平替|替代(?:品|方案)?/iu, 15],
+    [/\b(?:vs\.?(?!\s*code\b)|versus|compar(?:e|ing|ison)|compared(?=\s*(?:$|[:：])))\b|对比|(?:和|与|跟)[^，。！？]{1,20}(?:的比较|做个比较)|从.{1,30}(?:换成|换到|转到)/iu, 14],
+    [/(?:比较一下|帮我比较)\s*[^，。！？]{1,24}(?:和|与|跟)[^，。！？]{1,24}|比较\s*[a-z][\w .+-]{0,24}(?:和|与|跟)\s*[a-z]|比较(?:这|那)?两(?:款|种|个|台)/iu, 14],
+    [/选(?:哪[个款种台]|型)/u, 13, true],
+    [eitherOr, 12, true],
   ],
   pain_point: [
-    /\b(?:frustrat(?:ed|ing|ion)|broken|hate|struggl(?:e|ing)|unusable)\b|吐槽|踩坑|难用|痛点|崩溃/iu,
-    /\b(?:too expensive|overpriced|keeps? crashing|doesn.t work|fails? to)\b|太贵|用不了|一直报错/iu,
+    [/\b(?:too (?:expensive|costly)|overpriced|unaffordable|(?:pric(?:e|es|ing)|costs?) (?:hikes?|surges?|increases?|went up|keeps? (?:rising|going up)|(?:is |are )?(?:excessive|unreasonable|too high)|(?:has |have )?(?:doubled|skyrocketed)))\b|太贵|贵得离谱|涨价|买不起|用不起/iu, 17],
+    [/\b(?:got(?:ten)? (?:so |really )?bad|(?<!or )worse|sucks|annoying|bloated|frustrat(?:ed|ing|ion)|hate|struggl(?:e[ds]?|ing)|unusable|dumbed down)\b|吐槽|难用|痛点|劝退|失望|越来越差/iu, 15],
+    [/\b(?:broken|failed|fails? to|keeps? (?:crashing|failing)|doesn['’]?t work)\b|踩坑|崩(?:了|溃)|用不了|(?:一直|总是|反复)报错/iu, 16],
   ],
   deep_dive: [
-    /\b(?:explain(?:ed|er)?|eli5|why|how (?:does|do|did).{1,75}?work)\b|为什么|原理|科普/iu,
-    /\b(?:architectur(?:e|al)|deep[ -]dive|internals|under the hood)\b|架构|深度|拆解/iu,
+    [/\b(?:explain(?:ed|er)?|eli5|how (?:does|do|did).{1,75}?work(?=\s*(?:[?？.!]|$)))\b|原理|科普/iu, 15],
+    [/\bwhy\b|为什么|为何/iu, 11],
+    [/\b(?:architectur(?:e|al)|deep[ -]dive|internals|under the hood)\b|架构|深度(?:解析|解读|剖析|分析)|拆解/iu, 13],
   ],
   tutorial: [
-    /\b(?:how[ -]to|how (?:do|can|should) (?:i|we)|step[ -]by[ -]step)\b|怎么(?:用|做|搭建|配置)?|如何/iu,
-    /\b(?:guides?|tutorials?|workflows?|walkthrough|getting started)\b|教程|实战|入门|指南|工作流/iu,
+    [/\b(?:how[ -]to|how (?:do|can|should) (?:i|we|you)|step[ -]by[ -]step)\b|怎么(?:用|做|学|写|装|修|调|改|搭建|配置|部署|解决|设置|实现|安装|使用|操作|处理)|如何/iu, 13],
+    [/\b(?:guides?|tutorials?|walkthrough|getting started)\b|教程|实战|入门|指南/iu, 12],
+    [/\bworkflows?\b|工作流/iu, 9],
   ],
 };
 
+function cleanTitle(title: string): string {
+  return title.trim().replace(/^(?:(?:show|ask|tell) hn|eli5)\s*[:：]\s*/iu, '')
+    .replace(/^(?:请问|求问|求推荐)[，,：:\s]*/u, '')
+    .replace(/(?:[.!?。？！~～\s]|[吗呢嘛]|的没)+$/u, '').trim();
+}
+
 function subjectFromTitle(title: string): string {
-  const cleaned = title.replace(/^(?:(?:show|ask|tell) hn|eli5)\s*[:：]\s*/iu, '')
-    .replace(/[.!?。？！]+$/u, '').trim();
-  const subject = cleaned
-    .replace(/^(?:how[ -]to|how (?:do|can|should) (?:i|we)|(?:a |the )?(?:guide|introduction) to|why|explain|(?:i(?:'m| am) )?frustrated (?:with|by))\s+/iu, '')
-    .replace(/^(?:请问|为什么|如何|怎么|深度拆解|吐槽一下|吐槽)\s*/u, '')
-    .replace(/(?:的?(?:原理|教程|指南|平替)|踩坑了|太贵了?)$/u, '')
-    .replace(/\s+(?:is |are )?(?:too expensive|overpriced)$/iu, '').trim() || cleaned;
-  return subject.length > 70 ? subject.slice(0, 69) + '…' : subject;
+  const cleaned = cleanTitle(title);
+  const topic = cleaned.match(/^under the hood of ([^:：]+)/iu)?.[1]
+    ?? cleaned.match(/^people who use ([^,]+),\s*what workflows/iu)?.[1]
+    ?? cleaned;
+  const subject = topic
+    .replace(/^(?:how[ -]to|how (?:do|can|should) (?:i|we|you)|(?:a |the )?(?:guide|introduction) to|why(?! (?:can|do|does|did|is|are|would)\b)|explain|(?:i(?:'m| am) )?frustrated (?:with|by))\s+/iu, '')
+    .replace(/^(?:为什么|为何|如何|怎么|深度拆解|吐槽一下|吐槽)\s*/u, '')
+    .replace(/(?:的?(?:原理|教程|指南)|踩坑了|太贵了?)$/u, '')
+    .replace(/\s+(?:(?:is |are )?(?:too expensive|overpriced)|pric(?:es?|ing) (?:has |have )?got(?:ten)? bad)$/iu, '').trim() || cleaned;
+  return subject.length > 70 ? subject.slice(0, 69).replace(/\s+[\w'-]+$/u, '') + '…' : subject;
+}
+
+function comparisonText(title: string): string {
+  return cleanTitle(title).replace(/^(?:(?:我?想(?:知道|问(?:一下)?)|到底|究竟)[，,\s]*)+/u, '');
+}
+
+// A clause such as “iPad 还是坏了” reports a state rather than naming a second option.
+function eitherOr(title: string): RegExpMatchArray | null {
+  const pair = comparisonText(title).match(/^(?:应该选|该选|选|买)?([^，。！？?]{1,30}?)\s*还是\s*(?:选|买)?([^，。！？?]{1,30}?)(?:\s*(?:(?:更|比较)?适合(?:用来)?(.{0,30})|(?:更|比较)好))?$/u);
+  if (!pair || /(?:我|你|他|它|她|们|仍|最终|最后|今天|现在|结果)$/u.test(pair[1].trim())) return null;
+  if (/^(?:觉得|认为|希望|想|要|得|不|很|挺|比较|一样|可以|会|能|太|没|有点|决定|建议|倾向|说|跟|坏|喜欢)|[了过着]$/u.test(pair[2].trim())) return null;
+  return pair;
 }
 
 function comparisonHeadline(title: string): string | undefined {
-  const text = title.replace(/^(?:(?:ask|show) hn\s*[:：]\s*|comparing |compare |对比一下|对比)/iu, '')
-    .replace(/[?？!！.。]+$/u, '');
+  const text = comparisonText(title);
   const pair = text.match(/^(.{1,45}?)\s+(?:vs\.?|versus)\s+(.{1,45}?)(?:\s+for\s+(.{1,45}))?(?:$|[:：])/iu)
-    ?? text.match(/^(.{1,45}?)(?:和|与|跟)(.{1,45}?)(?:的?对比|的?比较|该选哪个)/u)
-    ?? title.match(/^compar(?:e|ing)\s+(.{1,45}?)\s+(?:and|with)\s+(.{1,45}?)[?.!]*$/iu);
+    ?? text.match(/^(.{1,45}?)(?:和|与|跟)(.{1,45}?)(?:的?(?:对比|比较)|做个比较|(?:该|应该)?选哪[个种款台](?:比较好|好)?)$/u)
+    ?? eitherOr(text)
+    ?? text.match(/^compar(?:e|ing)\s+(.{1,45}?)\s+(?:and|with)\s+(.{1,45}?)$/iu);
   if (!pair) return undefined;
-  const [left, right] = [pair[1].trim(), pair[2].trim()];
-  const headline = `${left} 和 ${right} 怎么选？`.replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, '');
-  return pair[3] ? `用在「${pair[3].trim()}」时，${headline}` : headline;
+  // Use the statement-style pitch when either capture still reads like a clause.
+  if (pair.slice(1, 3).some(option => /怎么|选哪|是否|适合|比较|应该|我想|[做在].{1,18}(?:用|买|选)|\b(?:should|which|what|how)\b/iu.test(option))) return undefined;
+  const headline = `${pair[1].trim()} 和 ${pair[2].trim()} 怎么选？`.replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, '');
+  const scenario = pair[3]?.trim();
+  if (!scenario) return headline;
+  return /\p{Script=Han}/u.test(scenario) ? `${scenario}场景下，${headline}` : `用在「${scenario}」时，${headline}`;
 }
 
-function proposeTopic(type: GapType, title: string, clue: string): string {
+function proposeTopic(type: GapType, item: SourceItem, clue: string): string {
+  const title = cleanTitle(item.title);
   const subject = subjectFromTitle(title);
   if (type === 'alternative') {
-    const pair = comparisonHeadline(title);
-    if (pair) return `可写《${pair}》，让两个方案完成同一个任务，记录各自的设置时间、限制和成本。`;
-    if (/compar|对比|比较/iu.test(clue)) {
-      return `可写《${subject}时该看哪些指标？》，用同一组样例说明差异会怎样影响选择。`;
+    const migration = title.match(/从\s*(.+?)\s*(?:弃坑)?(?:转到|换到|换成)\s*(.+)$/u)
+      ?? title.match(/\bswitch(?:ing)? from (.+?) to (.+)$/iu);
+    if (migration) {
+      return `可做一次从「${migration[1]}」到「${migration[2]}」的迁移实测。挑一项每天都会用到的任务，记录配置要改几处、历史数据能否带走。`;
     }
-    const target = title.match(/\b(?:alternatives?|replacements?) (?:to|for) (.+?)[?.!]*$/iu)?.[1] ?? subject;
-    const requirement = /self[ -]hosted|自托管/iu.test(title) ? '自托管' : '替代';
-    return `可写《${target} 有哪些${requirement}方案值得试？》，逐项核实原有功能能否替换，以及迁移需要多少工作。`;
+    const pair = comparisonHeadline(title);
+    if (pair) return `可写《${pair}》。让两种方案完成同一个任务，列出各自的成本、限制和适合的人群。`;
+    const target = title.match(/\b(?:alternatives?|replacements?) to (.+)$/iu)?.[1]
+      ?? title.match(/^(?:best |top |\w+: )?([^:（(]{1,35}?)\s+(?:alternatives?|replacement)\b/iu)?.[1]
+      ?? title.replace(/^(?:有(?:没有|什么)|求推荐|求)?\s*(?:自托管的?)?\s*/u, '')
+        .match(/^(.+?)(?:\s*(?:有(?:没有|什么)|的))?\s*(?:自托管的?)?\s*(?:平替|替代品)$/u)?.[1];
+    if (target && !/有没有|什么|怎么|是否|哪[个种款台]/u.test(target)) {
+      const headline = /self[ -]hosted|自托管/iu.test(title)
+        ? `想替换 ${target.trim()}，哪些工具可以自托管？` : `${target.trim()} 有哪些替代方案值得试？`;
+      const useCase = title.match(/\balternatives? for (.+?)(?: in \d{4})?$/iu)?.[1];
+      const trial = /spam filter/iu.test(title) ? '用同一批正常邮件和垃圾邮件测试过滤效果，比较漏判和误判'
+        : useCase ? `拿「${useCase}」作为测试任务，逐项核实功能覆盖和切换成本`
+        : '用一份真实项目做迁移实测，标出常用功能中哪些能保留、哪些需要重做';
+      return `可写《${headline}》。${trial}。`;
+    }
+    return `从「${subject}」切入，可写一篇选型实测。给候选方案设定相同的预算和任务，指出哪些差异会改变最终选择。`;
   }
   if (type === 'pain_point') {
-    if (/expensive|overpriced|太贵/iu.test(clue + ' ' + title)) {
-      return `可写《「${subject}」的成本到底花在哪？》，按实际用量拆算费用，比较降低开销的办法。`;
+    if (/pric(?:e|ing)|cost|expensive|overpriced|unaffordable|太贵|涨价|买不起|用不起/iu.test(title + ' ' + clue)) {
+      const plan = /\b(?:hdd|ssd|hard drives?)\b|硬盘|固态盘/iu.test(title)
+        ? '选几款同容量硬盘，核对近期报价与保修条件，算出每 TB 成本，给不同容量需求的读者一个购买依据'
+        : '按实际用量拆算费用，标出支出增加的环节，再验证哪种调整最省钱';
+      return `围绕「${subject}」，可写一份成本实测。${plan}。`;
     }
-    return `可写《遇到「${subject}」该从哪里查起？》，复现触发条件，把排查步骤和修复后的验证结果放在一起。`;
+    if (/crash|fail|broken|踩坑|报错|崩了|崩溃|doesn['’]?t work/iu.test(title + ' ' + clue)) {
+      return `从「${subject}」入手，可写一份故障排查记录。复现触发条件，逐项检验可能原因，并给出确认修复的办法。`;
+    }
+    return `以「${subject}」为例，可写一次使用体验复盘。记录操作卡在哪一步，用相同任务验证绕行办法能省多少时间。`;
   }
   if (type === 'deep_dive') {
-    if (/architecture|internals|架构|拆解/iu.test(title)) {
-      return `可写《看懂「${subject}」的内部结构》，追踪一条请求经过哪些组件，以及每一步如何改变结果。`;
-    }
-    return `可写《用一个例子讲清「${subject}」》，从读者能观察到的现象推回背后的机制。`;
+    const angle = /architecture|internals|under the hood|架构|拆解/iu.test(title + ' ' + clue)
+      ? '选一次真实请求，沿着数据经过的组件画出路径，解释每一步如何影响结果'
+      : '挑一个读者能观察到的现象，改变一个条件，对照结果讲清背后的机制';
+    return `围绕「${subject}」做一期原理拆解。${angle}。`;
   }
-  const action = /deploy|部署/iu.test(title) ? '从环境准备写到上线，用一次健康检查验证部署结果'
-    : /workflow|工作流/iu.test(title) ? '用同一份输入逐步演示每个环节，对照最后的输出'
-    : '给出可复现的起点、操作步骤和完成后的检查方法';
-  return `可写《一步步完成「${subject}」》，${action}。`;
+  const action = /deploy|部署/iu.test(title) ? '从环境准备演示到上线，用一次健康检查验证部署结果'
+    : /workflow|工作流/iu.test(title) ? '用同一份输入演示每个环节，让读者对照最终输出'
+    : '准备一份最小样例，把每一步的操作和预期结果并排列出，让读者能自己验证';
+  return `把「${subject}」整理成上手教程。${action}。`;
 }
 
-type GapAssessment = { gapType: GapType | null; gapScore: number; gapReason: string };
+function evidence(rules: Rule[], text: string, inTitle: boolean) {
+  let strongest = 0;
+  let count = 0;
+  let clue = '';
+  for (const [pattern, strength, titleOnly] of rules) {
+    if (titleOnly && !inTitle) continue;
+    const match = typeof pattern === 'function' ? pattern(text) : text.match(pattern);
+    if (!match) continue;
+    count++;
+    if (strength <= strongest) continue;
+    strongest = strength;
+    clue = match[0];
+  }
+  return { strength: strongest, count, clue };
+}
+
+function discussionBonus(item: SourceItem): number {
+  const count = (value: number) => Number.isFinite(value) ? Math.max(0, value) : 0;
+  // A reply is stronger evidence of an unresolved need than a vote.
+  return Math.min(17, 3.2 * Math.log1p(count(item.comments)))
+    + Math.min(5, 0.9 * Math.log1p(count(item.points)));
+}
 
 export function classifyGap(items: SourceItem[]): GapAssessment {
   let result: GapAssessment = { gapType: null, gapScore: 0, gapReason: '' };
+  let bestEvidence = 0;
   for (const type of Object.keys(gapRules) as GapType[]) {
-    const rules = gapRules[type];
     const platforms = new Set<string>();
     let strongest = 0;
-    let topic = '';
+    let bestItem: SourceItem | undefined;
     let clue = '';
     for (const item of items) {
-      const titleMatches = rules.map(pattern => item.title.match(pattern)?.[0]).filter(Boolean);
-      const bodyMatches = rules.map(pattern => item.description.slice(0, 500).match(pattern)?.[0]).filter(Boolean);
-      if (!titleMatches.length && !bodyMatches.length) continue;
+      const rules = gapRules[type];
+      const title = evidence(rules, item.title, true);
+      const excerpt = item.description.slice(0, 500).replace(item.title, '');
+      const body = evidence(rules, excerpt, false);
+      if (!title.count && !body.count) continue;
       platforms.add(item.source);
-      const score = (titleMatches.length ? 65 : 40)
-        + 9 * Math.max(0, titleMatches.length - 1)
-        + 4 * Math.min(2, bodyMatches.length)
-        + (titleMatches.length && /[?？]/u.test(item.title) ? 5 : 0);
-      if (score > strongest) {
-        strongest = score;
-        topic = item.title;
-        clue = String(titleMatches[0] ?? bodyMatches[0]);
-      }
+      const discussion = discussionBonus(item);
+      const score = title.count
+        ? 46 + title.strength + Math.min(8, (title.count - 1) * 4) + discussion
+          + (body.count ? 3 : 0) + (/[?？吗呢]\s*$/u.test(item.title) ? 4 : 0)
+        : 27 + body.strength + Math.min(6, body.count * 2) + discussion * 0.35;
+      if (score <= strongest) continue;
+      strongest = score;
+      bestItem = item;
+      clue = title.clue || body.clue;
     }
-    const gapScore = Math.min(100, strongest + 7 * Math.max(0, platforms.size - 1));
-    if (gapScore > result.gapScore) {
-      const evidence = platforms.size > 1 ? `，${platforms.size} 个平台出现了同类线索` : '';
-      result = {
-        gapType: type,
-        gapScore,
-        gapReason: `讨论中提到“${clue}”${evidence}。${proposeTopic(type, topic, clue)}`,
-      };
-    }
+    if (!bestItem) continue;
+    const score = strongest + Math.min(8, 4 * (platforms.size - 1));
+    if (score <= bestEvidence) continue;
+    bestEvidence = score;
+    const support = platforms.size > 1 ? ` ${platforms.size} 个平台有相近的讨论。` : '';
+    result = { gapType: type, gapScore: Math.min(92, Math.round(score)), gapReason: proposeTopic(type, bestItem, clue) + support };
   }
   return result;
 }
-

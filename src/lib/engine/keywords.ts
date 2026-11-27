@@ -1,3 +1,5 @@
+import type { SourceItem } from "../types";
+
 // Canonical tokens serve both mixed-language title matching and keyword reporting.
 const stopWords = new Set(`
   a an the and or but for from with without to of as by at in on into out up about
@@ -9,11 +11,31 @@ const stopWords = new Set(`
   guide guides tutorial tutorials workflow workflows explain explained frustrated hate
   broken deep dive launch launches launched release releases released introducing
   help need tips looking making make building build project projects tool tools
+  think thinks thinking thought down made makes needs needed good better real
+  work works working worked time times year years month months day days week weeks
+  based thing things people person want wants wanted went gone going like likes
+  know knows known someone something everything nothing way ways still also
+  again through doing done getting got gets back take takes taking took one two three
+  many too very actually here there other others both own even ever only
+  after before since until over under between against off then while so if because
+  am im ive don didn dont doesn isn won wasn isn’t never always around already
+  find found finding start started starting another every latest today yesterday
+  news weekly daily update updates updated announced announces thoughts read reading
+  post posts thread showhn askhn discuss discussion question questions beginner beginners
+  easy simple free awesome amazing right wrong great little big enough completely
+  buy buys bought buying sell sells selling digital entire bad worse full different
+  let lets bit long short part current kind next
+  problem problems deal deals story stories answer answers article articles
   的 了 和 与 或 及 以及 在 是 有 从 为 对 用 到 给 也 都 一个 一种 一款
   这个 这 那 个 新 如何 怎么 怎么用 怎样 什么 为什么 可以 是否 没有 有哪些
   大家 我 我们 你 你们 它 他 她 自己 想 请问 分享 体验 使用 学习 发布
   教程 指南 实战 求教 求助 对比 平替 替代 痛点 吐槽 踩坑 难用 原理 深度
   拆解 工具 项目 今天 还是 能够 进行 介绍 推荐 一下 关于 有人 有没有
+  觉得 认为 感觉 比较 可能 应该 其实 真的 一直 有些 这些 那些
+  这种 这样 那样 时候 时间 今年 去年 现在 最近 目前 需要 想要 想问
+  问题 东西 事情 感受 朋友 各位 个人 主要 一起
+  发现 然后 但是 因为 所以 两个 已经 几个 有点 直接 非常 起来
+  比如 方法 好用 相关 帮忙 讨论 大概 希望 看到 知道 各种
 `.trim().split(/\s+/));
 
 const phrases: [RegExp, string][] = [
@@ -24,7 +46,7 @@ const phrases: [RegExp, string][] = [
   [/\b(?:llms?|large language models?)\b|大语言模型|大模型/gu, 'llm'],
   [/\b(?:artificial intelligence|a\.i\.)\b|人工智能/gu, 'ai'],
   [/\b(?:open[ -]source)\b|开源/gu, 'opensource'],
-  [/\bmachine learning\b|机器学习/gu, 'ml'],
+  [/\bmachine[ -]?learning\b|机器学习/gu, 'ml'],
   [/\b(?:postgresql|postgres)\b/gu, 'postgres'],
   [/\b(?:kubernetes|k8s)\b/gu, 'kubernetes'],
   [/\b(?:retrieval[ -]augmented generation)\b|检索增强生成/gu, 'rag'],
@@ -45,6 +67,20 @@ const phrases: [RegExp, string][] = [
   [/基准测试|跑分/gu, 'benchmark'],
   [/苹果公司/gu, 'apple'],
   [/融资/gu, 'funding'],
+  [/\b(?:wi[ -]?fi)\b/gu, 'wifi'],
+  [/安卓/gu, 'android'],
+  [/英伟达/gu, 'nvidia'],
+  [/树莓派|\braspberry pi\b/gu, 'raspberrypi'],
+  [/\bwechat\b|微信/gu, '微信'],
+  [/\balipay\b|支付宝/gu, '支付宝'],
+  [/\bhuawei\b|华为/gu, '华为'],
+  [/\bxiaomi\b|小米/gu, '小米'],
+  [/\bfeishu\b|飞书/gu, '飞书'],
+  [/\bharmony[ -]?os\b|鸿蒙/gu, '鸿蒙'],
+  [/\bssds?\b|固态硬盘/gu, 'ssd'],
+  [/浏览器/gu, 'browser'],
+  [/编程语言|\bprogramming languages?\b/gu, '编程语言'],
+  [/\bmodel context protocol\b|模型上下文协议/gu, 'mcp'],
 ];
 
 const forms: Record<string, string> = {
@@ -53,9 +89,14 @@ const forms: Record<string, string> = {
   automating: 'automation', automated: 'automation', workflows: 'workflow',
   startups: 'startup', browsers: 'browser', developers: 'developer',
   chips: 'chip', tokens: 'token', notes: 'note', testing: 'test',
+  apis: 'api', gpus: 'gpu', cpus: 'cpu', embeddings: 'embedding',
+  programmers: 'programmer', plugins: 'plugin',
 };
 
 const chineseSegments = new Intl.Segmenter('zh-CN', { granularity: 'word' });
+// Keep established compounds intact when ICU would split them into generic syllables.
+const compounds = new Set('固态电池 具身智能 编程语言 机器人 小红书 支付宝 路由器 自动驾驶 显卡 芯片 充电桩 大疆 鸿蒙 小米 微信 华为 飞书'.split(' '));
+const compoundBoundary = new RegExp('(' + [...compounds].join('|') + ')', 'gu');
 
 export function extractKeywords(text: string): string[] {
   let normalized = text.normalize('NFKC').toLowerCase().replace(/[‐‑‒–—]/gu, '-')
@@ -66,27 +107,53 @@ export function extractKeywords(text: string): string[] {
   }
 
   const tokens = new Set<string>();
-  const chunks = normalized.match(/[\p{Script=Han}]+|[a-z0-9]+(?:[.-][a-z0-9]+)*/gu) ?? [];
+  const chunks = normalized.replace(compoundBoundary, ' $1 ').match(/[\p{Script=Han}]+|[a-z0-9]+(?:[.-][a-z0-9]+)*/gu) ?? [];
   for (const chunk of chunks) {
-    const words = /\p{Script=Han}/u.test(chunk)
+    const words = /\p{Script=Han}/u.test(chunk) && !compounds.has(chunk)
       ? Array.from(chineseSegments.segment(chunk), ({ segment }) => segment)
       : [chunk];
     for (const word of words) {
       const token = Object.hasOwn(forms, word) ? forms[word] : word;
-      if (token.length > 1 && !stopWords.has(token) && !/^\d+$/u.test(token)) tokens.add(token);
+      if (token.length > 1 && !stopWords.has(token) && /[\p{L}]/u.test(token)) tokens.add(token);
     }
   }
   return [...tokens];
 }
 
 const categoryTerms: Record<string, string[]> = {
-  ai: ['ai', 'llm', 'ml', 'rag', 'claude', 'chatgpt', 'openai', 'anthropic', 'gemini', 'deepseek', 'llama', 'finetuning', 'transformer', 'ollama', 'embedding', '推理', '神经网络'],
-  development: ['code', 'coding', 'typescript', 'javascript', 'rust', 'python', 'nextjs', 'nodejs', 'git', 'github', 'react', 'api', 'kubernetes', 'architecture', 'database', 'postgres', 'docker', 'linux', 'developer', '编程', '开发', '服务器', '前端', '后端'],
+  ai: ['ai', 'llm', 'ml', 'rag', 'agent', 'mcp', 'claude', 'codex', 'chatgpt', 'openai', 'anthropic', 'gemini', 'deepseek', 'llama', 'finetuning', 'transformer', 'ollama', 'embedding', '推理', '神经网络'],
+  development: ['code', 'coding', '编程语言', 'programming', 'typescript', 'javascript', 'rust', 'python', 'nextjs', 'nodejs', 'git', 'github', 'react', 'api', 'kubernetes', 'architecture', 'database', 'postgres', 'docker', 'linux', 'developer', '编程', '开发', '服务器', '前端', '后端'],
   business: ['startup', 'pricing', 'revenue', 'business', 'founder', 'marketing', 'sales', 'saas', 'funding', '创业', '商业', '定价', '营销', '收入'],
   productivity: ['productivity', 'automation', 'notion', 'obsidian', 'note', 'calendar', 'task', '笔记', '效率', '日历', '待办'],
-  technology: ['chip', 'hardware', 'iphone', 'android', 'apple', 'browser', 'windows', 'macos', 'privacy', '手机', '硬件', '隐私', '浏览器'],
+  technology: ['chip', 'hardware', 'iphone', 'android', 'apple', 'browser', 'windows', 'macos', 'privacy', '手机', '硬件', '隐私', '浏览器', '鸿蒙', '路由器', '显卡', '固态电池', '自动驾驶', 'raspberrypi', 'nvidia', 'ssd'],
   science: ['science', 'biology', 'physics', 'quantum', 'space', 'climate', '科学', '物理', '生物', '量子', '航天', '气候'],
 };
+
+// Source tags can be entire channel names. Only use recognizable subjects from
+// metadata; prose mentions must name a specific entity near the start of the article.
+const namedEntities = new Set((
+  'chatgpt openai anthropic claude codex gemini deepseek llama ollama mistral copilot ' +
+  'typescript javascript python rust linux nextjs nodejs postgres sqlite redis docker kubernetes ' +
+  'github gitlab windows macos ios android iphone ipad macbook pixel steam nvidia raspberrypi ' +
+  'cloudflare aws azure figma obsidian notion blender firefox chrome safari vercel ' +
+  'google apple microsoft amazon tesla openrouter npm deno vite vscode mcp gpt gmail gpu ' +
+  '微信 飞书 小米 大疆 华为 鸿蒙 支付宝 小红书'
+).split(' '));
+const recognizedTags = new Set([...namedEntities, ...compounds, ...Object.values(categoryTerms).flat()]);
+const isVersionedModel = (term: string) => /^gpt-\d/u.test(term);
+
+export function contextKeywords(item: SourceItem, tagTerms = item.tags.flatMap(extractKeywords)): string[] {
+  const tags = tagTerms.filter(term => recognizedTags.has(term) || isVersionedModel(term));
+  // Product Hunt usually puts just the product name in the title and its subject in the tagline.
+  const leadTerms = item.source === 'producthunt' ? recognizedTags : namedEntities;
+  const leadEntities = extractKeywords(item.description.slice(0, 240))
+    .filter(term => leadTerms.has(term) || isVersionedModel(term)).slice(0, 3);
+  return [...tags, ...leadEntities];
+}
+
+export function itemKeywords(item: SourceItem): string[] {
+  return [...new Set([...extractKeywords(item.title), ...contextKeywords(item)])];
+}
 
 export function categorizeKeywords(keywords: string[]): string {
   const unique = new Set(keywords);

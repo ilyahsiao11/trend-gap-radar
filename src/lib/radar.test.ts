@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDigestArchive } from "./archive";
 import { RETRY_TTL_MS } from "./cache";
+import { renderDigest } from "./engine/reports";
+import { clusterTopics } from "./engine/topics";
 import { createRadarService } from "./radar";
 import type { SourceHealth, SourceItem } from "./types";
 
@@ -68,5 +70,35 @@ describe("radar service", () => {
     const { value } = await read();
     expect(value.dailyDigest.topTrend?.title).toBe(item.title);
     expect(value.dailyDigests).toEqual([value.dailyDigest]);
+  });
+
+  it("updates legacy same-day classifications from the full feed and retains unobserved peaks", async () => {
+    const camera: SourceItem = {
+      ...item, id: "v2ex:1260208", source: "v2ex", region: "cn", title: "2-3k 可以买到比较可以的相机吗",
+      url: "https://www.v2ex.com/t/1260208", points: 0, comments: 2,
+    };
+    const items = [camera, item];
+    const legacy = (post: SourceItem) => ({
+      id: clusterTopics([post], now)[0].id, title: post.title, url: post.url, sourceIds: [post.source],
+      velocityScore: 99, heatIndex: 99, gapScore: 99, gapReason: "旧版理由",
+    });
+    const absent = { ...legacy(camera), title: "早些时候的两款设备对比",
+      id: "earlier-product-comparison", url: "https://www.v2ex.com/t/1200000" };
+    const previous = renderDigest("2026-11-26", legacy(camera), {
+      alternative: [legacy(camera), absent], tutorial: [legacy(item)], pain_point: [], deep_dive: [],
+    });
+    await writeFile(join(directory, previous.date + ".json"), JSON.stringify(previous));
+    const fetcher = async () => ({ items, sourceHealth: [ok] });
+    const read = createRadarService(fetcher, createDigestArchive(directory), () => now);
+    const { value } = await read();
+    expect(value.topics.find(topic => topic.title === camera.title)?.gapType).toBeNull();
+    const digest = value.dailyDigest;
+    expect(digest.topTrend?.title).toBe(item.title);
+    expect(digest.topGaps.alternative).toEqual([absent]);
+    const tutorial = value.topics.find(topic => topic.title === item.title)!;
+    expect(digest.topGaps.tutorial[0]).toMatchObject({ gapScore: tutorial.gapScore, gapReason: tutorial.gapReason });
+    expect(digest.markdown).not.toContain(camera.title);
+    const reopened = createRadarService(fetcher, createDigestArchive(directory), () => now);
+    expect((await reopened()).value.dailyDigest).toEqual(digest);
   });
 });

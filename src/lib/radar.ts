@@ -49,7 +49,7 @@ export function createRadarService(
     const analysis = analyze(items, now);
     return {
       ...analysis,
-      ...await archive(analysis.dailyDigest, items.length > 0),
+      ...await archive(analysis.dailyDigest, items.length > 0, analysis.topics),
       dataMode: allFailed ? "offline" : sourceHealth.some((source) => source.status !== "ok") ? "partial" : "live",
       fetchedAt: checkedAt,
       checkedAt,
