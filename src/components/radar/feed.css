@@ -152,6 +152,12 @@
 .feed-rank-head { background: var(--soft); color: var(--muted); font-size: 11px; }
 .feed-rank-row { border-top: 1px solid var(--line); min-height: 63px; }
 .feed-rank-row:hover { background: var(--soft); }
+.feed-card, .feed-rank-row { scroll-margin-block: 12px; }
+.feed-card[data-cursor], .feed-rank-row[data-cursor] { position: relative; }
+.feed-card[data-cursor]::before, .feed-rank-row[data-cursor]::before {
+  content: ""; position: absolute; inset-block: 7px; inset-inline-start: 0;
+  border-inline-start: 3px solid var(--accent); pointer-events: none;
+}
 .feed-rank-num { font-size: 15px; }
 .feed-rank-title { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; line-height: 1.5; }
 .feed-rank-sources, .feed-rank-trend, .feed-rank-heat { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -166,6 +172,9 @@
 .feed-ranking .feed-more { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
 @media (max-width: 1000px) {
   .feed-rank-columns { grid-template-columns: 30px minmax(0, 1fr) 68px 67px 29px 40px; gap: 8px; }
+}
+@media (max-width: 820px) {
+  .feed-card, .feed-rank-row { scroll-margin-block-start: 66px; }
 }
 @media (max-width: 650px) {
   .feed-stream, .radar-rail { gap: 10px; }

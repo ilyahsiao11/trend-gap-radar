@@ -319,3 +319,30 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (27/27 files, 356/356 tests passed in 578ms) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 12 and redeploying to Vercel to verify live `sspai` RSS velocity & classification.
+
+### Live Vercel Cloud Verification (Post-Round 12)
+- Redeployed `https://rushing-zither-d73sin4.tmp.now`:
+  - `sspai` live velocities jumped from `1–4` to **`13–54`** (top article `vel=54`, 3 fresh articles `42–54`).
+  - All 3 `sspai` gap regressions confirmed live on cloud (`Agora` -> None, `论文作图不求人` -> `tutorial 62`, `Yab` -> `alternative 62`).
+
+---
+
+## Round 13: Source Region Presets, Vim-Style Feed Navigation (`j`/`k`/`Enter`/`s`/`c`) & `?` Shortcut Help Sheet
+
+- **Dispatched At**: 2026-11-27 22:37 CST
+- **Baseline Rollout Lines**: 4621
+- **Directive Summary**:
+  1. Add compact 1-click source presets (`全部` / `海外` / `中文`) in left sidebar Source Monitor header.
+  2. Add keyboard-first intelligence reader navigation on `精选` & `飙升榜` (`j`/`k` move active topic cursor with subtle outline + scroll-into-view, `Enter` open Detail Drawer, `s` toggle bookmark, `c` copy topic Markdown) while safely ignoring inputs/textareas/modifiers.
+  3. Add minimal `?` keyboard shortcut help dialog (and subtle `?` trigger at bottom-left) so power-user shortcuts are discoverable without cluttering the UI.
+  4. Add Vitest unit tests, verify `npm test`, `npm run build`, and Chrome keyboard navigation & accessibility.
+
+### Round 13 Verification & Visual Critique
+- **Completed At**: 2026-11-27 23:13 CST (Rollout line 5089, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (28/28 files, 369/369 tests passed in 614ms) and `npm run build` (clean production build).
+  - Visually inspected `desktop-light.png` and `mobile-help.png`: Shortcut Help dialog, region presets (`全选`/`海外`/`中文`), and 4-category stacked gap bar (`求教程 9 · 求平替对比 6 · 痛点吐槽 6 · 深度科普 7`) look crisp.
+- **Picky Frontend Critique (Dispatched as Round 14)**:
+  1. In left sidebar top status row (`desktop-light.png`), `缓存命中` wraps mid-word (`缓存命` / `中`) because the `自动` toggle + refresh icon squeeze it horizontally — reorganize into a clean non-wrapping two-row status block or compact layout.
+  2. When `j`/`k` moves keyboard focus onto a card, the bright orange focus box hugs only the `<h2>` text inside the card instead of highlighting the card cleanly as a unified unit — refine focus/active styling on `.feed-card` & `.ranking-row` for sleek keyboard scanning.
+- **Git Commit**: Committing Round 13 before dispatching Round 14.

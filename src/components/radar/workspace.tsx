@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from "react";
 import { ArrowDownWideNarrow, CalendarDays, ChevronDown, CircleAlert, ListFilter, Search, TrendingUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
 import {
@@ -9,7 +9,9 @@ import {
 } from "@/lib/client/filters";
 import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { insightSlices } from "@/lib/client/insights";
-import { workspaceShortcut } from "@/lib/client/shortcuts";
+import { moveTopicCursor, workspaceShortcut } from "@/lib/client/shortcuts";
+import { copyText } from "@/lib/client/clipboard";
+import { topicBriefMarkdown } from "@/lib/client/library";
 import { tabLink, urlForView, viewFromUrl } from "@/lib/client/tabs";
 import { highlightTerms } from "@/lib/client/highlight";
 import { filterWatchedTopics, watchwordMatches } from "@/lib/client/watchwords";
@@ -22,6 +24,7 @@ import { categoryLabels, Feed, Ranking, RightRail } from "./feed";
 import { Insights } from "./charts/insights";
 import { Library, useLibrary } from "./library";
 import { Navigation, views, type View } from "./navigation";
+import { ShortcutHelp } from "./shortcut-help";
 import { useRadar } from "./use-radar";
 import { useWatchwords, WatchwordPanel } from "./watchwords";
 
@@ -87,9 +90,13 @@ function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, fe
 
 export function RadarWorkspace() {
   const [view, setView] = useState<View>("feed");
+  const [cursor, setCursor] = useState<{ id: string } | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [shortcutNotice, setShortcutNotice] = useState<{ text: string } | null>(null);
   const navigate = useCallback((next: View) => {
     const url = urlForView(new URL(window.location.href), next);
     if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+    setCursor(null);
     setView(next);
   }, []);
   useEffect(() => {
@@ -145,7 +152,16 @@ export function RadarWorkspace() {
     if (!category && !gap && filteredBase === topics && enabled.length === sourceIds.length && data) return data.surgingKeywords;
     return visibleKeywords(slices.keywords);
   }, [category, gap, filteredBase, topics, enabled.length, data, slices.keywords]);
-  const recommended = useMemo(() => onFeed ? sortFeaturedTopics(shown, feedSort) : shown, [shown, onFeed, feedSort]);
+  const orderedTopics = useMemo(() => onFeed ? sortFeaturedTopics(shown, feedSort) : shown, [shown, onFeed, feedSort]);
+  const cursorTopic = listView && cursor ? orderedTopics.find(topic => topic.id === cursor.id) : undefined;
+  useEffect(() => {
+    if (cursor && !cursorTopic) setCursor(null);
+  }, [cursor, cursorTopic]);
+  useEffect(() => {
+    if (!shortcutNotice) return;
+    const timer = window.setTimeout(() => setShortcutNotice(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [shortcutNotice]);
   const savedIds = useMemo(()=>new Set(library.entries.map(entry=>entry.topic.id)),[library.entries]);
   const savedVisible = useMemo(()=>library.entries.flatMap(entry=>{
     const original = entry.topic;
@@ -167,33 +183,6 @@ export function RadarWorkspace() {
       pendingSearch.current = false;
     }
   },[view]);
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      const target = event.target instanceof Element ? event.target : document.activeElement;
-      const search = searchRef.current;
-      const editing = target?.closest("input, textarea, select, [role=textbox], [role=combobox]")
-        || (target instanceof HTMLElement && target.isContentEditable);
-      // Native dialogs own Escape and keep page shortcuts out of their focus trap.
-      const scope = document.querySelector("dialog[open]") ? "dialog"
-        : search && target === search ? "search" : editing ? "editor" : "page";
-      const action = workspaceShortcut(event, scope);
-      if (!action) return;
-      event.preventDefault();
-      if (action === "blur-search") search?.blur();
-      else if (action === "focus-search") {
-        if (search) search.focus();
-        else {
-          pendingSearch.current = true;
-          navigate("feed");
-        }
-      } else {
-        pendingSearch.current = false;
-        navigate(action);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [navigate]);
   function reset() {
     setFeedFilter(null);
     watch.setSelection(null);
@@ -231,10 +220,71 @@ export function RadarWorkspace() {
   }
   function save(topic: IdeaTopic) { library.toggle(forStorage(topic)); }
   function note(topic: IdeaTopic, value:string) { library.setNote(forStorage(topic),value); }
+  const onShortcut = useEffectEvent((event: KeyboardEvent) => {
+    const target = event.target instanceof Element ? event.target : document.activeElement;
+    const search = searchRef.current;
+    const editing = target?.closest("input, textarea, select, [role=textbox], [role=combobox]")
+      || (target instanceof HTMLElement && target.isContentEditable);
+    const control = target?.closest("button, a[href], summary, [role=button], [role=link], [role=switch]");
+    const scope = helpOpen || detail || document.querySelector("dialog[open]") ? "dialog"
+      : search && target === search ? "search" : editing ? "editor" : control ? "control" : "page";
+    const action = workspaceShortcut(event, scope, listView);
+    if (!action) return;
+    switch (action) {
+      case "cursor-next":
+      case "cursor-previous":
+        if (!orderedTopics.length) return;
+        setCursor(previous => {
+          const id = moveTopicCursor(orderedTopics, previous?.id ?? null, action === "cursor-next" ? 1 : -1);
+          // A boundary key can return focus from a sidebar control to the same topic.
+          return id ? { id } : null;
+        });
+        break;
+      case "open-topic":
+        if (!cursorTopic) return;
+        setDetail(cursorTopic);
+        break;
+      case "toggle-save":
+        if (!cursorTopic) return;
+        save(cursorTopic);
+        setShortcutNotice({ text: savedIds.has(cursorTopic.id) ? "已从选题库移除" : "已收藏到选题库" });
+        break;
+      case "copy-topic":
+        if (!cursorTopic) return;
+        void copyText(topicBriefMarkdown(cursorTopic)).then(
+          () => setShortcutNotice({ text: "已复制选题简报" }),
+          () => setShortcutNotice({ text: "复制失败，请检查浏览器剪贴板权限" }),
+        );
+        break;
+      case "show-help":
+        setHelpOpen(true);
+        break;
+      case "blur-search":
+        search?.blur();
+        break;
+      case "focus-search":
+        if (search) search.focus();
+        else {
+          pendingSearch.current = true;
+          navigate("feed");
+        }
+        break;
+      default:
+        pendingSearch.current = false;
+        navigate(action);
+    }
+    event.preventDefault();
+  });
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => onShortcut(event);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   return <div className="workspace">
     <a className="skip-link" href="#radar-main" onClick={e=>{e.preventDefault();document.getElementById("radar-main")?.focus();}}>跳到正文</a>
     <Navigation view={view} enabled={enabled} savedCount={library.entries.length} data={data} busy={busy} cache={cache} local={local} syncError={error}
-      autoRefresh={autoRefresh} onAutoRefresh={setAutoRefresh} onRefresh={refresh} onView={navigate} onToggle={toggleSource}/>
+      autoRefresh={autoRefresh} onAutoRefresh={setAutoRefresh} onRefresh={refresh} onView={navigate} onToggle={toggleSource}
+      onPreset={ids => { setEnabled(ids); setDetail(null); }} onHelp={() => setHelpOpen(true)}/>
     <main id="radar-main" className="radar-main" tabIndex={-1}>
       <header className="page-mast"><div><h1>{views[view].label}</h1>{subtext && <p>{subtext}</p>}</div>
         {data && <div className="page-date"><CalendarDays size={15}/><time dateTime={data.checkedAt}>{dateLabel.format(new Date(data.checkedAt))}</time></div>}
@@ -265,7 +315,8 @@ export function RadarWorkspace() {
                 event.preventDefault();
                 navigate("digest");
               }}>查看最近日报</a>}</section> :
-            onFeed ? <Feed topics={recommended} highlights={highlights} savedIds={savedIds} onOpen={setDetail} onSave={save}/> : <Ranking topics={shown} onOpen={setDetail}/>}
+            onFeed ? <Feed topics={orderedTopics} cursor={cursor} highlights={highlights} savedIds={savedIds} onOpen={setDetail} onSave={save}/> :
+              <Ranking topics={orderedTopics} cursor={cursor} onOpen={setDetail}/>}
         </div>
         {onFeed && <div className="right-column" data-expanded={railOpen}>
           <button type="button" className="mobile-rail-toggle" aria-expanded={railOpen} aria-controls="radar-insights" onClick={()=>setRailOpen(value=>!value)}>
@@ -281,6 +332,8 @@ export function RadarWorkspace() {
       </div>
     </main>
     <BackToTop />
+    <div className="shortcut-notice" role="status">{shortcutNotice?.text}</div>
+    {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
     {detail && <DetailDrawer topic={detail} saved={!!selectedEntry} note={selectedEntry?.note ?? ""} onClose={()=>setDetail(null)} onSave={save} onNote={note}
       onCategory={listView ? value => { setCategory(value); setDetail(null); } : undefined}
       keywordChoices={listView && !isArchived(detail) ? words.map(word => word.term).filter(term => detail.keywords.includes(term)).slice(0, 3) : []}

@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Activity, ArrowUpRight, Bookmark, Check, FileText, ListFilter, Menu, Monitor, Moon, RefreshCw, Rows3, Sun, X } from "lucide-react";
+import { Activity, ArrowUpRight, Bookmark, Check, CircleHelp, FileText, Menu, Monitor, Moon, RefreshCw, Rows3, Sun, X } from "lucide-react";
 import { sources } from "@/config/sources";
 import { describeHealth } from "@/lib/client/source-health";
 import { shortcutViews } from "@/lib/client/shortcuts";
+import { matchesSourcePreset, sourcesForPreset } from "@/lib/client/source-presets";
 import { tabLink } from "@/lib/client/tabs";
 import { readTheme, THEME_KEY, type Theme } from "@/lib/client/theme";
 import type { RadarSnapshot } from "@/lib/radar";
@@ -30,10 +31,17 @@ const modes = [
   { id: "light", label: "浅色", Icon: Sun }, { id: "dark", label: "深色", Icon: Moon },
 ] as const;
 
+const presets = [
+  { label: "全选", ids: sourcesForPreset("all") },
+  { label: "海外", ids: sourcesForPreset("overseas") },
+  { label: "中文", ids: sourcesForPreset("cn") },
+];
+
 interface NavProps {
   view: View; enabled: SourceId[]; data: Pick<RadarSnapshot, "sourceHealth" | "fetchedAt" | "dataMode"> | null;
   busy: boolean; cache: string; local: boolean; syncError: string;
   autoRefresh: boolean; onAutoRefresh: (enabled: boolean) => void;
+  onPreset: (ids: SourceId[]) => void; onHelp: () => void;
   savedCount: number; onToggle: (id: SourceId) => void; onView: (view: View) => void; onRefresh: () => void;
 }
 
@@ -102,7 +110,13 @@ export function Navigation(props: NavProps) {
         <Icon size={18}/><span>{label}</span>{key === "library" && <span className="nav-count">{savedCount}</span>}{key === view && key !== "library" && <ArrowUpRight className="nav-current" size={14}/>}
       </a>;
     })}</nav>
-    <section className="sources-panel"><h2><ListFilter size={15}/>信源监测 <span>{enabled.length} / {Object.keys(sources).length}</span></h2>
+    <section className="sources-panel">
+      <div className="sources-heading"><h2>信源监测 <span>{enabled.length}/{Object.keys(sources).length}</span></h2>
+        <div className="source-presets" role="group" aria-label="信源地区预设">
+          {presets.map(({ label, ids }) => <button type="button" key={label}
+            aria-pressed={matchesSourcePreset(enabled, ids)} onClick={() => props.onPreset(ids)}>{label}</button>)}
+        </div>
+      </div>
       {Object.values(sources).map(source => {
         const health = data?.sourceHealth.find(h=>h.source === source.id);
         const checked = enabled.includes(source.id);
@@ -126,7 +140,10 @@ export function Navigation(props: NavProps) {
     </section>
     <div className="theme-footer"><div className="theme-switch" role="group" aria-label="外观">
       {modes.map(({id,label,Icon})=><button key={id} data-mode={id} aria-pressed={id===theme} title={label} onClick={()=>changeTheme(id)}><Icon size={14}/>{id==="system"?"系统":label}</button>)}
-    </div></div>
+    </div>
+      <button className="help-trigger" type="button" aria-haspopup="dialog" aria-label="快捷键速查"
+        title="快捷键速查 (?)" aria-keyshortcuts="Shift+/" onClick={props.onHelp}><CircleHelp size={16} /></button>
+    </div>
   </>;
   return <>
     <aside className="desktop-nav">{sidebar(false)}</aside>

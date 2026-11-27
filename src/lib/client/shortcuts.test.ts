@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { workspaceShortcut } from "./shortcuts";
+import { moveTopicCursor, workspaceShortcut } from "./shortcuts";
 
 const plainKey = {
   altKey: false, ctrlKey: false, metaKey: false, shiftKey: false,
@@ -25,6 +25,44 @@ describe("workspace shortcuts", () => {
     }
   });
 
+  it.each([
+    ["j", "cursor-next"], ["k", "cursor-previous"], ["Enter", "open-topic"],
+    ["s", "toggle-save"], ["c", "copy-topic"],
+  ])("enables %s only in a list view with page shortcuts available", (key, action) => {
+    const event = { ...plainKey, key };
+    expect(workspaceShortcut(event, "page", true)).toBe(action);
+    expect(workspaceShortcut(event, "page", false)).toBeNull();
+    expect(workspaceShortcut(event, "control", true)).toBe(key === "Enter" ? null : action);
+    for (const scope of ["editor", "search", "dialog"] as const) {
+      expect(workspaceShortcut(event, scope, true)).toBeNull();
+    }
+    for (const guard of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true },
+      { isComposing: true }, { keyCode: 229 }, { defaultPrevented: true }]) {
+      expect(workspaceShortcut({ ...event, ...guard }, "page", true)).toBeNull();
+    }
+  });
+
+  it("opens help from any tab with keyboards that produce ? directly or with Shift", () => {
+    for (const shiftKey of [false, true]) {
+      const event = { ...plainKey, key: "?", shiftKey };
+      expect(workspaceShortcut(event, "page")).toBe("show-help");
+      expect(workspaceShortcut(event, "control", true)).toBe("show-help");
+      for (const scope of ["dialog", "editor", "search"] as const) {
+        expect(workspaceShortcut(event, scope, true)).toBeNull();
+      }
+      expect(workspaceShortcut({ ...event, ctrlKey: true }, "page")).toBeNull();
+    }
+  });
+
+  it("allows holding a navigation key without repeatedly toggling, copying or opening", () => {
+    const held = { ...plainKey, repeat: true };
+    expect(workspaceShortcut({ ...held, key: "j" }, "page", true)).toBe("cursor-next");
+    expect(workspaceShortcut({ ...held, key: "k" }, "page", true)).toBe("cursor-previous");
+    for (const key of ["s", "c", "Enter", "?", "/"]) {
+      expect(workspaceShortcut({ ...held, key }, "page", true)).toBeNull();
+    }
+  });
+
   it("ignores IME, repeated and modified keystrokes and already handled events", () => {
     const guards = [
       { isComposing: true }, { keyCode: 229 }, { repeat: true }, { defaultPrevented: true },
@@ -35,5 +73,34 @@ describe("workspace shortcuts", () => {
       expect(workspaceShortcut({ ...plainKey, ...guard, key: "Escape" }, "search")).toBeNull();
     }
     expect(workspaceShortcut({ ...plainKey, key: "5" }, "page")).toBeNull();
+  });
+});
+
+describe("topic cursor", () => {
+  const topics = [{ id: "a" }, { id: "b" }, { id: "c" }];
+
+  it("starts at either end and stops at the boundaries", () => {
+    expect(moveTopicCursor(topics, null, 1)).toBe("a");
+    expect(moveTopicCursor(topics, null, -1)).toBe("c");
+    expect(moveTopicCursor(topics, "a", -1)).toBe("a");
+    expect(moveTopicCursor(topics, "c", 1)).toBe("c");
+    expect(moveTopicCursor(topics, "b", 1)).toBe("c");
+    expect(moveTopicCursor(topics, "b", -1)).toBe("a");
+  });
+
+  it("uses the displayed order and recovers from a removed or filtered selection", () => {
+    const reordered = [topics[2], topics[0], topics[1]];
+    expect(moveTopicCursor(reordered, "a", -1)).toBe("c");
+    const remaining = [topics[2], topics[0]];
+    expect(moveTopicCursor(remaining, "b", 1)).toBe("c");
+    expect(moveTopicCursor(remaining, "b", -1)).toBe("a");
+  });
+
+  it("keeps an empty list unselected and a single match in bounds", () => {
+    for (const direction of [1, -1] as const) {
+      expect(moveTopicCursor([], null, direction)).toBeNull();
+      expect(moveTopicCursor([], "a", direction)).toBeNull();
+      expect(moveTopicCursor([topics[1]], "b", direction)).toBe("b");
+    }
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, BookOpen, Bookmark, Check,
   ChevronDown, ExternalLink, Flame, GitCompareArrows, Layers, Lightbulb,
@@ -25,6 +25,7 @@ const pageSize = 24;
 
 type TopicAction = (topic: TopicCluster) => void;
 type TopicList = { topics: TopicCluster[]; onOpen: TopicAction };
+type CursorProps = { cursor: { id: string } | null };
 
 export function SourceDots({ ids }: { ids: SourceId[] }) {
   const label = "覆盖社区 · " + ids.map(id => sources[id].name).join("、");
@@ -120,8 +121,9 @@ function HighlightedText({ text, terms }: { text: string; terms: HighlightTerms 
     part.matched ? <mark key={index}>{part.text}</mark> : part.text);
 }
 
-function TopicCard({ topic, saved, highlights, onOpen, onSave }: {
+function TopicCard({ topic, saved, highlights, onOpen, onSave, cursorRef }: {
   topic: TopicCluster; saved: boolean; highlights: HighlightTerms; onOpen: TopicAction; onSave: TopicAction;
+  cursorRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const primary = topic.primaryItem;
   const summary = compactSummary(topic);
@@ -132,7 +134,7 @@ function TopicCard({ topic, saved, highlights, onOpen, onSave }: {
     if ((event.target as Element).closest("button, a, details") || window.getSelection()?.toString()) return;
     onOpen(topic);
   }
-  return <article className="feed-card" onClick={openFromSurface}>
+  return <article className="feed-card" data-topic-id={topic.id} data-cursor={cursorRef ? true : undefined} onClick={openFromSurface}>
     <div className="feed-meta">
       <Score value={topic.velocityScore} />
       <span className="feed-primary-source"><i style={{ backgroundColor: sources[primary.source].color }} />{sources[primary.source].name}</span>
@@ -140,7 +142,8 @@ function TopicCard({ topic, saved, highlights, onOpen, onSave }: {
       <time dateTime={primary.publishedAt ?? undefined} title={primary.publishedAt ?? undefined}>{timeLabel(primary.publishedAt)}</time>
       <span className="feed-domain">{categoryLabels[topic.category] ?? topic.category}</span>
     </div>
-    <h2 className="feed-title"><button type="button" onClick={() => onOpen(topic)}><HighlightedText text={topic.title} terms={highlights} /></button></h2>
+    <h2 className="feed-title"><button ref={cursorRef} type="button" aria-current={cursorRef ? true : undefined}
+      onClick={() => onOpen(topic)}><HighlightedText text={topic.title} terms={highlights} /></button></h2>
     {summary && <p className="feed-summary"><HighlightedText text={summary} terms={highlights} /></p>}
     {topic.gapType && <div className="feed-opportunity" data-priority={topic.gapScore >= 80 ? "high" : undefined}>
       <div className="feed-opportunity-head"><Lightbulb size={14} aria-hidden="true" />
@@ -168,24 +171,46 @@ function More({ remaining, onClick }: { remaining: number; onClick: () => void }
     加载更多（{remaining}）<ChevronDown size={14} /></button>;
 }
 
-export function Feed({ topics, savedIds, highlights, onOpen, onSave }: TopicList & { savedIds: Set<string>; highlights: HighlightTerms; onSave: TopicAction }) {
+function useCursorPage(topics: TopicCluster[], cursor: CursorProps["cursor"]) {
   const [limit, setLimit] = useState(pageSize);
+  const cursorRef = useRef<HTMLButtonElement>(null);
+  const index = cursor ? topics.findIndex(topic => topic.id === cursor.id) : -1;
+  // Reveal the next page before committing focus to an item beyond the current page.
+  if (index >= limit) setLimit((Math.floor(index / pageSize) + 1) * pageSize);
+
+  useEffect(() => {
+    const button = cursorRef.current;
+    if (!button || document.querySelector("dialog[open]")) return;
+    button.focus({ preventScroll: true });
+    button.closest("[data-topic-id]")?.scrollIntoView({
+      block: "nearest", inline: "nearest",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  }, [cursor]);
+
+  return { limit, cursorRef, showMore: () => setLimit(size => size + pageSize) };
+}
+
+export function Feed({ topics, savedIds, highlights, onOpen, onSave, cursor }: TopicList & CursorProps & { savedIds: Set<string>; highlights: HighlightTerms; onSave: TopicAction }) {
+  const { limit, cursorRef, showMore } = useCursorPage(topics, cursor);
   return <div className="feed-stream">
-    {topics.slice(0, limit).map(topic => <TopicCard key={topic.id} topic={topic} saved={savedIds.has(topic.id)} highlights={highlights} onOpen={onOpen} onSave={onSave} />)}
-    <More remaining={topics.length - limit} onClick={() => setLimit(size => size + pageSize)} />
+    {topics.slice(0, limit).map(topic => <TopicCard key={topic.id} topic={topic} saved={savedIds.has(topic.id)}
+      highlights={highlights} onOpen={onOpen} onSave={onSave} cursorRef={topic.id === cursor?.id ? cursorRef : undefined} />)}
+    <More remaining={topics.length - limit} onClick={showMore} />
   </div>;
 }
 
-export function Ranking({ topics, onOpen }: TopicList) {
-  const [limit, setLimit] = useState(pageSize);
-  const ranked = useMemo(() => [...topics].sort((a, b) => b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex), [topics]);
+export function Ranking({ topics, onOpen, cursor }: TopicList & CursorProps) {
+  const { limit, cursorRef, showMore } = useCursorPage(topics, cursor);
   return <div className="feed-ranking">
     <div className="feed-rank-columns feed-rank-head" aria-hidden="true">
       <span>排名</span><span>话题</span><span>覆盖平台</span><span>24h 估算走势</span><span>热度</span><span>流速</span>
     </div>
-    <ol>{ranked.slice(0, limit).map((topic, index) => {
+    <ol>{topics.slice(0, limit).map((topic, index) => {
       const TrendIcon = topic.trendStatus === "cooling" ? ArrowDownRight : topic.trendStatus === "steady" ? Minus : ArrowUpRight;
-      return <li key={topic.id}><button type="button" className="feed-rank-columns feed-rank-row" onClick={() => onOpen(topic)}>
+      const current = topic.id === cursor?.id;
+      return <li key={topic.id}><button type="button" className="feed-rank-columns feed-rank-row" onClick={() => onOpen(topic)}
+        ref={current ? cursorRef : undefined} data-topic-id={topic.id} data-cursor={current || undefined} aria-current={current || undefined}>
         <span className="feed-rank-num">{index + 1}</span>
         <span className="feed-rank-title">{topic.title}{topic.gapType && <GapBadge type={topic.gapType} />}</span>
         <span className="feed-rank-sources"><SourceDots ids={topic.sourceIds} />{topic.sourceIds.length} 个平台</span>
@@ -195,7 +220,7 @@ export function Ranking({ topics, onOpen }: TopicList) {
         <Score value={topic.velocityScore} />
       </button></li>;
     })}</ol>
-    <More remaining={topics.length - limit} onClick={() => setLimit(size => size + pageSize)} />
+    <More remaining={topics.length - limit} onClick={showMore} />
   </div>;
 }
 

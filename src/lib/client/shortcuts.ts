@@ -2,14 +2,30 @@ export const shortcutViews = ["feed", "ranking", "digest", "library"] as const;
 
 type ShortcutEvent = Pick<KeyboardEvent,
   "key" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey" | "isComposing" | "keyCode" | "repeat" | "defaultPrevented">;
-type ShortcutScope = "page" | "search" | "editor" | "dialog";
+type ShortcutScope = "page" | "control" | "search" | "editor" | "dialog";
 
-export function workspaceShortcut(event: ShortcutEvent, scope: ShortcutScope) {
-  if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229
-    || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
-  if (scope === "search" && event.key === "Escape") return "blur-search";
-  if (scope !== "page") return null;
-  if (event.key === "/") return "focus-search";
-  if (/^[1-4]$/.test(event.key)) return shortcutViews[Number(event.key) - 1];
+export function workspaceShortcut(event: ShortcutEvent, scope: ShortcutScope, listView = false) {
+  const { key } = event;
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229
+    || event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && key !== "?")) return null;
+  if (event.repeat && key !== "j" && key !== "k") return null;
+  if (scope === "search" && key === "Escape") return "blur-search";
+  if (scope !== "page" && scope !== "control") return null;
+  if (key === "?") return "show-help";
+  if (key === "/") return "focus-search";
+  if (/^[1-4]$/.test(key)) return shortcutViews[Number(key) - 1];
+  if (!listView) return null;
+  if (key === "j") return "cursor-next";
+  if (key === "k") return "cursor-previous";
+  if (key === "Enter" && scope === "page") return "open-topic";
+  if (key === "s") return "toggle-save";
+  if (key === "c") return "copy-topic";
   return null;
+}
+
+export function moveTopicCursor(topics: readonly { id: string }[], cursorId: string | null, direction: 1 | -1) {
+  if (topics.length === 0) return null;
+  const current = topics.findIndex(topic => topic.id === cursorId);
+  if (current === -1) return topics[direction === 1 ? 0 : topics.length - 1].id;
+  return topics[Math.max(0, Math.min(topics.length - 1, current + direction))].id;
 }
