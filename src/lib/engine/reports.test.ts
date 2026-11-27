@@ -33,13 +33,62 @@ describe("heatmap and surging keywords", () => {
     ["怎么为电子书阅读器添加批注", "productivity"],
     ["产品用户反馈很少，冷启动该怎么做", "business"],
     ["如何优化服务器的冷启动", "development"],
-    ["冬天汽车冷启动", "general"],
+    ["冬天汽车冷启动", "technology"],
     ["周末读完一本电子书", "general"],
+    ["A股迎史诗级暴涨", "business"],
+    ["10万起存的大额存单要来了", "business"],
+    ["恒大汽车上市地位被取消", "business"],
+    ["尊界 V800 刹车踏板支架断裂", "technology"],
+    ["内存涨价预期大幅下调", "technology"],
+    ["魏牌高山右舵版车型在香港市场上市", "technology"],
+    ["上汽大通 2027 款大家 7 MPV 上市：CLTC 续航至高 570km", "technology"],
+    ["Origin Code 预告 Vortex Evo DDR5 内存模组", "technology"],
+    ["Flutter Perfetto 与 Android 原生内存分析", "development"],
+    ["最强厄尔尼诺来了", "science"],
+    ["某地发生地震", "science"],
+    ["国产人形机器人语音模型实现多模态互动", "ai"],
+    ["脑机接口取得新进展", "science"],
+    ["新能源材料有了新发现", "science"],
+    ["用快捷键整理知识库和工作流", "productivity"],
+    ["黄金周假期出游", "general"],
   ])("classifies the Chinese discussion %s for the heatmap", (title, category) => {
     const post = item("cn-topic", "v2ex", title);
     const topic = summarizeTopic(post.id, [post], now);
     const { heatmapData } = buildReports([topic], now);
     expect(heatmapData[0]).toMatchObject({ category, cnItemCount: 1, cnHeat: 100 });
+  });
+
+  it.each([
+    ["ai", "具身智能 人形机器人 机器人 算力 多模态 语音模型 文生视频 ＡＩ搜索 智能助手"],
+    ["development", "程序员 开源 框架 算法 接口 客户端 插件 云原生 大模型部署 终端"],
+    ["business", "Ａ股 股市 沪深 创业板 大额存单 存单 银行 利率 黄金 基金 消费 楼市 房价 关税 外贸 财报 营收 上市 市值 降价 涨价 二手 电商 零售"],
+    ["technology", "汽车 新能源 电动车 车展 刹车 电池 固态电池 内存 硬盘 电脑 笔记本 平板 手表 耳机 相机 无人机 光刻机 卫星 通信 ５Ｇ ６Ｇ 鸿蒙 系统更新 游戏 主机 显卡"],
+    ["science", "地震 厄尔尼诺 气象 极端天气 台风 气候 天文 月球 火星 火箭 空间站 基因 医学 疫苗 病毒 脑机接口 核聚变 新能源材料"],
+    ["productivity", "知识库 工作流 快捷键 效率工具 剪贴板 书签 同步 文档 表格 思维导图"],
+  ])("recognizes each Chinese board subject in %s without extra context", (category, terms) => {
+    for (const term of terms.split(" ")) {
+      expect(categorizeKeywords(extractKeywords(term)), term).toBe(category);
+    }
+  });
+
+  it("keeps mixed-script names whole without matching substrings of Latin identifiers", () => {
+    expect(extractKeywords("看Ａ 股、ＡＩ 搜索和５Ｇ的变化")).toEqual(["a股", "ai搜索", "5g"]);
+    expect(categorizeKeywords(extractKeywords("传输了5GB的数据"))).toBe("general");
+    expect(extractKeywords("NASA股东大会")).not.toContain("a股");
+  });
+
+  it("preserves bilingual model aliases and existing English classification", () => {
+    expect(extractKeywords("大模型部署")).toEqual(expect.arrayContaining(["大模型部署", "llm", "deploy"]));
+    expect(categorizeKeywords(extractKeywords("LLM deploy"))).toBe("ai");
+    expect(categorizeKeywords(extractKeywords("Open source science"))).toBe("science");
+    expect(extractKeywords("免费工作流与 workflow")).toEqual(["工作流"]);
+  });
+
+  it("prefers the headline's domain to a broad forum tag when category scores tie", () => {
+    const post = { ...item("tf-card", "v2ex", "为何新出的手机完全不支持 tf 卡了？"), tags: ["程序员"] };
+    const topic = summarizeTopic(post.id, [post], now);
+    expect(topic.category).toBe("technology");
+    expect(buildReports([topic], now).heatmapData[0]).toMatchObject({ category: topic.category, cnHeat: 100 });
   });
 
   it("compares category attention across regions without giving reposts a second share of heat", () => {

@@ -1,12 +1,58 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { defaultRankingSort } from "@/lib/client/filters";
+import { defaultRankingSort, projectTopics } from "@/lib/client/filters";
 import { highlightTerms } from "@/lib/client/highlight";
 import type { SavedStatuses } from "@/lib/client/library";
 import { summarizeTopic } from "@/lib/engine/summary";
 import type { SourceItem, TopicCluster } from "@/lib/types";
 import { Feed, Ranking, RightRail } from "./feed";
+
+describe("headline-only source summaries", () => {
+  const baidu: SourceItem = {
+    id: "baidu:1", title: "最强厄尔尼诺来了", source: "baidu", region: "cn", publishedAt: null,
+    url: "https://m.baidu.com/s?wd=topic", feedRank: 1, points: 0, comments: 0, description: "", tags: [],
+  };
+  const douyin: SourceItem = { ...baidu, source: "douyin", id: "douyin:7",
+    url: "https://www.douyin.com/search/topic", feedRank: 7 };
+
+  function summary(items: SourceItem[], enabled = items.map(item => item.source)) {
+    const topics = projectTopics([summarizeTopic("cluster", items, 0)], enabled, 0);
+    const html = renderToStaticMarkup(createElement(Feed, {
+      topics, cursor: null, deltas: new Map(), savedStatuses: new Map(),
+      highlights: highlightTerms("", "", null, []), onOpen: vi.fn(), onSave: vi.fn(),
+    }));
+    return html.match(/<p class="feed-summary">([^<]*)<\/p>/u)?.[1];
+  }
+
+  it("describes the original Baidu position and switches to Douyin's own position when projected", () => {
+    expect(summary([baidu, douyin])).toBe("百度实时热搜第 1 位，点击查看相关讨论与资讯。");
+    expect(summary([baidu, douyin], ["douyin"])).toBe("抖音实时热榜第 7 位，点击查看相关视频与讨论。");
+  });
+
+  it.each([undefined, 0, -1, 1.5])("uses the unranked board caption for unavailable rank %s", feedRank => {
+    expect(summary([{ ...baidu, feedRank }])).toBe("收录于百度热搜实时榜，点击查看相关讨论与资讯。");
+    expect(summary([{ ...douyin, feedRank }])).toBe("收录于抖音实时热榜，点击查看相关视频与讨论。");
+  });
+
+  it("keeps a native summary and treats a repeated headline as missing copy", () => {
+    expect(summary([{ ...baidu, description: "  海温上升，\n影响持续。 " }])).toBe("海温上升， 影响持续。");
+    expect(summary([{ ...douyin, description: douyin.title }])).toBe("抖音实时热榜第 7 位，点击查看相关视频与讨论。");
+  });
+
+  it.each(["www.example.org", "m.example.org", "www.m.example.org", "m.www.example.org"])(
+    "strips only leading Web and mobile prefixes from %s", host => {
+      const news: SourceItem = { ...baidu, source: "ithome", url: `https://${host}/post` };
+      expect(summary([news])).toBe("来自 example.org，收录于 IT之家。");
+      expect(summary([{ ...news, tags: ["科技"] }])).toBe("来自 example.org，主题涉及科技。");
+    },
+  );
+
+  it("keeps meaningful subdomains in a generic fallback", () => {
+    expect(summary([{ ...baidu, source: "ithome", url: "https://news.m.example.org/tech" }]))
+      .toBe("来自 news.m.example.org，收录于 IT之家。");
+  });
+});
 
 describe("native chart heat in the featured footer", () => {
   const chart: SourceItem = {

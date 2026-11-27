@@ -14,7 +14,7 @@ export function summarizeTopic(id: string, members: SourceItem[], now: number,
   return {
     id, title: primaryItem.title, primaryItem, relatedItems,
     sourceIds: [...new Set(members.map(item => item.source))],
-    category: categorizeKeywords([...titleTerms, ...tagTerms.flat()]),
+    category: categorizeKeywords(titleTerms, tagTerms.flat()),
     keywords: [...new Set([...titleTerms, ...context])],
     ...calculateVelocity(members, now),
     // Related discussions of one product can have different editorial intent.

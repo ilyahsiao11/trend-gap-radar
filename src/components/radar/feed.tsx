@@ -125,17 +125,26 @@ function RelatedDiscussion({ topic }: { topic: TopicCluster }) {
   </details>;
 }
 
-function compactSummary(topic: TopicCluster) {
-  const { title } = topic.primaryItem;
-  const description = itemDescription(topic.primaryItem).trim().replace(/\s+/g, " ");
+function compactSummary(item: SourceItem) {
+  const { title, source, feedRank } = item;
+  const description = itemDescription(item).trim().replace(/\s+/g, " ");
   if (description && description.toLowerCase() !== title.toLowerCase()) {
     return description.length > 210 ? description.slice(0, 209).trimEnd() + "…" : description;
   }
+  const ranked = feedRank !== undefined && Number.isSafeInteger(feedRank) && feedRank > 0;
+  if (source === "baidu") {
+    const lead = ranked ? `百度实时热搜第 ${feedRank} 位` : "收录于百度热搜实时榜";
+    return `${lead}，点击查看相关讨论与资讯。`;
+  }
+  if (source === "douyin") {
+    const lead = ranked ? `抖音实时热榜第 ${feedRank} 位` : "收录于抖音实时热榜";
+    return `${lead}，点击查看相关视频与讨论。`;
+  }
   // Some feeds only publish headlines. The origin is still useful context.
   try {
-    const origin = new URL(topic.primaryItem.url).hostname.replace(/^www\./, "");
-    const tags = topic.primaryItem.tags.slice(0, 3).join("、");
-    return tags ? `来自 ${origin}，主题涉及${tags}。` : `来自 ${origin}，收录于 ${sources[topic.primaryItem.source].name}。`;
+    const origin = new URL(item.url).hostname.replace(/^(?:(?:www|m)\.)+/u, "");
+    const tags = item.tags.slice(0, 3).join("、");
+    return tags ? `来自 ${origin}，主题涉及${tags}。` : `来自 ${origin}，收录于 ${sources[source].name}。`;
   } catch { return ""; }
 }
 
@@ -179,7 +188,7 @@ function TopicCard({ topic, delta, status, highlights, onOpen, onSave, cursorRef
   const primary = topic.primaryItem;
   const saveLabel = saveButtonLabel(status);
   const saveAction = status ? `已收藏 · ${statusLabels[status]}，从选题库移除` : "收藏到选题库";
-  const summary = compactSummary(topic);
+  const summary = compactSummary(primary);
   function openFromSurface(event: MouseEvent<HTMLElement>) {
     if ((event.target as Element).closest("button, a, details") || window.getSelection()?.toString()) return;
     onOpen(topic);

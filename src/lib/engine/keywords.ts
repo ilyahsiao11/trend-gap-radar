@@ -76,7 +76,8 @@ const phrases: [RegExp, string][] = [
   [/本地部署/gu, 'local deploy'],
   [/向量数据库/gu, 'vector database'],
   [/独立开发者/gu, 'indie developer'],
-  [/工作流/gu, 'workflow'],
+  [/\ba\s+股/gu, 'a股'],
+  [/\bai\s+搜索/gu, 'ai搜索'],
   [/生产力/gu, 'productivity'],
   [/数据库/gu, 'database'],
   [/自动化/gu, 'automation'],
@@ -129,22 +130,36 @@ export function* keywordAliasRanges(text: string, keyword: string): Generator<re
 }
 
 const chineseSegments = new Intl.Segmenter('zh-CN', { granularity: 'word' });
-// Keep established compounds intact when ICU would split them into generic syllables.
-const compounds = new Set('固态电池 具身智能 编程语言 机器人 小红书 支付宝 路由器 自动驾驶 显卡 芯片 充电桩 大疆 鸿蒙 小米 微信 华为 飞书 服务器 阅读器 冷启动 获客 用户增长 小程序 程序员'.split(' '));
-const compoundBoundary = new RegExp('(' + [...compounds].join('|') + ')', 'gu');
+const chineseSubjects = {
+  ai: '具身智能 人形机器人 机器人 算力 多模态 语音模型 文生视频 ai搜索 智能助手'.split(' '),
+  development: '程序员 框架 算法 接口 客户端 插件 云原生 大模型部署 终端 运维 小程序 内存分析'.split(' '),
+  business: 'a股 股市 沪深 创业板 大额存单 存单 银行 利率 黄金 基金 消费 楼市 房价 关税 外贸 财报 营收 上市 市值 降价 涨价 二手 电商 零售 央行 证监会 股价 股东 联交所 上市地位 摘牌 贷款 存款 所得税 净利润'.split(' '),
+  technology: '汽车 新能源 电动车 车型 车展 刹车 电池 固态电池 内存 硬盘 电脑 笔记本 平板 手表 耳机 相机 无人机 光刻机 卫星 通信 5g 6g 鸿蒙 系统更新 游戏 主机 显卡 芯片 换电 液冷 续航'.split(' '),
+  science: '地震 厄尔尼诺 气象 极端天气 台风 气候 天文 月球 火星 火箭 空间站 基因 医学 疫苗 病毒 脑机接口 核聚变 新能源材料 聚变能源 遥感 微塑料'.split(' '),
+  productivity: '知识库 工作流 快捷键 效率工具 剪贴板 书签 同步 文档 表格 思维导图'.split(' '),
+};
+
+// Preserve the most specific subject: 脑机接口 and 新能源材料 must remain whole.
+const compounds = new Set([
+  ...'编程语言 小红书 支付宝 路由器 自动驾驶 充电桩 大疆 小米 微信 华为 飞书 服务器 阅读器 冷启动 获客 用户增长 黄金周 黄金时代'.split(' '),
+  ...Object.values(chineseSubjects).flat().filter(term => /^\p{Script=Han}+$/u.test(term)),
+]);
+const compoundBoundary = new RegExp([...compounds].sort((a, b) => b.length - a.length).join('|'), 'gu');
 
 export function extractKeywords(text: string): string[] {
   let normalized = text.normalize('NFKC').toLowerCase().replace(/[‐‑‒–—]/gu, '-')
     .replace(/https?:\/\/\S+/gu, ' ')
     .replace(/\b(?:show|ask|tell)\s+hn\s*:/gu, ' ');
+  const tokens = new Set<string>();
+  // Retain the engineering subject as well as the bilingual llm/deploy aliases.
+  if (normalized.includes('大模型部署')) tokens.add('大模型部署');
   for (const [pattern, replacement] of phrases) {
     normalized = normalized.replace(pattern, ` ${replacement} `);
   }
 
-  const tokens = new Set<string>();
-  const chunks = normalized.replace(compoundBoundary, ' $1 ').match(/[\p{Script=Han}]+|[a-z0-9]+(?:[.-][a-z0-9]+)*/gu) ?? [];
+  const chunks = normalized.replace(compoundBoundary, ' $& ').match(/a股|ai搜索|[\p{Script=Han}]+|[a-z0-9]+(?:[.-][a-z0-9]+)*/gu) ?? [];
   for (const chunk of chunks) {
-    const words = /\p{Script=Han}/u.test(chunk) && !compounds.has(chunk)
+    const words = /^\p{Script=Han}/u.test(chunk) && !compounds.has(chunk)
       ? Array.from(chineseSegments.segment(chunk), ({ segment }) => segment)
       : [chunk];
     for (const word of words) {
@@ -156,12 +171,18 @@ export function extractKeywords(text: string): string[] {
 }
 
 const categoryTerms: Record<string, string[]> = {
-  ai: ['ai', 'llm', 'ml', 'rag', 'agent', 'mcp', 'claude', 'codex', 'chatgpt', 'openai', 'anthropic', 'gemini', 'deepseek', 'llama', 'finetuning', 'transformer', 'ollama', 'embedding', '推理', '神经网络'],
-  development: ['code', 'coding', '编程语言', 'programming', 'typescript', 'javascript', 'rust', 'python', 'golang', 'nextjs', 'nodejs', 'git', 'github', 'react', 'api', 'kubernetes', 'architecture', 'database', 'postgres', 'docker', 'linux', 'developer', '编程', '编码', '编译', '源码', '开发', '服务器', '前端', '后端'],
-  business: ['startup', 'pricing', 'revenue', 'business', 'founder', 'marketing', 'sales', 'saas', 'funding', '创业', '商业', '定价', '营销', '收入', '获客', '用户增长'],
-  productivity: ['productivity', 'automation', 'notion', 'obsidian', 'note', 'calendar', 'task', '笔记', '效率', '日历', '待办', '阅读器'],
-  technology: ['chip', 'hardware', 'iphone', 'android', 'apple', 'browser', 'windows', 'macos', 'privacy', '手机', '硬件', '隐私', '浏览器', '鸿蒙', '路由器', '显卡', '固态电池', '自动驾驶', 'raspberrypi', 'nvidia', 'ssd'],
-  science: ['science', 'biology', 'physics', 'quantum', 'space', 'climate', '科学', '物理', '生物', '量子', '航天', '气候'],
+  ai: [...chineseSubjects.ai, 'ai', 'llm', 'ml', 'rag', 'agent', 'mcp', 'claude', 'codex', 'chatgpt', 'openai', 'anthropic', 'gemini', 'deepseek', 'llama', 'finetuning', 'transformer', 'ollama', 'embedding', '推理', '神经网络'],
+  development: [...chineseSubjects.development, 'code', 'coding', '编程语言', 'programming', 'typescript', 'javascript', 'rust', 'python', 'golang', 'nextjs', 'nodejs', 'git', 'github', 'react', 'api', 'kubernetes', 'architecture', 'database', 'postgres', 'docker', 'linux', 'developer', 'opensource', 'flutter', '编程', '编码', '编译', '源码', '开发', '服务器', '前端', '后端'],
+  business: [...chineseSubjects.business, 'startup', 'pricing', 'revenue', 'business', 'founder', 'marketing', 'sales', 'saas', 'funding', '创业', '商业', '定价', '营销', '收入', '获客', '用户增长'],
+  productivity: [...chineseSubjects.productivity, 'productivity', 'automation', 'notion', 'obsidian', 'note', 'calendar', 'task', '笔记', '效率', '日历', '待办', '阅读器'],
+  technology: [...chineseSubjects.technology, 'chip', 'hardware', 'iphone', 'android', 'apple', 'browser', 'windows', 'macos', 'privacy', '手机', '硬件', '隐私', '浏览器', '路由器', '自动驾驶', 'raspberrypi', 'nvidia', 'ssd', 'ddr4', 'ddr5', 'mpv', 'suv'],
+  science: [...chineseSubjects.science, 'science', 'biology', 'physics', 'quantum', 'space', 'climate', '科学', '物理', '生物', '量子', '航天'],
+};
+
+// A price or launch modifier carries less evidence than the product it describes.
+// The deployment compound names both a model and an engineering activity.
+const termWeights: Record<string, number> = {
+  '涨价': 0.5, '降价': 0.5, '二手': 0.5, '上市': 0.5, opensource: 0.5, '大模型部署': 2,
 };
 
 // Source tags can be entire channel names. Only use recognizable subjects from
@@ -190,18 +211,33 @@ export function itemKeywords(item: SourceItem): string[] {
   return [...new Set([...extractKeywords(item.title), ...contextKeywords(item)])];
 }
 
-export function categorizeKeywords(keywords: string[]): string {
-  const unique = new Set(keywords);
+export function categorizeKeywords(keywords: string[], tags: string[] = []): string {
+  const headline = new Set(keywords);
+  const unique = new Set([...keywords, ...tags]);
   // A cold start is also a runtime or hardware issue. Count it as a business
   // signal only when the headline or its tags discuss reaching an audience.
   if (unique.has('冷启动') && ['用户', '获客', '用户增长', '运营'].some(word => unique.has(word))) unique.add('获客');
   let best = 'general';
   let bestMatches = 0;
+  let bestHeadlineMatches = 0;
   for (const [category, words] of Object.entries(categoryTerms)) {
-    const matches = words.filter(word => unique.has(word)).length
-      + Number(category === 'ai' && keywords.some(word => /^gpt-/u.test(word)));
-    if (matches > bestMatches) {
+    let matches = 0;
+    let headlineMatches = 0;
+    for (const word of words) {
+      if (!unique.has(word)) continue;
+      const weight = termWeights[word] ?? 1;
+      matches += weight;
+      if (headline.has(word)) headlineMatches += weight;
+    }
+    if (category === 'ai') {
+      const versionedHeadline = keywords.some(isVersionedModel);
+      if (versionedHeadline) headlineMatches++;
+      if (versionedHeadline || tags.some(isVersionedModel)) matches++;
+    }
+    // Break ties using the headline before broad metadata such as a forum node.
+    if (matches > bestMatches || (matches === bestMatches && headlineMatches > bestHeadlineMatches)) {
       bestMatches = matches;
+      bestHeadlineMatches = headlineMatches;
       best = category;
     }
   }

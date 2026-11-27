@@ -792,3 +792,25 @@
   1. In `desktop-light-short.png`, 74% of Chinese topics fall into `综合` (`general`) in the Cross-Platform Heatmap because `categoryTerms` in `src/lib/engine/keywords.ts` lacks mainstream Chinese finance/auto/hardware/tech/science terms (`A股`, `大额存单`, `股市`, `楼市`, `新能源`, `汽车`, `电动车`, `内存`, `算力`, `机器人`, `人形机器人`, `气象`, `地震`, `厄尔尼诺`, etc.). Enriching Chinese domain categorization will sharpen both card domain badges and the Overseas-vs-CN Heatmap.
   2. On Baidu/Douyin hot-search cards without excerpts (`mobile-light-baidu-feed.png`), fallback copy `来自 m.baidu.com，收录于 百度热搜。` exposes raw mobile subdomain `m.baidu.com` — polish fallback summaries for rank-only search boards (e.g. concise editorial rank context) and strip `m.` mobile subdomain prefixes in generic fallback summaries.
 - **Git Commit**: Committing Round 33 and restarting local preview server before dispatching Round 34.
+
+---
+
+## Round 34: Enrich Chinese Domain Categorization Vocabulary & Polish Hot-Search Card Fallback Summaries
+
+- **Dispatched At**: 2026-11-28 02:54 CST
+- **Queued Message ID**: `01a21e5b-db11-7752-a0a9-7d1e933fb1cd`
+- **Baseline Rollout Lines**: 10686
+- **Directive Summary** (dispatched in Chinese):
+  1. Expand Chinese `compounds` and `categoryTerms` in `src/lib/engine/keywords.ts` (covering CN finance/auto/hardware/AI/dev/science/productivity terms) so fewer CN topics pile into `综合` (`general`) in both card domain pills and the Overseas-vs-CN Heatmap.
+  2. Polish fallback summaries on excerpt-less hot-search cards (`baidu`, `douyin`) to show clean editorial rank context instead of `来自 m.baidu.com`, and strip `m.` mobile subdomain prefixes in generic fallback summaries.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and live 12-source Chrome light/dark/mobile checks.
+
+
+### Round 34 Verification & Visual Review
+- **Completed At**: 2026-11-28 03:03 CST (Rollout line 11133, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (45/45 files, **796/796 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round34-qa/desktop-light-heatmap.png` and `mobile-light-baidu-feed.png`:
+    - CN `综合` share dropped **19.7 percentage points** (`74.0% → 54.3%`), with `科技` jumping `6.5% → 14.2%`, `商业创业` `1.5% → 8.2%`, and `科学` `1.0% → 4.0%`.
+    - Baidu & Douyin excerpt-less hot-search cards now display clean editorial rank summaries (`百度实时热搜第 1 位，点击查看相关讨论与资讯。`) with zero raw `m.baidu.com` leaks.
+- **Git Commit**: Committing Round 34 and restarting local preview server before dispatching Round 35 (1-click Sidebar `只看` solo-source focus for the 12-source radar).

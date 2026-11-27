@@ -4,7 +4,7 @@ import { detailNeighbors } from "./shortcuts";
 import type { TopicDeltas } from "./deltas";
 import type { WritingStatus } from "./library";
 import type { SourceId, SourceItem } from "../types";
-import { buildReports } from "../engine/reports";
+import { buildHeatmap, buildReports } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
 import {
   defaultRankingSort, featuredCounts, filterFeaturedTopics, filterPublishedTopics, filterTopics, nextRankingSort, projectDigest,
@@ -154,6 +154,19 @@ describe("filtered archive and Markdown", () => {
 });
 
 describe("linked chart filters", () => {
+  it("keeps Chinese-only card categories and clickable heatmap rows in sync after a source change", () => {
+    const hardware = summarizeTopic("memory", [
+      item("hackernews", "Memory hardware prices"),
+      item("v2ex", "内存涨价预期大幅下调"),
+    ], now);
+    const finance = summarizeTopic("savings", [item("v2ex", "10万起存的大额存单要来了")], now);
+    const visible = projectTopics([hardware, finance], ["v2ex"], now);
+    const { shown, heatmap } = insightSlices(visible, { category: "technology", gap: null, keyword: "" });
+    expect(shown.map(topic => topic.title)).toEqual(["内存涨价预期大幅下调"]);
+    expect(buildHeatmap(heatmap).map(row => [row.category, row.cnItemCount, row.overseasHeat]))
+      .toEqual([["business", 1, null], ["technology", 1, null]]);
+  });
+
   it("combines all selections for the scatter and list, keeping alternatives for each chart", () => {
     const candidate = { ...shared, category: "development", gapType: "tutorial" as const, keywords: ["postgres"] };
     const otherArea = { ...candidate, id: "ai-post", category: "ai" };
