@@ -1,0 +1,98 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Crosshair, Plus, X } from "lucide-react";
+import {
+  addWatchword, readWatchwords, watchwordKey, watchwordLimit, writeWatchwords, type WatchFilter,
+} from "@/lib/client/watchwords";
+import "./watchwords.css";
+
+export function useWatchwords() {
+  const [words, setWords] = useState<string[]>([]);
+  const [selection, setSelection] = useState<WatchFilter>(null);
+  const [sessionOnly, setSessionOnly] = useState(false);
+  const current = useRef<string[]>([]);
+
+  const update = useCallback((next: string[]) => {
+    current.current = next;
+    setWords(next);
+    setSelection(active => {
+      if (!active || !next.length) return null;
+      return active === "any" || next.includes(active.word) ? active : null;
+    });
+  }, []);
+
+  useEffect(() => {
+    function read() {
+      try { update(readWatchwords(window.localStorage)); }
+      catch { setSessionOnly(true); }
+    }
+    read();
+    function sync(event: StorageEvent) {
+      if (event.key === watchwordKey || event.key === null) read();
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [update]);
+
+  function edit(word: string, action: "add" | "remove") {
+    let previous = current.current;
+    try {
+      if (!sessionOnly) previous = readWatchwords(window.localStorage);
+    } catch { setSessionOnly(true); }
+    const result = action === "add" ? addWatchword(previous, word) : { words: previous.filter(value => value !== word) };
+    update(result.words);
+    if (!result.error) {
+      try {
+        writeWatchwords(window.localStorage, result.words);
+        setSessionOnly(false);
+      } catch { setSessionOnly(true); }
+    }
+    return result.error;
+  }
+  return { words, selection, setSelection, sessionOnly, add: (word: string) => edit(word, "add"), remove: (word: string) => edit(word, "remove") };
+}
+
+export function WatchwordPanel({ radar, matches, onSelect }: {
+  radar: ReturnType<typeof useWatchwords>;
+  matches: Map<string, Set<string>>;
+  onSelect: (selection: WatchFilter) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const [message, setMessage] = useState("");
+  const { words, selection } = radar;
+  function add(event: FormEvent) {
+    event.preventDefault();
+    const error = radar.add(draft);
+    setMessage(error ?? "");
+    if (!error) setDraft("");
+  }
+  return <section className="feed-rail-panel watchword-panel" aria-labelledby="watchword-heading">
+    <div className="feed-rail-head">
+      <h2 id="watchword-heading"><Crosshair size={15} aria-hidden="true" />关注词雷达</h2>
+      <span className="watchword-capacity" title="最多可添加 12 个关注词">{words.length} / {watchwordLimit}</span>
+    </div>
+    <form className="watchword-form" onSubmit={add}>
+      <input aria-label="新关注词" placeholder="如 Claude、NAS、独立开发" value={draft}
+        onChange={event => { setDraft(event.target.value); setMessage(""); }} />
+      <button type="submit" disabled={!draft.trim()}><Plus size={13} aria-hidden="true" />添加</button>
+    </form>
+    {(message || radar.sessionOnly) && <p className="watchword-feedback" role="status">{message || "关注词仅保存在当前页面，浏览器存储不可用。"}</p>}
+    {words.length > 0 && <>
+      <ul className="watchword-list" aria-label="自定义关注词">{words.map(word => {
+        const count = matches.get(word)?.size ?? 0;
+        const active = selection !== "any" && selection?.word === word;
+        return <li key={word} data-active={active}>
+          <button type="button" className="watchword-filter" aria-pressed={active} aria-label={word + "，命中 " + count + " 个话题"}
+            title={word + " · 当前启用信源内 " + count + " 个话题"} onClick={() => onSelect(active ? null : { word })}>
+            <span>{word}</span><small>{count}</small>
+          </button>
+          <button type="button" className="watchword-remove" aria-label={"删除关注词 " + word} title={"删除 " + word}
+            onClick={() => { radar.remove(word); setMessage(""); }}><X size={12} aria-hidden="true" /></button>
+        </li>;
+      })}</ul>
+      <label className="watchword-toggle"><input type="checkbox" checked={selection === "any"}
+        onChange={event => onSelect(event.target.checked ? "any" : null)} />仅看命中关注词</label>
+    </>}
+  </section>;
+}

@@ -126,6 +126,31 @@ async function hackernews(context: RequestContext): Promise<Batch> {
   }));
 }
 
+async function v2ex(context: RequestContext): Promise<Batch> {
+  const batch = await collect(sources.v2ex.endpoints.map((url, index) => {
+    const hot = index === 0;
+    const run = async () => {
+      const items = rows(await json(url, context)).flatMap(topic => item("v2ex", {
+        id: topic.id, title: topic.title, url: topic.url, description: topic.content,
+        publishedAt: topic.created, comments: topic.replies, tags: [row(topic.node).title],
+      }));
+      if (!items.length) throw new Error("Empty listing");
+      // For equal reply counts the latest endpoint's newest-first order breaks ties.
+      if (!hot) items.sort((a, b) => b.comments - a.comments);
+      return { items, warnings: [] };
+    };
+    return { label: hot ? "hot.json" : "latest.json", run: run() };
+  }));
+
+  // collect keeps the endpoint order even when latest finishes first.
+  const selected = new Map<string, SourceItem>();
+  for (const topic of batch.items) {
+    if (!selected.has(topic.id)) selected.set(topic.id, topic);
+    if (selected.size === 30) break;
+  }
+  return { items: [...selected.values()], warnings: batch.warnings };
+}
+
 async function subreddit(url: string, name: string, context: RequestContext): Promise<Batch> {
   const attempts: string[] = [];
   // Reserve time for both RSS paths even when the previous endpoint stalls.
@@ -184,13 +209,7 @@ async function readSource(source: SourceId, context: RequestContext): Promise<Ba
       }));
       return { items, warnings: [] };
     }
-    case "v2ex": {
-      const items = rows(await json(url, context)).flatMap((topic) => item(source, {
-        id: topic.id, title: topic.title, url: topic.url, description: topic.content,
-        publishedAt: topic.created, comments: topic.replies, tags: [row(topic.node).title],
-      }));
-      return { items, warnings: [] };
-    }
+    case "v2ex": return v2ex(context);
   }
 }
 

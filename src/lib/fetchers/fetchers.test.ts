@@ -2,6 +2,51 @@ import { describe, expect, it, vi } from "vitest";
 import { fetchAllSources } from "./index";
 
 const atomFeed = (id: string) => `<feed><entry><id>${id}</id><title>Feed entry</title><link href="/posts/${id}"/></entry></feed>`;
+const v2exPost = (id: number, replies: number) => ({
+  id, url: `/t/${id}`, title: `Topic ${id}`, replies, node: { title: "程序员" },
+});
+
+describe("V2EX hot and latest listings", () => {
+  it("starts both with one signal, preserves hot order and fills 30 unique IDs by replies", async () => {
+    let resolveHot!: (response: Response) => void;
+    const signals = new Map<string, AbortSignal>();
+    const result = fetchAllSources(async (input, init) => {
+      const url = new URL(String(input));
+      if (url.host !== "www.v2ex.com") return new Response(null, { status: 503 });
+      signals.set(url.pathname, init!.signal!);
+      if (url.pathname.endsWith("/hot.json")) {
+        return new Promise<Response>(resolve => { resolveHot = resolve; });
+      }
+      return Response.json([
+        { ...v2exPost(3, 99), id: "3", url: "/t/3#reply99", title: "Latest duplicate" },
+        v2exPost(100, 34),
+        ...Array.from({ length: 35 }, (_, i) => v2exPost(i + 10, i)),
+      ]);
+    });
+    expect([...signals.keys()]).toEqual(["/api/topics/hot.json", "/api/topics/latest.json"]);
+    expect(new Set(signals.values()).size).toBe(1);
+    resolveHot(Response.json([v2exPost(3, 4), v2exPost(2, 17), v2exPost(3, 5)]));
+    const { items, sourceHealth } = await result;
+    expect(items.map(topic => topic.id)).toEqual(["v2ex:3", "v2ex:2", "v2ex:100",
+      ...Array.from({ length: 27 }, (_, i) => "v2ex:" + (44 - i))]);
+    expect(items[0]).toMatchObject({ title: "Topic 3", comments: 4, region: "cn" });
+    expect(sourceHealth).toContainEqual(expect.objectContaining({ source: "v2ex", itemCount: 30, status: "ok" }));
+  });
+
+  it.each(["hot", "latest"])("preserves the other listing when %s is unavailable", async missing => {
+    const { items, sourceHealth } = await fetchAllSources(async input => {
+      const url = new URL(String(input));
+      if (url.host !== "www.v2ex.com") return new Response(null, { status: 503 });
+      if (!url.pathname.endsWith("/" + missing + ".json")) return Response.json([v2exPost(8, 2)]);
+      return missing === "hot" ? new Response(null, { status: 429 }) : Response.json([]);
+    });
+    expect(items.map(topic => topic.id)).toEqual(["v2ex:8"]);
+    expect(sourceHealth).toContainEqual(expect.objectContaining({
+      source: "v2ex", itemCount: 1, status: "degraded",
+      error: missing === "hot" ? "hot.json: HTTP 429" : "latest.json: Empty listing",
+    }));
+  });
+});
 
 describe("multi-source fetch", () => {
   it("runs both HN queries, de-duplicates IDs, and uses RSS per rate-limited subreddit", async () => {
@@ -120,18 +165,22 @@ describe("multi-source fetch", () => {
     const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => original(15));
     try {
       const result = await fetchAllSources(async (url, init) => {
-        if (String(url).includes("sspai.com")) {
+        if (String(url).includes("sspai.com") || String(url).endsWith("/topics/latest.json")) {
           const signal = init!.signal!;
           await new Promise<void>((_, reject) => {
             signal.throwIfAborted();
             signal.addEventListener("abort", () => reject(signal.reason), { once: true });
           });
         }
+        if (String(url).endsWith("/topics/hot.json")) return Response.json([v2exPost(7, 12)]);
         if (String(url).includes("producthunt.com")) return new Response(atomFeed("ph"));
         return new Response(null, { status: 503 });
       });
       expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(6);
       expect(result.sourceHealth).toContainEqual(expect.objectContaining({ source: "sspai", status: "error", error: "Request timed out" }));
+      expect(result.sourceHealth).toContainEqual(expect.objectContaining({
+        source: "v2ex", status: "degraded", itemCount: 1, error: "latest.json: Request timed out",
+      }));
       expect(result.sourceHealth).toContainEqual(expect.objectContaining({ source: "producthunt", status: "ok", itemCount: 1 }));
     } finally {
       timeout.mockRestore();

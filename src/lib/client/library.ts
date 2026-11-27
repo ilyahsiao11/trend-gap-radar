@@ -1,12 +1,17 @@
 import { sources } from "@/config/sources";
-import type { SourceId, SourceItem } from "../types";
+import type { GapType, SourceId, SourceItem } from "../types";
 import { discussionLabel, discussionUrl, gapLabels, isArchived, type IdeaTopic } from "./model";
 import { contentOutline } from "./outline";
+
+export const statusLabels = { planned: "待写", drafting: "起稿中", published: "已发布" } as const;
+export type WritingStatus = keyof typeof statusLabels;
+export const writingStatuses = Object.keys(statusLabels) as WritingStatus[];
 
 export interface LibraryEntry {
   topic: IdeaTopic;
   note: string;
   savedAt: string;
+  status: WritingStatus;
 }
 
 export const libraryPrefix = "trend-gap-radar.library.v1.";
@@ -65,7 +70,8 @@ export function parseEntry(raw: string | null, id: string): LibraryEntry | null 
     const value: unknown = JSON.parse(raw);
     if (record(value) && validTopic(value.topic) && value.topic.id === id && typeof value.note === "string"
       && typeof value.savedAt === "string" && Number.isFinite(Date.parse(value.savedAt))) {
-      return { topic: value.topic, savedAt: value.savedAt, note: value.note };
+      const status = writingStatuses.find(status => status === value.status) ?? "planned";
+      return { topic: value.topic, savedAt: value.savedAt, note: value.note, status };
     }
   } catch {
     // Other selections remain usable if a stored record is incomplete.
@@ -90,9 +96,16 @@ export function writeEntry(storage: LibraryStorage, id: string, entry: LibraryEn
   else storage.removeItem(libraryPrefix + id);
 }
 
-export function changeEntry(previous: LibraryEntry | undefined, topic: IdeaTopic, note?: string, now = new Date()): LibraryEntry | null {
-  if (note === undefined && previous) return null;
-  return { topic: previous?.topic ?? topic, savedAt: previous?.savedAt ?? now.toISOString(), note: note ?? "" };
+export function changeEntry(previous: LibraryEntry | undefined, topic: IdeaTopic, edit?: string | { status: WritingStatus }, now = new Date()): LibraryEntry | null {
+  if (typeof edit === "object") return previous ? { ...previous, status: edit.status } : null;
+  if (edit === undefined && previous) return null;
+  return { topic: previous?.topic ?? topic, savedAt: previous?.savedAt ?? now.toISOString(),
+    note: edit ?? "", status: previous?.status ?? "planned" };
+}
+
+export function filterLibrary(entries: LibraryEntry[], type: GapType | "all", status: WritingStatus | "all") {
+  return entries.filter(entry => (type === "all" || entry.topic.gapType === type)
+    && (status === "all" || entry.status === status));
 }
 
 function literal(text: string) {
@@ -114,6 +127,11 @@ function sourceLine(item: SourceItem) {
   return `- ${sources[item.source].name} · ${links}`;
 }
 
+function outlineLines(topic: IdeaTopic, heading: string) {
+  const outline = contentOutline(topic);
+  return outline.length ? ["", heading, "", ...outline.map((step, index) => `${index + 1}. ${singleLine(step)}`)] : [];
+}
+
 export function topicBriefMarkdown(topic: IdeaTopic) {
   const type = topic.gapType ? gapLabels[topic.gapType] : "普通热点";
   const lines = [`# ${singleLine(topic.title)}`, "",
@@ -121,11 +139,7 @@ export function topicBriefMarkdown(topic: IdeaTopic) {
     "", "## 选题切入", "",
     singleLine(topic.gapReason) || (topic.gapType ? "暂无切入理由。" : "当前话题尚未识别出内容缺口。"),
   ];
-  const outline = contentOutline(topic);
-  if (outline.length) {
-    lines.push("", "## 建议内容大纲", "", ...outline.map((step, index) => `${index + 1}. ${singleLine(step)}`));
-  }
-  lines.push("", "## 原帖", "");
+  lines.push(...outlineLines(topic, "## 建议内容大纲"), "", "## 原帖", "");
   if (isArchived(topic)) {
     lines.push(`- ${markdownLink(topic.title, topic.url)}`);
   } else {
@@ -138,19 +152,33 @@ export function topicBriefMarkdown(topic: IdeaTopic) {
   return lines.join("\n") + "\n";
 }
 
+function entryLines({ topic, note }: LibraryEntry) {
+  const url = isArchived(topic) ? topic.url : topic.primaryItem.url;
+  const lines = ["", `### ${singleLine(topic.title)}`, "", `- 流速 ${topic.velocityScore}/100 · 热度 ${topic.heatIndex}/100`,
+    `- 信源：${topic.sourceIds.map(id => sources[id].name).join("、")}`];
+  if (safeUrl(url)) {
+    const discussion = isArchived(topic) ? url : discussionUrl(topic.primaryItem);
+    lines.push("- " + markdownLink("查看原帖", url) + (discussion === url ? "" : " · " + markdownLink("社区讨论", discussion)));
+  }
+  if (topic.gapType) {
+    lines.push(`- ${gapLabels[topic.gapType]} · 缺口分 ${topic.gapScore}/100`);
+    if (topic.gapReason) lines.push("", singleLine(topic.gapReason));
+    lines.push(...outlineLines(topic, "#### 建议内容大纲"));
+  }
+  if (!isArchived(topic) && topic.relatedItems.length) {
+    lines.push("", "#### 关联讨论", "", ...topic.relatedItems.map(sourceLine));
+  }
+  if (note.trim()) lines.push("", "#### 灵感备注", "", ...note.trim().split(/\r?\n/u).map(line => `> ${literal(line)}`));
+  return lines;
+}
+
 export function libraryMarkdown(entries: readonly LibraryEntry[], date: string) {
   const lines = ["# TrendGap Radar 选题简报", "", `导出日期 ${date}，共 ${entries.length} 条选题。`];
-  for (const { topic, note } of entries) {
-    const url = isArchived(topic) ? topic.url : topic.primaryItem.url;
-    const title = singleLine(topic.title);
-    lines.push("", `## ${title}`, "", `- 流速 ${topic.velocityScore}/100 · 热度 ${topic.heatIndex}/100`,
-      `- 信源：${topic.sourceIds.map(id => sources[id].name).join("、")}`);
-    if (safeUrl(url)) lines.push("- " + markdownLink("查看原帖", url));
-    if (topic.gapType) {
-      lines.push(`- ${gapLabels[topic.gapType]} · 缺口分 ${topic.gapScore}/100`);
-      if (topic.gapReason) lines.push("", literal(topic.gapReason.replace(/\s+/gu, " ")));
-    }
-    if (note.trim()) lines.push("", "灵感备注", "", ...note.trim().split(/\r?\n/u).map(line => `> ${literal(line)}`));
+  for (const status of writingStatuses) {
+    const group = entries.filter(entry => entry.status === status);
+    if (!group.length) continue;
+    lines.push("", `## ${statusLabels[status]}`);
+    for (const entry of group) lines.push(...entryLines(entry));
   }
   return lines.join("\n") + "\n";
 }

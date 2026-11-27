@@ -28,6 +28,20 @@ const shared = cluster("databases", first, { relatedItems: [second], sourceIds: 
 const other = cluster("robots", item("robots", "devto", "Robotics industry"), { category: "business", velocityScore: 80 });
 
 describe("heatmap and surging keywords", () => {
+  it.each([
+    ["从传统编码到 AI Coding", "development"],
+    ["怎么为电子书阅读器添加批注", "productivity"],
+    ["产品用户反馈很少，冷启动该怎么做", "business"],
+    ["如何优化服务器的冷启动", "development"],
+    ["冬天汽车冷启动", "general"],
+    ["周末读完一本电子书", "general"],
+  ])("classifies the Chinese discussion %s for the heatmap", (title, category) => {
+    const post = item("cn-topic", "v2ex", title);
+    const topic = summarizeTopic(post.id, [post], now);
+    const { heatmapData } = buildReports([topic], now);
+    expect(heatmapData[0]).toMatchObject({ category, cnItemCount: 1, cnHeat: 100 });
+  });
+
   it("compares category attention across regions without giving reposts a second share of heat", () => {
     const repost = item("repost", "v2ex", second.title);
     const clusters = [{ ...shared, relatedItems: [second, repost] }, other];

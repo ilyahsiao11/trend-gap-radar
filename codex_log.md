@@ -167,3 +167,27 @@
   - Independently ran `npm test` (17/17 files, 221/221 tests passed in 502ms) and `npm run build` (clean production build).
   - Inspected `docs/images/community-resonance.png` and `docs/images/content-outline.png`: `Ask HN: Is Claude Code nerfing...` now scores `痛点吐槽 76`, shows 3-platform resonance, crisp 3-bullet creator outline, `黄金选题`/`跨平台共振` filter pills + sort dropdown, and `?tab=` URL persistence.
 - **Git Commit**: Committing Round 6 milestone before inspecting drawer details & launching Round 7 polish.
+
+---
+
+## Round 7: CN Coverage Boost (V2EX Hot+Latest), TrendRadar Watchlist Radar & Topic Vault Status Workflow
+
+- **Dispatched At**: 2026-11-27 21:34 CST
+- **Queued Message ID**: `01a21d37-53ad-71f3-be60-454053bd2b69`
+- **Baseline Rollout Lines**: 2713
+- **Directive Summary**:
+  1. Enhance V2EX fetcher to concurrently fetch `hot.json` + `latest.json` (deduplicated, within 5s timeout, ~25–30 high-signal CN topics) to enrich Overseas vs CN heatmap & cross-language resonance.
+  2. Add TrendRadar-inspired `localStorage` Custom Watchlist ("关注词雷达") in right rail (add/delete up to 12 watchwords, live match counts, click to filter, "仅看命中关注词" toggle).
+  3. Upgrade Topic Vault (`选题库`) with workflow status tags (`待写` / `起稿中` / `已发布`), status filter, and one-click "复制 Markdown" grouped by status with notes & outlines.
+  4. Add Vitest unit tests, verify `npm test`, `npm run build`, live CN heatmap improvement, and Chrome desktop/mobile verification.
+
+### Round 7 Verification & Results
+- **Completed At**: 2026-11-27 21:42 CST (Rollout line 3027, `task_complete`)
+- **Live Snapshot Impact**:
+  - Total raw items: `129` -> **150**; CN discussions: `9` -> **30** (V2EX `hot.json` + `latest.json` concurrent fetch in 818ms).
+  - Overseas + CN dual-coverage heatmap domains: `3/7` -> **6/7** (added 开发技术, 效率工具, 商业创业).
+  - CN-inclusive cross-platform resonance clusters: `1` -> **2**.
+  - Added TrendRadar-style `localStorage` Custom Watchlist ("关注词雷达") + Topic Vault workflow statuses (`待写` / `起稿中` / `已发布`) + copy-all Markdown grouped by status.
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (18/18 files, 239/239 tests passed in 490ms) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 7 before dispatching Round 8 (Instant SWR Client Cache, Daily Digest Download & KPI Strip, `/api/health`).

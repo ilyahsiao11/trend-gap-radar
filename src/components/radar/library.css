@@ -1,6 +1,7 @@
 .idea-library, .idea-dialog { color: var(--text); font-variant-numeric: tabular-nums; }
 .idea-toolbar, .idea-record-meta, .idea-byline, .idea-library-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
 .idea-toolbar { justify-content: space-between; margin: 0 0 1.15rem; }
+.idea-toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .idea-filter { display: inline-flex; align-items: center; gap: .6rem; font-size: .8rem; color: var(--muted); }
 .idea-filter select, .idea-action {
   border: 1px solid var(--line); border-radius: 5px; background: var(--card);
@@ -16,7 +17,7 @@
 .idea-open { padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .idea-open:hover { text-decoration: underline; text-underline-offset: 3px; }
 .idea-close, .idea-remove { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 5px; color: var(--muted); cursor: pointer; }
-.idea-remove { margin-inline-start: auto; }
+.idea-status { margin-inline-start: auto; border: 1px solid var(--line); border-radius: 5px; padding: .2rem .35rem; min-height: 28px; background: var(--soft); color: var(--text); font: inherit; }
 .idea-reason, .idea-description, .idea-angle p { color: var(--muted); line-height: 1.65; font-size: .875rem; overflow-wrap: anywhere; }
 .idea-notes { display: grid; gap: .45rem; margin-top: .9rem; }
 .idea-notes > span, .idea-metrics dt { display: flex; align-items: center; gap: .45rem; font-size: .75rem; color: var(--muted); }

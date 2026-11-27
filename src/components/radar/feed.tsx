@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties, type MouseEvent } from "react";
+import { useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, BookOpen, Bookmark, Check,
   ChevronDown, ExternalLink, Flame, GitCompareArrows, Layers, Lightbulb,
@@ -193,11 +193,12 @@ export function Ranking({ topics, onOpen }: TopicList) {
   </div>;
 }
 
-export function RightRail({ topics, keywords, keyword, onOpen, onRank, onKeyword }: TopicList & {
+export function RightRail({ topics, keywords, keyword, onOpen, onRank, onKeyword, children }: TopicList & {
   keywords: SurgingKeyword[]; keyword: string; onKeyword: (term: string) => void; onRank: () => void;
+  children: ReactNode;
 }) {
   const top = useMemo(() => [...topics].sort((a, b) => b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex).slice(0, 5), [topics]);
-  return <aside className="radar-rail" aria-label="热点与飙升词">
+  return <aside className="radar-rail" aria-label="热点、飙升词与关注词">
     <section className="feed-rail-panel">
       <div className="feed-rail-head"><h2>{top.length > 0 && <span className="feed-rank-bars" aria-hidden="true">
         {top.map(topic => <i key={topic.id} style={{ height: `${Math.max(2, topic.velocityScore * 0.16)}px` }} />)}
@@ -222,5 +223,6 @@ export function RightRail({ topics, keywords, keyword, onOpen, onRank, onKeyword
         </button>;
       })}</div> : <p className="feed-rail-empty">当前信源暂无跨平台飙升词。</p>}
     </section>
+    {children}
   </aside>;
 }

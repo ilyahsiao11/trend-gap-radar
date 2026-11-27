@@ -11,6 +11,7 @@ import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { insightSlices } from "@/lib/client/insights";
 import { workspaceShortcut } from "@/lib/client/shortcuts";
 import { tabLink, urlForView, viewFromUrl } from "@/lib/client/tabs";
+import { filterWatchedTopics, watchwordMatches } from "@/lib/client/watchwords";
 import { HIGH_GAP_SCORE } from "@/lib/engine/gaps";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import { DetailDrawer } from "./detail";
@@ -20,6 +21,7 @@ import { Insights } from "./charts/insights";
 import { Library, useLibrary } from "./library";
 import { Navigation, views, type View } from "./navigation";
 import { useRadar } from "./use-radar";
+import { useWatchwords, WatchwordPanel } from "./watchwords";
 
 const sourceIds = Object.values(sources).map(source => source.id);
 const quickLabels: Record<QuickFilter, string> = { all: "全部", gap: "仅看内容缺口", overseas: "海外社区", cn: "中文社区" };
@@ -102,6 +104,7 @@ export function RadarWorkspace() {
   const pendingSearch = useRef(false);
   const { data, busy, error, cache, refresh } = useRadar();
   const library = useLibrary();
+  const watch = useWatchwords();
   const [enabled, setEnabled] = useState<SourceId[]>(sourceIds);
   const [feedMode, setFeedMode] = useState<QuickFilter>("all");
   const [feedFilter, setFeedFilter] = useState<FeaturedFilter | null>(null);
@@ -121,7 +124,10 @@ export function RadarWorkspace() {
   const mode = onFeed ? feedMode : rankMode;
   const query = onFeed ? feedQuery : rankQuery;
   const topics = useMemo(()=>projectTopics(data?.topics ?? emptyTopics, enabled, data ? Date.parse(data.fetchedAt) : 0),[data,enabled]);
-  const base = useMemo(() => mode === "all" && !query.trim() ? topics : filterTopics(topics, mode, query, ""), [topics, mode, query]);
+  const watchMatches = useMemo(() => watchwordMatches(topics, watch.words), [topics, watch.words]);
+  const watchSelection = onFeed ? watch.selection : null;
+  const watchedTopics = useMemo(() => filterWatchedTopics(topics, watchSelection, watchMatches), [topics, watchSelection, watchMatches]);
+  const base = useMemo(() => mode === "all" && !query.trim() ? watchedTopics : filterTopics(watchedTopics, mode, query, ""), [watchedTopics, mode, query]);
   const chartSelection = useMemo(() => ({ keyword, category, gap }), [keyword, category, gap]);
   const filter = onFeed ? feedFilter : null;
   const filteredBase = useMemo(() => filterFeaturedTopics(base, filter), [base, filter]);
@@ -187,6 +193,7 @@ export function RadarWorkspace() {
   }, [navigate]);
   function reset() {
     setFeedFilter(null);
+    watch.setSelection(null);
     setFeedMode("all"); setRankMode("all"); setFeedQuery(""); setRankQuery(""); setKeyword("");
     setGap(null); setDigestGap(null); setCategory(null);
     setEnabled(sourceIds); setResetId(value=>value+1);
@@ -207,6 +214,7 @@ export function RadarWorkspace() {
     data?.dataMode === "offline" ? "当前无法连接信源，可稍后重新抓取。" :
     data?.dataMode === "partial" ? failures.map(s=>sources[s.source].name).join("、")+" 抓取不完整，已显示可用内容。" : "");
   const chartFilters = [
+    ...(watchSelection ? [{ label: watchSelection === "any" ? "命中关注词" : "关注词「" + watchSelection.word + "」", clear: () => watch.setSelection(null) }] : []),
     ...(keyword ? [{label: "#" + keyword, clear: () => setKeyword("")}] : []),
     ...(category ? [{label: categoryLabels[category] ?? category, clear: () => setCategory(null)}] : []),
     ...(gap ? [{label: gapLabels[gap], clear: () => setGap(null)}] : []),
@@ -238,7 +246,7 @@ export function RadarWorkspace() {
             featured={onFeed ? { filter, counts, sort: feedSort, onFilter: setFeedFilter, onSort: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
           {status && view !== "library" && <div className="source-notice" role="status"><CircleAlert size={14}/><span>{status}</span>{showNoticeRetry && <button disabled={busy} onClick={refresh}>重新抓取</button>}</div>}
-          {view === "library" ? <Library key={resetId} entries={savedVisible} filtered={enabled.length!==sourceIds.length} onReset={reset} onOpen={setDetail} onSave={save} onNote={note}/> :
+          {view === "library" ? <Library key={resetId} entries={savedVisible} allEntries={library.entries} filtered={enabled.length!==sourceIds.length} onReset={reset} onOpen={setDetail} onSave={save} onNote={note} onStatus={library.setStatus}/> :
             !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled} topics={topics}
               selectedGap={digestGap} onGapChange={setDigestGap} onOpen={setDetail} onReset={reset}/> :
             shown.length===0 ? <section className="empty-stream"><Search size={26}/><h2>{filtered ? "没有符合筛选条件的话题" : "暂无可用话题"}</h2><button onClick={filtered ? reset : refresh}>{filtered ? "重置筛选" : "重新抓取"}</button>
@@ -255,7 +263,9 @@ export function RadarWorkspace() {
           </button>
           <div id="radar-insights">
             {!data && busy ? <Loading/> : <RightRail topics={shown} keywords={words} keyword={keyword} onOpen={setDetail}
-              onKeyword={value=>{setKeyword(value);setRailOpen(false);}} onRank={()=>navigate("ranking")}/>}
+              onKeyword={value=>{setKeyword(value);setRailOpen(false);}} onRank={()=>navigate("ranking")}>
+              <WatchwordPanel radar={watch} matches={watchMatches} onSelect={value => { watch.setSelection(value); setRailOpen(false); }}/>
+            </RightRail>}
           </div>
         </div>}
       </div>

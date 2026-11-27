@@ -95,7 +95,7 @@ const forms: Record<string, string> = {
 
 const chineseSegments = new Intl.Segmenter('zh-CN', { granularity: 'word' });
 // Keep established compounds intact when ICU would split them into generic syllables.
-const compounds = new Set('固态电池 具身智能 编程语言 机器人 小红书 支付宝 路由器 自动驾驶 显卡 芯片 充电桩 大疆 鸿蒙 小米 微信 华为 飞书'.split(' '));
+const compounds = new Set('固态电池 具身智能 编程语言 机器人 小红书 支付宝 路由器 自动驾驶 显卡 芯片 充电桩 大疆 鸿蒙 小米 微信 华为 飞书 服务器 阅读器 冷启动 获客 用户增长'.split(' '));
 const compoundBoundary = new RegExp('(' + [...compounds].join('|') + ')', 'gu');
 
 export function extractKeywords(text: string): string[] {
@@ -122,9 +122,9 @@ export function extractKeywords(text: string): string[] {
 
 const categoryTerms: Record<string, string[]> = {
   ai: ['ai', 'llm', 'ml', 'rag', 'agent', 'mcp', 'claude', 'codex', 'chatgpt', 'openai', 'anthropic', 'gemini', 'deepseek', 'llama', 'finetuning', 'transformer', 'ollama', 'embedding', '推理', '神经网络'],
-  development: ['code', 'coding', '编程语言', 'programming', 'typescript', 'javascript', 'rust', 'python', 'nextjs', 'nodejs', 'git', 'github', 'react', 'api', 'kubernetes', 'architecture', 'database', 'postgres', 'docker', 'linux', 'developer', '编程', '开发', '服务器', '前端', '后端'],
-  business: ['startup', 'pricing', 'revenue', 'business', 'founder', 'marketing', 'sales', 'saas', 'funding', '创业', '商业', '定价', '营销', '收入'],
-  productivity: ['productivity', 'automation', 'notion', 'obsidian', 'note', 'calendar', 'task', '笔记', '效率', '日历', '待办'],
+  development: ['code', 'coding', '编程语言', 'programming', 'typescript', 'javascript', 'rust', 'python', 'nextjs', 'nodejs', 'git', 'github', 'react', 'api', 'kubernetes', 'architecture', 'database', 'postgres', 'docker', 'linux', 'developer', '编程', '编码', '编译', '源码', '开发', '服务器', '前端', '后端'],
+  business: ['startup', 'pricing', 'revenue', 'business', 'founder', 'marketing', 'sales', 'saas', 'funding', '创业', '商业', '定价', '营销', '收入', '获客', '用户增长'],
+  productivity: ['productivity', 'automation', 'notion', 'obsidian', 'note', 'calendar', 'task', '笔记', '效率', '日历', '待办', '阅读器'],
   technology: ['chip', 'hardware', 'iphone', 'android', 'apple', 'browser', 'windows', 'macos', 'privacy', '手机', '硬件', '隐私', '浏览器', '鸿蒙', '路由器', '显卡', '固态电池', '自动驾驶', 'raspberrypi', 'nvidia', 'ssd'],
   science: ['science', 'biology', 'physics', 'quantum', 'space', 'climate', '科学', '物理', '生物', '量子', '航天', '气候'],
 };
@@ -157,6 +157,9 @@ export function itemKeywords(item: SourceItem): string[] {
 
 export function categorizeKeywords(keywords: string[]): string {
   const unique = new Set(keywords);
+  // A cold start is also a runtime or hardware issue. Count it as a business
+  // signal only when the headline or its tags discuss reaching an audience.
+  if (unique.has('冷启动') && ['用户', '获客', '用户增长', '运营'].some(word => unique.has(word))) unique.add('获客');
   let best = 'general';
   let bestMatches = 0;
   for (const [category, words] of Object.entries(categoryTerms)) {

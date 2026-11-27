@@ -38,7 +38,11 @@ export const sources = {
   },
   v2ex: {
     id: "v2ex", name: "V2EX", region: "cn", color: "#526F84",
-    type: "api", defaultEnabled: true, endpoints: ["https://www.v2ex.com/api/topics/hot.json"],
+    type: "api", defaultEnabled: true,
+    endpoints: [
+      "https://www.v2ex.com/api/topics/hot.json",
+      "https://www.v2ex.com/api/topics/latest.json",
+    ],
   },
   sspai: {
     id: "sspai", name: "少数派", region: "cn", color: "#D71A1B",

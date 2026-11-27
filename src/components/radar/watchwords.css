@@ -1,0 +1,23 @@
+.watchword-panel { min-width: 0; }
+.watchword-capacity, .watchword-filter small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.watchword-form { display: flex; gap: 6px; margin: 12px 0; }
+.watchword-form input {
+  flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid var(--line); border-radius: 5px;
+  background: var(--card); color: var(--text); font-size: 12px;
+}
+.watchword-form input::placeholder { color: var(--muted); }
+.watchword-form button {
+  display: inline-flex; align-items: center; gap: 3px; padding: 5px 7px; min-height: 30px;
+  border: 1px solid var(--line); border-radius: 5px; font-size: 12px;
+}
+.watchword-form button:disabled { color: var(--muted); cursor: default; }
+.watchword-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.watchword-list li { display: inline-flex; max-width: 100%; border: 1px solid var(--line); border-radius: 5px; }
+.watchword-list li[data-active="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.watchword-filter { display: flex; min-width: 0; align-items: center; gap: 6px; padding: 3px 5px 3px 7px; font-size: 12px; }
+.watchword-filter span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.watchword-remove { display: grid; place-items: center; min-width: 24px; min-height: 25px; color: var(--muted); }
+.watchword-remove:hover, .watchword-form button:enabled:hover { background: var(--soft); color: var(--text); }
+.watchword-toggle { display: flex; align-items: center; gap: 6px; width: fit-content; margin: 10px 0 13px; color: var(--muted); font-size: 12px; cursor: pointer; }
+.watchword-toggle input { accent-color: var(--accent); }
+.watchword-feedback { margin: -3px 0 10px; color: var(--muted); font-size: 12px; }

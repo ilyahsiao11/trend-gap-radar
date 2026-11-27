@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { TopicCluster } from "../types";
 import type { ArchivedTopic } from "./model";
 import { contentOutline } from "./outline";
-import { changeEntry, libraryMarkdown, libraryPrefix, parseEntry, readLibrary, topicBriefMarkdown, writeEntry } from "./library";
+import { changeEntry, filterLibrary, libraryMarkdown, libraryPrefix, parseEntry, readLibrary, topicBriefMarkdown, writeEntry } from "./library";
 
 const time = new Date("2026-11-27T08:00:00.000Z");
 const live: TopicCluster = {
@@ -52,6 +52,38 @@ describe("local idea library", () => {
     expect(changeEntry(reopened, live, "")).toEqual(first);
   });
 
+  it("opens earlier records and unknown status values as planned without losing their notes", () => {
+    const legacy = { topic: archive, note: "旧备注", savedAt: time.toISOString() };
+    for (const raw of [legacy, { ...legacy, status: "archived" }, { ...legacy, status: null }]) {
+      storage.setItem(libraryPrefix + archive.id, JSON.stringify(raw));
+      expect(readLibrary(storage)).toEqual([{ ...legacy, status: "planned" }]);
+    }
+  });
+
+  it("persists each status change, preserving notes, timestamps and the original saved snapshot", () => {
+    let entry = changeEntry(undefined, live, "SQLite", time)!;
+    expect(entry.status).toBe("planned");
+    for (const status of ["drafting", "published", "planned"] as const) {
+      const changed = changeEntry(entry, { ...live, title: "Different visible headline" }, { status })!;
+      expect(changed).toEqual({ ...entry, status });
+      writeEntry(storage, live.id, changed);
+      entry = readLibrary(storage)[0];
+      expect(entry).toEqual(changed);
+      expect(changeEntry(entry, live, "new note")?.status).toBe(status);
+    }
+    expect(changeEntry(undefined, live, { status: "drafting" })).toBeNull();
+  });
+
+  it("combines the status and gap filters without changing saved order", () => {
+    const planned = changeEntry(undefined, live, undefined, time)!;
+    const published = changeEntry(changeEntry(undefined, archive)!, archive, { status: "published" })!;
+    const entries = [published, planned];
+    expect(filterLibrary(entries, "all", "all")).toEqual(entries);
+    expect(filterLibrary(entries, "all", "published")).toEqual([published]);
+    expect(filterLibrary(entries, "tutorial", "all")).toEqual([planned]);
+    expect(filterLibrary(entries, "tutorial", "published")).toEqual([]);
+  });
+
   it("toggles off only the selected entry and leaves the other selection and unrelated keys intact", () => {
     const first = changeEntry(undefined, live, undefined, time)!;
     const second = changeEntry(undefined, archive, "Keep", time)!;
@@ -83,7 +115,7 @@ describe("library Markdown brief", () => {
     const entry = changeEntry(undefined, live, "试一下\n# 重点", time)!;
     const result = libraryMarkdown([entry], "2026-11-27");
     expect(result).toContain("共 1 条选题");
-    expect(result).toContain("## A \\[SQLite\\] guide");
+    expect(result).toContain("\n## 待写\n\n### A \\[SQLite\\] guide");
     expect(result).toContain("[查看原帖](<https://example.org/sqlite>)");
     expect(result).toContain("求教程 · 缺口分 74/100");
     expect(result).toContain("> 试一下\n> \\# 重点");
@@ -95,6 +127,25 @@ describe("library Markdown brief", () => {
     expect(result).toContain(archive.url);
     expect(result).toContain("V2EX");
     expect(result).not.toContain("灵感备注");
+  });
+
+  it("groups drafts by workflow order and keeps each note, original thread and outline with its own topic", () => {
+    const waiting = changeEntry(undefined, { ...archive, id: "waiting", title: "待查证线索", gapType: null }, "", time)!;
+    const writing = changeEntry(undefined, live, "验证索引", time)!;
+    const published = changeEntry(undefined, archive, "已核实链接", time)!;
+    const markdown = libraryMarkdown([{ ...published, status: "published" }, waiting, { ...writing, status: "drafting" }], "2026-11-27");
+    expect(markdown.match(/^## .+$/gm)).toEqual(["## 待写", "## 起稿中", "## 已发布"]);
+    expect(markdown.match(/^### .+$/gm)).toEqual(["### 待查证线索", "### A \\[SQLite\\] guide", "### Index internals"]);
+    const [, pending, draft, final] = markdown.split(/^## .+$/gm);
+    expect(pending).not.toContain("建议内容大纲");
+    expect(draft).toContain("#### 建议内容大纲");
+    expect(draft.match(/^[1-3]\. .+/gm)).toHaveLength(3);
+    expect(draft).toContain("news.ycombinator.com/item?id=42");
+    expect(draft).toContain("#### 灵感备注\n\n> 验证索引");
+    expect(final).toContain("3. 参考原帖");
+    expect(final).toContain("> 已核实链接");
+    expect(markdown.match(/共 3 条选题/gu)).toHaveLength(1);
+    expect(libraryMarkdown([], "2026-11-27")).not.toContain("##");
   });
 });
 
