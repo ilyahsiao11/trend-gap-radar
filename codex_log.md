@@ -515,3 +515,25 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (41/41 files, 483/483 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 21 before dispatching Round 22.
+
+---
+
+## Round 22: Unified Multi-Word NFKC Search & Multi-Term Highlight + Daily Digest Quick Social Briefing Copy
+
+- **Dispatched At**: 2026-11-28 00:26 CST
+- **Queued Message ID**: `01a21dd4-5f31-75c3-a908-519790ed3361`
+- **Baseline Rollout Lines**: 7251
+- **Directive Summary**:
+  1. Unify multi-word space-separated AND search + NFKC full-width normalization + multi-term `<mark>` highlighting on `精选` & `飙升榜` (matching `选题库` and `/api/rss`).
+  2. Add compact 1-click "复制速报" (plain-text social briefing for WeChat/Jike/X: date, #1 trend, Top 3 gaps + 1-line angles, source summary) in `缺口日报`.
+  3. Add Vitest unit tests (crossing 500+ total tests!), verify `npm test` (0 stderr), `npm run build`, and Chrome checks.
+
+### Round 22 Verification & Results
+- **Completed At**: 2026-11-28 00:35 CST (Rollout line 7568, `task_complete`)
+- **Highlights**:
+  - Surpassed **513/513 unit tests** (41 test files, `stderr = 0 bytes`).
+  - Unified multi-word space-separated AND search + NFKC full-width normalization + multi-term `<mark>` highlighting across `精选`, `飙升榜`, `选题库`, and `/api/rss`.
+  - Added 1-click "复制速报" plain-text social briefing in `缺口日报` (respects active date, sources, and gap filter; smartly extracts actionable sentence from gapReason).
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (41/41 files, 513/513 tests passed, `stderr = 0 bytes`) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 22 before dispatching Round 23.

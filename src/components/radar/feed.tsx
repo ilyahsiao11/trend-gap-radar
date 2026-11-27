@@ -12,16 +12,13 @@ import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import type { TopicDelta, TopicDeltas } from "@/lib/client/deltas";
 import { nextRankingSort, type RankingSort, type RankingSortKey } from "@/lib/client/filters";
 import { saveButtonLabel, statusLabels, type SavedStatuses, type WritingStatus } from "@/lib/client/library";
-import { discussionLabel, discussionUrl, gapLabels, trendLabels } from "@/lib/client/model";
+import { categoryLabels, discussionLabel, discussionUrl, gapLabels, trendLabels } from "@/lib/client/model";
 import { splitHighlights, type HighlightTerms } from "@/lib/client/highlight";
 import { CopyTopic } from "./copy-topic";
 import { DiscussionLink } from "./discussion-link";
 import "./feed.css";
 
-export const categoryLabels: Record<string, string> = {
-  ai: "人工智能", development: "开发技术", business: "商业创业", productivity: "效率工具",
-  technology: "科技", science: "科学", general: "综合",
-};
+export { categoryLabels };
 const gapIcons = { tutorial: BookOpen, alternative: GitCompareArrows, pain_point: TriangleAlert, deep_dive: Layers };
 const numberFormat = new Intl.NumberFormat("zh-CN");
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric", timeZone: "Asia/Shanghai" });
@@ -240,8 +237,8 @@ function SortHeading({ column, sort, onSort }: RankingControls & { column: Ranki
   </span>;
 }
 
-export function Ranking({ topics, deltas, savedStatuses, onOpen, cursor, sort, onSort }: TopicList & CursorProps & RankingControls & {
-  deltas: TopicDeltas; savedStatuses: SavedStatuses;
+export function Ranking({ topics, deltas, savedStatuses, highlights, onOpen, cursor, sort, onSort }: TopicList & CursorProps & RankingControls & {
+  deltas: TopicDeltas; savedStatuses: SavedStatuses; highlights: HighlightTerms;
 }) {
   const { limit, cursorRef, showMore } = useCursorPage(topics, cursor);
   return <div className="feed-ranking">
@@ -267,7 +264,7 @@ export function Ranking({ topics, deltas, savedStatuses, onOpen, cursor, sort, o
           <span role="cell" className="feed-rank-num">{index + 1}</span>
           <span role="cell" className="feed-rank-title">
             <button type="button" className="feed-rank-open" ref={current ? cursorRef : undefined} aria-current={current || undefined}>
-              {delta?.kind === "new" && <NewBadge />}{topic.title}
+              {delta?.kind === "new" && <NewBadge />}<HighlightedText text={topic.title} terms={highlights} />
               {status && <> <WritingStatusBadge status={status} /></>}
             </button>
             {topic.gapType && <GapBadge type={topic.gapType} />}

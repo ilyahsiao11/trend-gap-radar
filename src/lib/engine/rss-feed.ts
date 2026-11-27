@@ -1,11 +1,10 @@
 import { sources } from "../../config/sources";
 import { CACHE_TTL_MS } from "../cache";
-import { findLiteral } from "../client/literal-match";
+import { matchesSearchTerms, searchTerms } from "../client/literal-match";
 import { discussionLabel, discussionUrl, gapLabels } from "../client/model";
 import { isGoldenTopic } from "../client/opportunity";
 import { contentOutline } from "../client/outline";
 import { safeUrl } from "../client/validation";
-import { normalizeWatchword } from "../client/watchwords";
 import type { RadarSnapshot } from "../radar";
 import { escapeMarkup, radarFeedGenerator } from "../rss-format";
 import { cleanRssQuery, rssSubscriptionPath, type RssFilters } from "../rss-subscription";
@@ -65,10 +64,9 @@ function matchesSubscription(topic: TopicCluster, { gap, region }: RssFilters, t
   if (gap && topic.gapType !== gap) return false;
   if (region && topic.primaryItem.region !== region && !topic.relatedItems.some(item => item.region === region)) return false;
   if (!terms.length) return true;
-  const text = normalizeWatchword([topic.title, topic.gapReason, ...topic.keywords,
+  return matchesSearchTerms([topic.title, topic.gapReason, ...topic.keywords,
     topic.primaryItem.title, topic.primaryItem.description,
-    ...topic.relatedItems.flatMap(item => [item.title, item.description])].join(" ")).toLowerCase();
-  return terms.every(term => findLiteral(text, term, false) >= 0);
+    ...topic.relatedItems.flatMap(item => [item.title, item.description])], terms);
 }
 
 export function renderRssFeed(snapshot: Pick<RadarSnapshot, "topics" | "fetchedAt">,
@@ -78,7 +76,7 @@ export function renderRssFeed(snapshot: Pick<RadarSnapshot, "topics" | "fetchedA
   const q = cleanRssQuery(filters.q);
   const site = new URL("/", siteUrl);
   const self = new URL(rssSubscriptionPath(filters), site);
-  const terms = normalizeWatchword(q ?? "").toLowerCase().split(" ").filter(Boolean);
+  const terms = searchTerms(q ?? "");
   const timestamp = Date.parse(snapshot.fetchedAt);
   const fetchedAt = Number.isFinite(timestamp) ? timestamp : 0;
   const topics = snapshot.topics.filter(topic => safeUrl(topic.primaryItem.url)

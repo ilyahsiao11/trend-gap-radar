@@ -3,6 +3,8 @@ import { summarizeTopic } from "../engine/summary";
 import { digestTopic, rankGaps, renderDigest, type DailyDigest, type DigestTopic } from "../engine/reports";
 import { HIGH_GAP_SCORE } from "../engine/gaps";
 import { isGoldenTopic } from "./opportunity";
+import { categoryLabels } from "./model";
+import { matchesSearchTerms, normalizeSearchText, searchTerms } from "./literal-match";
 import type { TopicDeltas } from "./deltas";
 import type { SavedStatuses } from "./library";
 
@@ -99,20 +101,19 @@ export function projectTopics(topics: TopicCluster[], sources: SourceId[], now: 
     .sort(compareDefaultRank);
 }
 
-const normalize = (text: string) => text.normalize("NFKC").trim().toLowerCase();
-
 export function filterTopics(topics: TopicCluster[], mode: QuickFilter, query: string, keyword: string) {
-  const terms = normalize(query).split(/\s+/).filter(Boolean);
-  const selectedTerm = normalize(keyword);
+  const terms = searchTerms(query);
+  const selectedTerm = normalizeSearchText(keyword);
   return topics.filter(topic => {
     if (mode === "gap" && !topic.gapType) return false;
     const items = [topic.primaryItem, ...topic.relatedItems];
     if ((mode === "overseas" || mode === "cn") && !items.some(item => item.region === mode)) return false;
     if (selectedTerm && !topic.keywords.includes(selectedTerm)) return false;
     if (!terms.length) return true;
-    const text = normalize([topic.category, ...topic.keywords, ...items.flatMap(item =>
-      [item.title, item.description, ...item.tags])].join(" "));
-    return terms.every(term => text.includes(term));
+    return matchesSearchTerms([
+      topic.title, topic.gapReason, topic.category, categoryLabels[topic.category] ?? "", ...topic.keywords,
+      ...items.flatMap(item => [item.title, item.description, ...item.tags]),
+    ], terms);
   });
 }
 

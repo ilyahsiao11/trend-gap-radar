@@ -6,7 +6,7 @@
 .digest-dates button[aria-current] { border-bottom-color: var(--accent); background: var(--accent-soft); }
 .digest-dates button[aria-current] time { color: var(--accent); }
 .digest-day-head, .digest-day-head p, .digest-copy, .digest-lead-label, .digest-lead-meta, .digest-entry-meta { display: flex; align-items: center; gap: 8px; }
-.digest-day-head { justify-content: space-between; flex-wrap: wrap; padding-block: 16px 10px; }
+.digest-day-head { justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-block: 16px 10px; }
 .digest-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .rss-manual { flex-basis: 100%; display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
 .rss-manual input { width: 100%; min-width: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--text); }
@@ -46,6 +46,9 @@
 .digest-manual { display: grid; gap: 8px; margin: 0 0 14px; }
 .digest-manual textarea { padding: 10px; background: var(--card); border: 1px solid var(--line); color: var(--text); border-radius: 4px; }
 @media (max-width: 560px) {
+  .digest-actions { display: grid; flex-basis: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .digest-actions .digest-copy { justify-content: center; }
+  .digest-actions .rss-manual { grid-column: 1 / -1; }
   .digest-groups { gap: 14px; margin-top: 16px; }
   .digest-lead { padding: 16px; }
   .digest-lead + .digest-save { inset-inline-end: 12px; bottom: 16px; }

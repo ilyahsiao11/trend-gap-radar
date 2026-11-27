@@ -48,6 +48,42 @@ describe("source and feed filters", () => {
   });
 });
 
+describe("featured and ranking text search", () => {
+  const topic = {
+    ...shared, title: "Ｃｌａｕｄｅ workspace", gapReason: "复盘 agent 的费用", keywords: ["MCP"],
+    category: "development", primaryItem: {
+      ...primary, title: "Dispatch queues", description: "用 C++ 构建 [worker]", tags: ["runtime"],
+    },
+    relatedItems: [{ ...related, title: "多进程队列", description: "排队延迟飙升" }],
+  };
+
+  it.each([
+    ["title and gap reason", "claude agent"],
+    ["full-width text and ideographic spaces", "Ｃｌａｕｄｅ　ａｇｅｎｔ"],
+    ["primary summary and literal punctuation", "ｃ＋＋ [WORKER]"],
+    ["keyword and primary title", "mcp DISPATCH"],
+    ["related title and summary", "延迟\n多进程"],
+    ["English category and tag", "development runtime"],
+    ["visible Chinese category label", "开发技术 ＭＣＰ"],
+  ])("matches all terms across %s", (_label, query) => {
+    expect(filterTopics([solo, topic], "all", query, "")).toEqual([topic]);
+  });
+
+  it("requires every term in a single topic and its discussions", () => {
+    expect(filterTopics([topic, solo], "all", "claude Docker", "")).toEqual([]);
+  });
+
+  it("treats regex metacharacters as plain text even when other terms match", () => {
+    expect(filterTopics([topic], "all", "claude .*", "")).toEqual([]);
+  });
+
+  it("searches only discussions visible after source projection", () => {
+    const projected = projectTopics([topic], ["hackernews"], now);
+    expect(filterTopics(projected, "all", "dispatch 多进程", "")).toEqual([]);
+    expect(filterTopics(projected, "all", "dispatch c++", "")).toEqual(projected);
+  });
+});
+
 describe("hide published topics", () => {
   const unsaved = { ...shared, id: "unsaved" };
   const draft = { ...solo, id: "draft" };

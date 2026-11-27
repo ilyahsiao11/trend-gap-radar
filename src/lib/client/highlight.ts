@@ -1,6 +1,6 @@
 import { keywordAliasRanges } from "../engine/keywords";
-import { findLiteral } from "./literal-match";
-import { normalizeWatchword, type WatchFilter } from "./watchwords";
+import { findLiteral, normalizeSearchText, searchTerms } from "./literal-match";
+import type { WatchFilter } from "./watchwords";
 
 export interface HighlightTerms {
   literals: ReadonlyMap<string, boolean>;
@@ -11,34 +11,49 @@ export function highlightTerms(query: string, keyword: string, selection: WatchF
   const selected = selection === "any" ? watchwords : selection ? [selection.word] : [];
   const literals = new Map<string, boolean>();
   for (const word of [...selected, keyword]) {
-    const value = normalizeWatchword(word).toLowerCase();
+    const value = normalizeSearchText(word);
     if (value) literals.set(value, true);
   }
   // Free text uses the same substring semantics as the search box.
-  for (const term of normalizeWatchword(query).toLowerCase().split(" ")) {
-    if (term) literals.set(term, false);
-  }
-  return { literals, keyword: normalizeWatchword(keyword).toLowerCase() };
+  for (const term of searchTerms(query)) literals.set(term, false);
+  return { literals, keyword: normalizeSearchText(keyword) };
 }
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-// NFKC can expand a ligature or combine an accent. Store original grapheme offsets
-// so the rendered text keeps its spelling, marks, emoji, and original whitespace.
+// NFKC can split one original grapheme (ﬃ → ffi) or combine several (ㄱㅏ → 가).
+// Both forms have the same decomposed length, letting matches retain their source spans.
 function indexedText(text: string) {
+  const compatible = text.normalize("NFKC");
+  const origins: { start: number; end: number }[] = [];
+  if (compatible !== text) {
+    for (const { segment, index } of graphemes.segment(text)) {
+      const origin = { start: index, end: index + segment.length };
+      const length = segment.normalize("NFKD").length;
+      for (let i = 0; i < length; i++) origins.push(origin);
+    }
+  }
+
   let normalized = "";
+  let decomposedOffset = 0;
   const starts: number[] = [];
   const ends: number[] = [];
-  for (const { segment, index } of graphemes.segment(text)) {
-    const value = segment.normalize("NFKC").replace(/\s+/gu, " ");
-    const end = index + segment.length;
+  for (const { segment, index } of graphemes.segment(compatible)) {
+    let start = index;
+    let end = index + segment.length;
+    if (origins.length) {
+      start = origins[decomposedOffset].start;
+      decomposedOffset += segment.normalize("NFD").length;
+      end = origins[decomposedOffset - 1].end;
+    }
+    const value = segment.replace(/\s+/gu, " ");
     if (value === " " && normalized.endsWith(" ")) {
       ends[ends.length - 1] = end;
       continue;
     }
     normalized += value;
     for (let i = 0; i < value.toLowerCase().length; i++) {
-      starts.push(index);
+      starts.push(start);
       ends.push(end);
     }
   }
@@ -64,7 +79,7 @@ export function splitHighlights(text: string, terms: HighlightTerms): { text: st
   const merged: typeof ranges = [];
   for (const range of ranges.sort((a, b) => a.start - b.start)) {
     const last = merged.at(-1);
-    if (last && range.start <= last.end) last.end = Math.max(last.end, range.end);
+    if (last && range.start < last.end) last.end = Math.max(last.end, range.end);
     else merged.push(range);
   }
   const parts: { text: string; matched: boolean }[] = [];

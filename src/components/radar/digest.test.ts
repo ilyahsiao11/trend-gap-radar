@@ -22,6 +22,17 @@ function renderEdition(savedStatuses: SavedStatuses, selectedGap: GapType | null
 }
 
 describe("digest reading and saving controls", () => {
+  it("offers the short brief alongside the full edition for a filtered date", () => {
+    const html = renderEdition(new Map(), "tutorial");
+    const toolbar = html.match(/<div class="digest-actions">([\s\S]*?)<\/div>/)?.[1] ?? "";
+    expect(toolbar.match(/<button /g)).toHaveLength(4);
+    expect(toolbar).toContain('aria-label="复制速报"');
+    expect(toolbar).toContain('aria-label="复制 Markdown"');
+    for (const label of ["复制速报", "复制 Markdown", "下载 .md", "RSS 订阅"]) {
+      expect(toolbar).toContain(label);
+    }
+  });
+
   it("uses the default RSS subscription until a gap is selected", () => {
     expect(renderEdition(new Map())).toContain('value="/api/rss"');
     expect(renderEdition(new Map(), "tutorial")).toContain('value="/api/rss?gap=tutorial"');

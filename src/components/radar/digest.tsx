@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Bookmark, BookmarkCheck, CalendarDays, Check, ChevronRight, Copy, Download, FileText, TrendingUp } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Bookmark, BookmarkCheck, CalendarDays, Check, ChevronRight, Copy, Download, FileText, Newspaper, TrendingUp } from "lucide-react";
 import type { DailyDigest, DigestTopic } from "@/lib/engine/reports";
 import { copyText } from "@/lib/client/clipboard";
-import { countSavedDigestTopics, digestExport, digestOverview } from "@/lib/client/digest";
+import { countSavedDigestTopics, digestExport, digestOverview, digestSocialBrief } from "@/lib/client/digest";
 import { downloadMarkdown } from "@/lib/client/download";
 import { projectDigest } from "@/lib/client/filters";
 import { gapTypes } from "@/lib/client/gap-distribution";
@@ -59,21 +59,30 @@ function DigestCard({ entry, date, gapType, lead = false, status, onOpen, onSave
   </article>;
 }
 
+type CopyFormat = "brief" | "markdown";
+
 function DigestDay({ report, filtered, savedStatuses, onOpen, onSave, onReset, selectedGap, onGapChange }: {
   report: DailyDigest; filtered: boolean;
 } & Pick<DigestProps, "savedStatuses" | "onOpen" | "onSave" | "onReset" | "selectedGap" | "onGapChange">) {
-  const [lastCopy, setLastCopy] = useState<{ markdown: string; state: "copied" | "manual" } | null>(null);
+  const [lastCopy, setLastCopy] = useState<{ format: CopyFormat; text: string; state: "copied" | "manual" } | null>(null);
+  const copyAttempt = useRef(0);
   const [collapsed, setCollapsed] = useState<GapType[]>([]);
   const visibleTypes = selectedGap ? [selectedGap] : gapTypes;
   const { filename, markdown } = digestExport(report, selectedGap);
+  const brief = useMemo(() => digestSocialBrief(report, selectedGap), [report, selectedGap]);
   const overview = digestOverview(report);
-  const copyState = lastCopy?.markdown === markdown ? lastCopy.state : "ready";
-  async function copy() {
+  const feedback = lastCopy && lastCopy.text === (lastCopy.format === "brief" ? brief : markdown) ? lastCopy : null;
+  const copied = feedback?.state === "copied" ? feedback.format : null;
+  const briefLabel = copied === "brief" ? "已复制速报" : "复制速报";
+  const markdownLabel = copied === "markdown" ? "已复制 Markdown" : "复制 Markdown";
+  async function copy(format: CopyFormat) {
+    const attempt = ++copyAttempt.current;
+    const text = format === "brief" ? brief : markdown;
     try {
-      await copyText(markdown);
-      setLastCopy({ markdown, state: "copied" });
+      await copyText(text);
+      if (attempt === copyAttempt.current) setLastCopy({ format, text, state: "copied" });
     } catch {
-      setLastCopy({ markdown, state: "manual" });
+      if (attempt === copyAttempt.current) setLastCopy({ format, text, state: "manual" });
     }
   }
 
@@ -84,9 +93,14 @@ function DigestDay({ report, filtered, savedStatuses, onOpen, onSave, onReset, s
       <div className="digest-day-head">
         <p><CalendarDays size={16} aria-hidden="true" /><time dateTime={report.date}>{report.date}</time></p>
         <div className="digest-actions">
-          <button type="button" className="digest-copy" onClick={copy}>
-            {copyState === "copied" ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-            <span role="status">{copyState === "copied" ? "已复制 Markdown" : "复制 Markdown"}</span>
+          <button type="button" className="digest-copy" aria-label={briefLabel}
+            title="复制头号趋势和当前筛选下的前三条缺口" onClick={() => copy("brief")}>
+            {copied === "brief" ? <Check size={15} aria-hidden="true" /> : <Newspaper size={15} aria-hidden="true" />}
+            <span role="status">{briefLabel}</span>
+          </button>
+          <button type="button" className="digest-copy" aria-label={markdownLabel} onClick={() => copy("markdown")}>
+            {copied === "markdown" ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+            <span role="status">{markdownLabel}</span>
           </button>
           <button type="button" className="digest-copy" aria-label="下载日报 .md" title={filename}
             onClick={() => downloadMarkdown(filename, markdown)}>
@@ -100,8 +114,9 @@ function DigestDay({ report, filtered, savedStatuses, onOpen, onSave, onReset, s
         <div><dt>黄金选题</dt><dd>{overview.golden}</dd></div>
         <div><dt>涉及平台</dt><dd>{overview.platforms}</dd></div>
       </dl>
-      {copyState === "manual" && <label className="digest-manual">请选择并复制日报 Markdown
-        <textarea readOnly value={markdown} rows={6} onFocus={event => event.target.select()} />
+      {feedback?.state === "manual" && <label className="digest-manual">
+        {feedback.format === "brief" ? "请选择并复制速报" : "请选择并复制日报 Markdown"}
+        <textarea readOnly value={feedback.text} rows={6} onFocus={event => event.target.select()} />
       </label>}
       <div data-visualization-slot="distribution" className="digest-distribution">
         <GapDistribution title="当日入选缺口分布"

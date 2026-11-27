@@ -377,7 +377,7 @@ export function RadarWorkspace() {
                 navigate("digest");
               }}>查看最近日报</a>}</section> :
             onFeed ? <Feed topics={orderedTopics} deltas={deltas} cursor={cursor} highlights={highlights} savedStatuses={savedStatuses} onOpen={setDetail} onSave={save}/> :
-              <Ranking topics={orderedTopics} deltas={deltas} cursor={cursor} savedStatuses={savedStatuses} sort={rankSort} onSort={changeRankSort} onOpen={setDetail}/>}
+              <Ranking topics={orderedTopics} deltas={deltas} cursor={cursor} highlights={highlights} savedStatuses={savedStatuses} sort={rankSort} onSort={changeRankSort} onOpen={setDetail}/>}
         </div>
         {onFeed && <div className="right-column" data-expanded={railOpen}>
           <button type="button" className="mobile-rail-toggle" aria-expanded={railOpen} aria-controls="radar-insights" onClick={()=>setRailOpen(value=>!value)}>

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderDigest, type DigestTopic } from "../engine/reports";
-import { countSavedDigestTopics, digestExport, digestOverview } from "./digest";
+import { countSavedDigestTopics, digestExport, digestOverview, digestSocialBrief } from "./digest";
 import { downloadMarkdown } from "./download";
 import { projectDigest } from "./filters";
 import type { SavedStatuses } from "./library";
@@ -99,5 +99,103 @@ describe("Markdown file download", () => {
     expect(link.remove).toHaveBeenCalledOnce();
     vi.runAllTimers();
     expect(revoke).toHaveBeenCalledWith("blob:edition");
+  });
+});
+
+describe("plain-text daily social brief", () => {
+  const noGaps = { tutorial: [], alternative: [], pain_point: [], deep_dive: [] };
+
+  it("uses the archive date, keeps the headliner and gives each pick a single editorial angle", () => {
+    expect(digestSocialBrief(report, "pain_point")).toBe([
+      "选题速报 · 2026-11-25",
+      "头号趋势 · 归档头号",
+      "",
+      "精选缺口 · 痛点吐槽",
+      "1）痛点吐槽 · 归档头号",
+      "切入点 · 核对价格变化",
+      "",
+      "来源 · 2 个平台（Hacker News、V2EX）",
+    ].join("\n"));
+  });
+
+  it("selects the three strongest gaps across groups and counts only the sources of included stories", () => {
+    const edition = renderDigest(date, lead, {
+      ...report.topGaps,
+      alternative: [{ ...tutorial, id: "switch", title: "比较方案", gapScore: 80, sourceIds: ["sspai"] }],
+      deep_dive: [{ ...tutorial, id: "skip", title: "未入选", gapScore: 62, sourceIds: ["reddit"] }],
+    });
+    const brief = digestSocialBrief(edition);
+    expect(brief.split("\n").filter(line => /^\d）/u.test(line))).toEqual([
+      "1）求教程 · 部署教程", "2）求平替对比 · 比较方案", "3）痛点吐槽 · 归档头号",
+    ]);
+    expect(brief).not.toContain("未入选");
+    expect(brief.split("\n").at(-1)).toBe("来源 · 4 个平台（Hacker News、V2EX、Dev.to、少数派）");
+  });
+
+  it("keeps the higher-scoring copy of an archived ID classified in two groups", () => {
+    const duplicate = { ...tutorial, title: "迁移方案", gapScore: 95, gapReason: "对照迁移耗时" };
+    const brief = digestSocialBrief(renderDigest(date, null, { ...noGaps, tutorial: [tutorial], alternative: [duplicate] }));
+    expect(brief).toContain("1）求平替对比 · 迁移方案\n切入点 · 对照迁移耗时");
+    expect(brief).not.toContain("部署教程");
+    expect(brief).not.toContain("2）");
+  });
+
+  it("uses velocity to break a gap-score tie even when archive order differs", () => {
+    const tied = { ...tutorial, id: "fast", title: "升温教程", velocityScore: 90 };
+    const brief = digestSocialBrief(renderDigest(date, null, { ...noGaps, tutorial: [tutorial, tied] }));
+    expect(brief).toContain("1）求教程 · 升温教程");
+    expect(brief).toContain("2）求教程 · 部署教程");
+  });
+
+  it("uses only the already projected source selection", () => {
+    const brief = digestSocialBrief(projectDigest(report, ["devto"]));
+    expect(brief).toContain("头号趋势 · 暂无");
+    expect(brief).toContain("部署教程");
+    expect(brief).not.toContain("归档头号");
+    expect(brief.split("\n").at(-1)).toBe("来源 · 1 个平台（Dev.to）");
+  });
+
+  it("keeps the headliner when the selected gap is empty", () => {
+    const brief = digestSocialBrief(report, "deep_dive");
+    expect(brief).toContain("精选缺口 · 深度科普\n当前范围暂无入选缺口。");
+    expect(brief).not.toContain("切入点");
+    expect(brief.split("\n").at(-1)).toBe("来源 · 2 个平台（Hacker News、V2EX）");
+  });
+
+  it("describes an empty archive without inventing a lead or platform", () => {
+    const brief = digestSocialBrief(renderDigest(date, null, noGaps));
+    expect(brief).toContain("头号趋势 · 暂无");
+    expect(brief).toContain("当前范围暂无入选缺口。");
+    expect(brief.endsWith("来源 · 0 个平台")).toBe(true);
+  });
+
+  it("collapses line breaks and preserves multilingual spelling and technical punctuation", () => {
+    const item = { ...tutorial, title: "　Ｃ＋＋\r\nक्षेत्र　👩🏽‍💻\tCafé  ", gapReason: "\n检验\tGC & ABI\u2028边界\n" };
+    const brief = digestSocialBrief(renderDigest(date, item, { ...noGaps, tutorial: [item] }));
+    expect(brief).toContain("头号趋势 · Ｃ＋＋ क्षेत्र 👩🏽‍💻 Café");
+    expect(brief).toContain("1）求教程 · Ｃ＋＋ क्षेत्र 👩🏽‍💻 Café\n切入点 · 检验 GC & ABI 边界");
+  });
+
+  it("keeps the reporting step when a classifier pitch first repeats a long title", () => {
+    const title = "Your Second Brain Is Full of Notes You'll Never Read Again";
+    const action = "准备一份最小样例，把每一步的操作和预期结果并排列出，让读者能自己验证。";
+    const item = { ...tutorial, title, gapReason: `把「${title}」整理成上手教程。${action} 2 个平台有相近的讨论。` };
+    const brief = digestSocialBrief(renderDigest(date, null, { ...noGaps, tutorial: [item] }));
+    expect(brief).toContain(`切入点 · ${action}\n`);
+    expect(brief).not.toContain("整理成上手教程");
+  });
+
+  it("abbreviates long lines without splitting emoji sequences or combining accents", () => {
+    const item = { ...tutorial, title: "👩🏽‍💻".repeat(61), gapReason: "e\u0301".repeat(61) };
+    const brief = digestSocialBrief(renderDigest(date, item, { ...noGaps, tutorial: [item] }));
+    expect(brief).toContain(`头号趋势 · ${"👩🏽‍💻".repeat(59)}…\n`);
+    expect(brief).toContain(`1）求教程 · ${"👩🏽‍💻".repeat(47)}…\n`);
+    expect(brief).toContain(`切入点 · ${"e\u0301".repeat(59)}…\n`);
+  });
+
+  it("keeps a headline exactly at its grapheme limit and offers a concrete angle for legacy empty reasons", () => {
+    const item = { ...gap, title: "🚀".repeat(48), gapReason: " \n " };
+    const brief = digestSocialBrief(renderDigest(date, null, { ...noGaps, pain_point: [item] }));
+    expect(brief).toContain(`痛点吐槽 · ${item.title}\n切入点 · 复现用户遇到的问题，再实测一种规避办法。`);
   });
 });

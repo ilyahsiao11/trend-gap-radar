@@ -33,6 +33,10 @@ export function discussionUrl(item: SourceItem) {
 export const gapLabels: Record<GapType, string> = {
   tutorial: "求教程", alternative: "求平替对比", pain_point: "痛点吐槽", deep_dive: "深度科普",
 };
+export const categoryLabels: Record<string, string> = {
+  ai: "人工智能", development: "开发技术", business: "商业创业", productivity: "效率工具",
+  technology: "科技", science: "科学", general: "综合",
+};
 export const trendLabels: Record<TrendStatus, string> = {
   surging: "飙升", rising: "上升", steady: "平稳", cooling: "回落",
 };

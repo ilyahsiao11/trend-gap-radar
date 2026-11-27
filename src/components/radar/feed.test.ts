@@ -15,9 +15,10 @@ it("shows the saved topic's status in both lists and leaves a matching unsaved t
   }], 0);
 
   for (const id of ["saved", "unsaved"]) {
-    const common = { topics: [{ ...topic, id }], deltas: new Map(), savedStatuses, cursor: null, onOpen: vi.fn() };
+    const common = { topics: [{ ...topic, id }], deltas: new Map(), savedStatuses, cursor: null,
+      highlights: highlightTerms("", "", null, []), onOpen: vi.fn() };
     const feed = renderToStaticMarkup(createElement(Feed, {
-      ...common, highlights: highlightTerms("", "", null, []), onSave: vi.fn(),
+      ...common, onSave: vi.fn(),
     }));
     const ranking = renderToStaticMarkup(createElement(Ranking, {
       ...common, sort: defaultRankingSort, onSort: vi.fn(),
@@ -28,4 +29,19 @@ it("shows the saved topic's status in both lists and leaves a matching unsaved t
     expect(ranking.includes('class="writing-status-badge"')).toBe(saved);
     expect(ranking.includes(">起稿中</span>")).toBe(saved);
   }
+});
+
+it.each(["claude agent", "Ｃｌａｕｄｅ　ａｇｅｎｔ"])("marks title and summary terms under the list query %s", query => {
+  const topic = summarizeTopic("found", [{
+    id: "post", source: "devto", region: "overseas", publishedAt: null, url: "https://example.org/post",
+    title: "Claude & agent", description: "让 ＡＧＥＮＴ 调用 Ｃｌａｕｄｅ。", tags: [], points: 0, comments: 0,
+  }], 0);
+  const common = { topics: [topic], deltas: new Map(), savedStatuses: new Map(), cursor: null,
+    highlights: highlightTerms(query, "", null, []), onOpen: vi.fn() };
+  const marks = (html: string) => Array.from(html.matchAll(/<mark class="radar-highlight">([^<]*)<\/mark>/g), match => match[1]);
+  const feed = renderToStaticMarkup(createElement(Feed, { ...common, onSave: vi.fn() }));
+  const ranking = renderToStaticMarkup(createElement(Ranking, { ...common, sort: defaultRankingSort, onSort: vi.fn() }));
+
+  expect(marks(feed)).toEqual(["Claude", "agent", "ＡＧＥＮＴ", "Ｃｌａｕｄｅ"]);
+  expect(marks(ranking)).toEqual(["Claude", "agent"]);
 });

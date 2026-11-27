@@ -176,9 +176,9 @@ function emptyGaps(): DailyDigest["topGaps"] {
   return { tutorial: [], alternative: [], pain_point: [], deep_dive: [] };
 }
 
-export function rankGaps(topics: DigestTopic[]) {
+export function rankGaps<T extends DigestTopic>(topics: readonly T[]) {
   const byScore = [...topics].sort((a, b) => b.gapScore - a.gapScore || byVelocity(a, b));
-  const distinct = new Map<string, DigestTopic>();
+  const distinct = new Map<string, T>();
   for (const topic of byScore) {
     if (!distinct.has(topic.id)) distinct.set(topic.id, topic);
     if (distinct.size === 3) break;

@@ -18,6 +18,29 @@ describe("featured text highlights", () => {
     expect(marked("NAS / ＮＡＳＡ / claudeCode", "nas ＣＯＤＥ")).toEqual(["NAS", "ＮＡＳ", "Code"]);
   });
 
+  it.each(["claude agent", "Ｃｌａｕｄｅ　ａｇｅｎｔ"])("marks all search tokens and repetitions for %s", query => {
+    expect(marked("AGENT / Claude 与 Ａｇｅｎｔ", query)).toEqual(["AGENT", "Claude", "Ａｇｅｎｔ"]);
+  });
+
+  it("keeps adjacent search hits distinct, including Latin terms next to Chinese text", () => {
+    expect(marked("使用ClaudeAgent开发", "ＡＧＥＮＴ　开发 claude"))
+      .toEqual(["Claude", "Agent", "开发"]);
+  });
+
+  it("maps case expansion and an emoji sequence back to their original graphemes", () => {
+    expect(marked("İstanbul 👩🏽‍💻 Agents", "i\u0307stan 👩 agENT"))
+      .toEqual(["İstan", "👩🏽‍💻", "Agent"]);
+  });
+
+  it("marks matches composed across compatibility graphemes using the original span", () => {
+    expect(marked("ㄱㅏ 開發 agent", "가 AGENT")).toEqual(["ㄱㅏ", "agent"]);
+  });
+
+  it("keeps free-text substring matching when a duplicate term is also a whole-word watchword", () => {
+    expect(marked("Agentic 开发与 agent CLI", "ＡＧＥＮＴ agent", "", { word: "Agent" }))
+      .toEqual(["Agent", "agent"]);
+  });
+
   it("keeps original graphemes and multi-space phrases when normalized offsets differ", () => {
     const text = "🚀 cafe\u0301 Ｃｌａｕｄｅ\u3000 Code and oﬃce";
     expect(marked(text, "CAFÉ ffi", "", { word: "Claude Code" }))

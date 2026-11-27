@@ -1,5 +1,19 @@
 const asciiAlphanumeric = /[a-z0-9]/u;
 
+export function normalizeSearchText(text: string) {
+  return text.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
+}
+
+export function searchTerms(query: string): string[] {
+  const normalized = normalizeSearchText(query);
+  return normalized ? [...new Set(normalized.split(" "))] : [];
+}
+
+export function matchesSearchTerms(fields: readonly string[], terms: readonly string[]) {
+  const text = normalizeSearchText(fields.join(" "));
+  return terms.every(term => findLiteral(text, term, false) >= 0);
+}
+
 /** Offsets in normalized, lower-case text. Chinese and punctuation can adjoin a Latin term. */
 export function findLiteral(text: string, term: string, wholeWord: boolean, from = 0): number {
   if (!term) return -1;
