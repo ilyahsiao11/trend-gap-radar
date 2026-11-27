@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Bookmark, BookmarkCheck, CalendarDays, Check, ChevronRight, Copy, Download, FileText, Newspaper, TrendingUp } from "lucide-react";
 import type { DailyDigest, DigestTopic } from "@/lib/engine/reports";
 import { copyText } from "@/lib/client/clipboard";
-import { countSavedDigestTopics, digestExport, digestGroupAction, digestOverview, digestSocialBrief } from "@/lib/client/digest";
+import { countSavedDigestTopics, digestDetailTopic, digestExport, digestGroupAction, digestOverview, digestReadingSequence, digestSocialBrief } from "@/lib/client/digest";
 import { downloadMarkdown } from "@/lib/client/download";
 import { projectDigest } from "@/lib/client/filters";
 import { sources } from "@/config/sources";
@@ -27,22 +27,17 @@ interface DigestProps {
   fetchedAt?: string;
   enabled: SourceId[];
   savedEntries: readonly LibraryEntry[];
-  onOpen: (topic: IdeaTopic) => void;
+  onOpen: (topic: IdeaTopic, sequence: IdeaTopic[]) => void;
   onSave: (topic: IdeaTopic) => void;
   onReset: () => void;
   selectedGap: GapType | null;
   onGapChange: (type: GapType | null) => void;
 }
 
-function archiveDetail(entry: DigestTopic, date: string, gapType: GapType | null): IdeaTopic {
-  if (entry.snapshot) return entry.snapshot.topic;
-  return { ...entry, archived: true, date, gapType };
-}
-
-function DigestCard({ entry, date, gapType, lead = false, saved, onOpen, onSave }: {
-  entry: DigestTopic; date: string; gapType: GapType | null; lead?: boolean; saved?: LibraryEntry;
-} & Pick<DigestProps, "onOpen" | "onSave">) {
-  const topic = archiveDetail(entry, date, gapType);
+function DigestCard({ entry, topic, lead = false, saved, onOpen, onSave }: {
+  entry: DigestTopic; topic: IdeaTopic; lead?: boolean; saved?: LibraryEntry;
+  onOpen: (topic: IdeaTopic) => void;
+} & Pick<DigestProps, "onSave">) {
   const resonance = entry.snapshot?.topic.resonance;
   const status = saved?.status;
   const SaveIcon = status ? BookmarkCheck : Bookmark;
@@ -51,7 +46,7 @@ function DigestCard({ entry, date, gapType, lead = false, saved, onOpen, onSave 
     onClick={event => {
       if (!(event.target as Element).closest("button") && !window.getSelection()?.toString()) onOpen(topic);
     }}>
-    <button type="button" className={lead ? "digest-lead" : "digest-pick"} onClick={() => onOpen(topic)}>
+    <button type="button" className={lead ? "digest-lead" : "digest-pick"} data-reader-trigger onClick={() => onOpen(topic)}>
       {lead && <span className="digest-lead-label"><TrendingUp size={16} aria-hidden="true" />当日头号趋势</span>}
       <strong>{entry.title}</strong>
       {!lead && <span className="digest-pitch">{entry.gapReason}</span>}
@@ -107,7 +102,10 @@ function DigestDay({ report, filtered, subscription, savedById, onOpen, onSave, 
   }
 
   const top = report.topTrend;
-  const trendGap = gapTypes.find(type => report.topGaps[type].some(entry => entry.id === top?.id)) ?? null;
+  function openCard(topic: IdeaTopic) {
+    const expandedGroups = visibleTypes.filter(type => !collapsed.includes(type));
+    onOpen(topic, digestReadingSequence(report, expandedGroups, topic));
+  }
   return (
     <>
       <div className="digest-day-head">
@@ -147,8 +145,8 @@ function DigestDay({ report, filtered, subscription, savedById, onOpen, onSave, 
           }} />
       </div>
       {top ? (
-        <DigestCard entry={top} date={report.date} gapType={trendGap} lead saved={savedById.get(top.id)}
-          onOpen={onOpen} onSave={onSave} />
+        <DigestCard entry={top} topic={digestDetailTopic(report, top)} lead saved={savedById.get(top.id)}
+          onOpen={openCard} onSave={onSave} />
       ) : <p className="digest-unavailable">当前信源下没有当日头号趋势。</p>}
       {!top && !overview.gaps && filtered && <button className="digest-reset" onClick={onReset}>重置筛选</button>}
       <div className="digest-groups-head">
@@ -171,8 +169,8 @@ function DigestDay({ report, filtered, subscription, savedById, onOpen, onSave, 
             </button></h3>
             <div id={panelId} hidden={!expanded}>
               {entries.length ? entries.map(entry => (
-                <DigestCard key={entry.id} entry={entry} date={report.date} gapType={type} saved={savedById.get(entry.id)}
-                  onOpen={onOpen} onSave={onSave} />
+                <DigestCard key={entry.id} entry={entry} topic={digestDetailTopic(report, entry, type)} saved={savedById.get(entry.id)}
+                  onOpen={openCard} onSave={onSave} />
               )) : <p className="digest-group-empty">当日暂无此类选题。</p>}
             </div>
           </section>;

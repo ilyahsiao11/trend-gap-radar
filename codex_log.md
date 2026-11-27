@@ -976,3 +976,24 @@
   - Benchmark confirmed `/api/radar?refresh=1` median cold refresh time dropped **54.8%** (`5.108s → 2.311s`) with all 20 hanging Reddit fallback sub-requests cleanly aborted via `AbortSignal`.
   - Visually inspected `/tmp/trendgap-round41-qa/desktop-light-source-filter.png` and `mobile-dark-source-filter.png`: `选题库` cards display explicit source names (`V2EX 等 3 个平台`, `稀土掘金`), and the dynamic `来源平台` dropdown aligns cleanly on both desktop and 390px mobile.
 - **Git Commit**: Committing Round 41 and restarting local preview server before dispatching Round 42.
+
+---
+
+## Round 42: Unified Detail Drawer Sequence Navigation (`‹ k / N ›` & `[` / `]`) Across Daily Digest & Topic Vault
+
+- **Dispatched At**: 2026-11-28 04:27 CST
+- **Queued Message ID**: `01a21eb1-4645-7412-9357-5c90ce4658ee`
+- **Baseline Rollout Lines**: 14085
+- **Directive Summary** (dispatched in Chinese):
+  1. Wire `缺口日报` visible items (deduplicated top-story + gap groups in display order) into Detail Drawer `‹ k / N ›` sequence navigation (`[`/`]`, `s`, `c`, `o`).
+  2. Wire `选题库` filtered & sorted visible entries into Detail Drawer `‹ k / N ›` sequence navigation, safely handling unbookmarking (`s`) or status changes that remove the current item from the active filter subset.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 42 Verification & Visual Review
+- **Completed At**: 2026-11-28 04:34 CST (Rollout line 14320, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (47/47 files, **1,058/1,058 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round42-qa/desktop-light-digest-reader.png` and `mobile-dark-library-unsaved.png`:
+    - All 4 tabs (`精选`, `飙升榜`, `缺口日报`, `选题库`) + Top 5 now share unified `‹ k / N ›` + `[` / `]` / `s` / `c` / `o` Detail Drawer sequence navigation, safely surviving unbookmarking and status changes inside `选题库` with smart focus restoration.
+- **Git Commit**: Committing Round 42 and restarting local preview server before dispatching Round 43.

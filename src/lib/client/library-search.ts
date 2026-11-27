@@ -17,6 +17,10 @@ export function libraryEntriesFrom(entries: readonly LibraryEntry[], source: Sou
   return source ? entries.filter(({ topic }) => topic.sourceIds.includes(source)) : entries;
 }
 
+export function libraryReadingSequence(displayed: readonly LibraryEntry[]) {
+  return displayed.map(entry => entry.topic);
+}
+
 export function librarySourceOptions(entries: readonly LibraryEntry[]) {
   const counts = new Map<SourceId, number>();
   for (const { topic } of entries) {

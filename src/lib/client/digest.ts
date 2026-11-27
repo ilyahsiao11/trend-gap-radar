@@ -2,7 +2,7 @@ import { sources } from "../../config/sources";
 import { digestMarkdown, rankGaps, type DailyDigest, type DigestTopic } from "../engine/reports";
 import type { GapType } from "../types";
 import { gapTypes } from "./gap-distribution";
-import { gapLabels } from "./model";
+import { gapLabels, type IdeaTopic } from "./model";
 export { digestOverview } from "../engine/reports";
 
 export function countSavedDigestTopics(group: readonly DigestTopic[], saved: Pick<ReadonlySet<string>, "has">) {
@@ -19,6 +19,25 @@ export function digestGroupAction(visible: readonly GapType[], collapsed: readon
   return visible.some(type => !collapsed.includes(type))
     ? { label: "全部收起", nextCollapsed: [...outside, ...visible] }
     : { label: "全部展开", nextCollapsed: outside };
+}
+
+export function digestDetailTopic(report: DailyDigest, entry: DigestTopic, group?: GapType): IdeaTopic {
+  if (entry.snapshot) return entry.snapshot.topic;
+  const gapType = group ?? gapTypes.find(type => report.topGaps[type].some(pick => pick.id === entry.id)) ?? null;
+  return { ...entry, archived: true, date: report.date, gapType };
+}
+
+export function digestReadingSequence(report: DailyDigest, expandedGroups: readonly GapType[], opened: IdeaTopic) {
+  const topics = new Map<string, IdeaTopic>();
+  function add(entry: DigestTopic, group?: GapType) {
+    // A lead and a category pick can preserve different observations of the same topic.
+    if (!topics.has(entry.id)) topics.set(entry.id, entry.id === opened.id ? opened : digestDetailTopic(report, entry, group));
+  }
+  if (report.topTrend) add(report.topTrend);
+  for (const group of expandedGroups) {
+    for (const entry of report.topGaps[group]) add(entry, group);
+  }
+  return [...topics.values()];
 }
 
 export function digestExport(report: DailyDigest, selected: GapType | null) {

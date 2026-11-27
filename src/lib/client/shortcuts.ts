@@ -61,3 +61,17 @@ export function detailNeighbors<T extends { id: string }>(topics: readonly T[] |
   if (index < 0) return null;
   return { index, total: topics.length, previous: topics[index - 1] ?? null, next: topics[index + 1] ?? null };
 }
+
+// If the card left the filter during review, return focus to a nearby visible card.
+export function detailReturnId(sequence: readonly { id: string }[], current: string, visible: Pick<ReadonlySet<string>, "has">) {
+  if (visible.has(current)) return current;
+  const index = sequence.findIndex(topic => topic.id === current);
+  if (index < 0) return null;
+  for (let distance = 1; distance < sequence.length; distance++) {
+    const next = sequence[index + distance];
+    if (next && visible.has(next.id)) return next.id;
+    const previous = sequence[index - distance];
+    if (previous && visible.has(previous.id)) return previous.id;
+  }
+  return null;
+}

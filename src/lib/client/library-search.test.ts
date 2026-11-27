@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { libraryMarkdown, libraryOverview, sortLibrary, type LibraryEntry } from "./library";
-import { filterLibrary, libraryEntriesFrom, librarySourceOptions, nextLibraryFilter, type LibraryFilter } from "./library-search";
+import { changeEntry, libraryMarkdown, libraryOverview, sortLibrary, type LibraryEntry } from "./library";
+import { filterLibrary, libraryEntriesFrom, libraryReadingSequence, librarySourceOptions, nextLibraryFilter, type LibraryFilter } from "./library-search";
+import { detailNeighbors } from "./shortcuts";
 import type { SourceId } from "../types";
 
 const guide = {
@@ -18,6 +19,46 @@ const comparison = {
   status: "published", note: "核对预算",
 } satisfies LibraryEntry;
 const entries = [comparison, guide];
+
+describe("the saved-topic reading sequence", () => {
+  const fast = { ...guide, topic: { ...guide.topic, id: "fast", velocityScore: 90, gapScore: 61 } };
+  const otherSource: LibraryEntry = { ...guide, topic: { ...guide.topic, id: "other", sourceIds: ["zhihu"] } };
+  const collection: LibraryEntry[] = [fast, otherSource, comparison, guide];
+
+  function openDrafts(sort: "velocity" | "gap") {
+    const ranked = sortLibrary(libraryEntriesFrom(collection, "v2ex"), sort);
+    return libraryReadingSequence(filterLibrary(ranked, "tutorial", "drafting", "Claude 示例"));
+  }
+
+  it.each([
+    ["velocity", "fast", "guide"], ["gap", "guide", "fast"],
+  ] as const)("follows the %s sort and the visible search, source, gap and status intersection", (sort, first, last) => {
+    const sequence = openDrafts(sort);
+    expect(sequence.map(topic => topic.id)).toEqual([first, last]);
+    expect(detailNeighbors(sequence, first)).toMatchObject({ index: 0, total: 2, previous: null, next: { id: last } });
+    expect(detailNeighbors(sequence, last)).toMatchObject({ previous: { id: first }, next: null });
+  });
+
+  it.each(["unbookmark", "publish"] as const)("keeps the opened current topic and its neighbor after %s", action => {
+    const sequence = openDrafts("gap");
+    const changed = changeEntry(guide, guide.topic, action === "publish" ? { status: "published" } : undefined);
+    const remaining = changed ? [changed, fast] : [fast];
+    const visible = filterLibrary(remaining, "tutorial", "drafting", "Claude");
+    expect(libraryReadingSequence(visible)).toEqual([fast.topic]);
+    expect(detailNeighbors(sequence, guide.topic.id)).toEqual({ index: 0, total: 2, previous: null, next: fast.topic });
+    expect(detailNeighbors(sequence, fast.topic.id)?.previous).toBe(guide.topic);
+  });
+
+  it("uses the temporarily displayed note editor and omits the pager after reopening a single match", () => {
+    const edited = { ...guide, note: "" };
+    const rows = [fast, edited];
+    const editing = libraryReadingSequence(filterLibrary(rows, "tutorial", "withNotes", "示例", edited.topic.id));
+    const afterBlur = libraryReadingSequence(filterLibrary(rows, "tutorial", "withNotes", "示例"));
+    expect(editing).toEqual([fast.topic, edited.topic]);
+    expect(afterBlur).toEqual([fast.topic]);
+    expect(detailNeighbors(afterBlur, fast.topic.id)).toBeNull();
+  });
+});
 
 describe("library platform filters", () => {
   function savedTopic(title: string, sources: SourceId[], score: number, changes: Partial<Omit<LibraryEntry, "topic">> = {}): LibraryEntry {

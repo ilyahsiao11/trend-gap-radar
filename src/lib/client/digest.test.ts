@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderDigest, type DigestTopic } from "../engine/reports";
-import { countSavedDigestTopics, digestExport, digestGroupAction, digestOverview, digestSocialBrief } from "./digest";
+import { countSavedDigestTopics, digestDetailTopic, digestExport, digestGroupAction, digestOverview, digestReadingSequence, digestSocialBrief } from "./digest";
 import { gapTypes } from "./gap-distribution";
 import { downloadMarkdown } from "./download";
 import { projectDigest } from "./filters";
@@ -16,6 +16,49 @@ const tutorial: DigestTopic = {
 };
 const gap = { ...lead, gapScore: 70, gapReason: "核对价格变化" };
 const report = renderDigest(date, lead, { tutorial: [tutorial], alternative: [], pain_point: [gap], deep_dive: [] });
+
+describe("daily reading sequence", () => {
+  const other = { ...tutorial, id: "other", title: "另一个角度" };
+  const detail = { ...other, id: "detail" };
+  const edition = renderDigest(date, lead, {
+    tutorial: [tutorial, other], alternative: [other], pain_point: [gap], deep_dive: [detail],
+  });
+
+  it("starts with the headliner then follows displayed groups and entries, visiting each ID once", () => {
+    const opened = digestDetailTopic(edition, lead);
+    const order = digestReadingSequence(edition, gapTypes, opened);
+    expect(order.map(topic => topic.id)).toEqual(["lead", "tutorial", "other", "detail"]);
+    expect(order[0]).toBe(opened);
+    expect(order[0]).toMatchObject({ archived: true, date, gapType: "pain_point", gapScore: lead.gapScore });
+    expect(order[2].gapType).toBe("tutorial");
+  });
+
+  it("keeps the clicked observation when a category card shares its ID with the headliner", () => {
+    const opened = digestDetailTopic(edition, gap, "pain_point");
+    const order = digestReadingSequence(edition, gapTypes, opened);
+    expect(order[0]).toBe(opened);
+    expect(order[0]).toMatchObject({ gapScore: gap.gapScore, gapReason: gap.gapReason });
+    expect(order.filter(topic => topic.id === gap.id)).toHaveLength(1);
+  });
+
+  it("limits navigation to expanded groups and retains the visible lead when every group is collapsed", () => {
+    const opened = digestDetailTopic(edition, lead);
+    expect(digestReadingSequence(edition, ["deep_dive"], opened).map(topic => topic.id)).toEqual(["lead", "detail"]);
+    expect(digestReadingSequence(edition, [], opened)).toEqual([opened]);
+  });
+
+  it("reads the selected date and source projection without reintroducing a hidden lead", () => {
+    const day = renderDigest("2026-11-24", lead, edition.topGaps);
+    const projected = projectDigest(day, ["devto"]);
+    const opened = digestDetailTopic(projected, tutorial, "tutorial");
+    const order = digestReadingSequence(projected, ["tutorial"], opened);
+    expect(order.map(topic => topic.id)).toEqual(["other", "tutorial"]);
+    for (const topic of order) {
+      expect(topic).toMatchObject({ date: day.date, sourceIds: ["devto"], gapType: "tutorial" });
+    }
+    expect(digestReadingSequence(projectDigest(day, []), gapTypes, opened)).toEqual([]);
+  });
+});
 
 describe("digest group controls", () => {
   it("collapses every open group and offers to expand them all on the next click", () => {

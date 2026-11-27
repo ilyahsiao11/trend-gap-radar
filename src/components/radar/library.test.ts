@@ -101,6 +101,18 @@ describe("library progress and ordering", () => {
     expect(selector).toContain('<option value="gap">按缺口分</option>');
     expect(selector).toContain('<option value="velocity">按流速</option>');
   });
+
+  it("marks the visible title button on each card as its drawer return-focus target", () => {
+    const hidden = { ...saved, topic: { ...saved.topic, id: "hidden", gapType: "alternative" as const } };
+    const entries = [saved, revised, hidden];
+    const html = renderLibrary(entries, entries, { gap: "tutorial" });
+    const cards = [...html.matchAll(/<article class="idea-record" data-topic-id="([^"]+)">([\s\S]*?)<\/article>/g)];
+    expect(cards.map(card => card[1])).toEqual(["cache", "sqlite"]);
+    for (const [, , body] of cards) {
+      expect(body).toMatch(/<h2><button[^>]*data-reader-trigger[^>]*>/);
+      expect(body.match(/data-reader-trigger/g)).toHaveLength(1);
+    }
+  });
 });
 
 describe("saved topic card metadata", () => {

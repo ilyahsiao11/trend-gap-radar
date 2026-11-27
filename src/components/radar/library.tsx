@@ -7,7 +7,7 @@ import { copyText } from "@/lib/client/clipboard";
 import { downloadMarkdown, downloadTextFile } from "@/lib/client/download";
 import { highlightTerms, type HighlightTerms } from "@/lib/client/highlight";
 import { clearPublishedEntries } from "@/lib/client/library-cleanup";
-import { filterLibrary, libraryEntriesFrom, librarySourceOptions, nextLibraryFilter, type LibraryFilter } from "@/lib/client/library-search";
+import { filterLibrary, libraryEntriesFrom, libraryReadingSequence, librarySourceOptions, nextLibraryFilter, type LibraryFilter } from "@/lib/client/library-search";
 import { changeEntry, libraryMarkdown, libraryOverview, libraryPrefix, libraryStatusCounts, parseEntry,
   readLibrary, sortLibrary, statusLabels, writeEntry, writingStatuses, type LibraryEntry, type LibrarySort,
   type WritingStatus } from "@/lib/client/library";
@@ -115,7 +115,7 @@ interface LibraryProps {
   watchwords: string[];
   onRestore: (raw: string) => ReturnType<typeof restoreBackup>;
   onClearPublished: ReturnType<typeof useLibrary>["clearPublished"];
-  onOpen: (topic: IdeaTopic) => void;
+  onOpen: (topic: IdeaTopic, sequence: IdeaTopic[]) => void;
   onSave: (topic: IdeaTopic) => void;
   onNote: (topic: IdeaTopic, note: string) => void;
   onStatus: (topic: IdeaTopic, status: WritingStatus) => void;
@@ -222,6 +222,10 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
     setFilter("all");
     setSource(null);
     onReset();
+  }
+
+  function openEntry(topic: IdeaTopic) {
+    onOpen(topic, libraryReadingSequence(displayed));
   }
 
   async function copyVisible() {
@@ -347,9 +351,9 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
     {displayed.length ? <div className="idea-records">
       {displayed.map((entry, index) => {
         const { topic, note, savedAt, status: currentStatus } = entry;
-        return <article className="idea-record" key={topic.id} onClick={event => {
+        return <article className="idea-record" key={topic.id} data-topic-id={topic.id} onClick={event => {
           if (event.target instanceof Element && !event.target.closest("button, a, label, textarea, select")
-            && !window.getSelection()?.toString()) onOpen(topic);
+            && !window.getSelection()?.toString()) openEntry(topic);
         }}>
           <div className="idea-record-meta">
             <div className="idea-record-scores">
@@ -374,7 +378,7 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
               </button>
             </div>
           </div>
-          <h2><button type="button" className="idea-open" onClick={() => onOpen(topic)}>
+          <h2><button type="button" data-reader-trigger className="idea-open" onClick={() => openEntry(topic)}>
             <HighlightedText text={topic.title} terms={highlights} />
           </button></h2>
           {topic.gapReason && <p className="idea-reason"><HighlightedText text={topic.gapReason} terms={highlights} /></p>}

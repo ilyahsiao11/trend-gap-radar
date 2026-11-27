@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { digestTopic, renderDigest, type DigestTopic } from "@/lib/engine/reports";
 import { summarizeTopic } from "@/lib/engine/summary";
+import { digestDetailTopic, digestReadingSequence } from "@/lib/client/digest";
 import { topicBriefMarkdown, type LibraryEntry } from "@/lib/client/library";
 import * as copyTopic from "./copy-topic";
 import { sourcesForPreset } from "@/lib/client/source-presets";
@@ -44,6 +45,16 @@ describe("digest source names and entity resonance", () => {
     const html = renderEdition([], null, enabled, [edition]);
     return [...html.matchAll(/<article class="digest-entry"[^>]*>([\s\S]*?)<\/article>/g)].map(match => match[1]);
   }
+
+  it("keeps full historical discussions available when paging from a summary-only card", () => {
+    const entry = digestTopic({ ...cluster, resonance }, now);
+    const edition = renderDigest(report.date, entry, { ...report.topGaps, tutorial: [guide] });
+    const opened = digestDetailTopic(edition, guide, "tutorial");
+    const sequence = digestReadingSequence(edition, ["tutorial"], opened);
+    expect(sequence[0]).toBe(entry.snapshot!.topic);
+    expect(sequence[1]).toBe(opened);
+    expect(sequence[1]).toMatchObject({ archived: true, date: report.date, url: guide.url });
+  });
 
   it("shows the snapshot's primary source, platform count and entity tooltip on both cards", () => {
     const entry = digestTopic({ ...cluster, resonance }, now);
@@ -119,6 +130,7 @@ describe("digest reading and saving controls", () => {
     const cards = [...html.matchAll(/<article class="digest-entry"[^>]*>([\s\S]*?)<\/article>/g)];
     expect(cards).toHaveLength(3);
     for (const [, card] of cards) {
+      expect(card).toMatch(/<button[^>]+class="digest-(?:lead|pick)"[^>]+data-reader-trigger/);
       expect(card).toMatch(/<\/button><footer class="digest-entry-footer">[\s\S]*?class="topic-copy"[\s\S]*?<\/button><button type="button" class="digest-save"/);
     }
   });

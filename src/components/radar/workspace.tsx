@@ -10,7 +10,7 @@ import {
 import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { insightSlices } from "@/lib/client/insights";
 import { isGoldenTopic } from "@/lib/client/opportunity";
-import { detailNeighbors, moveTopicCursor, openOriginalPost, workspaceShortcut } from "@/lib/client/shortcuts";
+import { detailNeighbors, detailReturnId, moveTopicCursor, openOriginalPost, workspaceShortcut } from "@/lib/client/shortcuts";
 import { copyText } from "@/lib/client/clipboard";
 import { savedStatusesById, topicBriefMarkdown } from "@/lib/client/library";
 import { hidePublishedKey, readHidePublished, writeHidePublished } from "@/lib/client/preferences";
@@ -38,6 +38,7 @@ const sourceIds = Object.values(sources).map(source => source.id);
 const dateLabel = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Shanghai" });
 const emptyTopics: TopicCluster[] = [];
 type CursorOrigin = "list" | "rail";
+type DrawerReading = { topic: IdeaTopic; sequence?: readonly IdeaTopic[] };
 
 function replaceViewUrl(state: RadarUrlState) {
   const current = new URL(window.location.href);
@@ -98,7 +99,9 @@ export function RadarWorkspace() {
   const [digestGap, setDigestGap] = useState<GapType | null>(null);
   const [libraryQuery, setLibraryQuery] = useState("");
   const [libraryGap, setLibraryGap] = useState<GapType | null>(null);
-  const [detail, setDetail] = useState<IdeaTopic | null>(null);
+  const [reader, setReader] = useState<DrawerReading | null>(null);
+  const detail = reader?.topic;
+  const returnAfterClose = useRef<DrawerReading | null>(null);
   const [railOpen, setRailOpen] = useState(false);
   const onFeed = view === "feed";
   const listView = onFeed || view === "ranking";
@@ -108,7 +111,7 @@ export function RadarWorkspace() {
     function restore() {
       const state = parseUrlState(new URL(window.location.href));
       navigate(state.view);
-      setDetail(null);
+      setReader(null);
       const restoredSources = restoreSourceSelection(state.enabledSources ?? sourcesFromHistory(window.history.state));
       setSourceSelection(restoredSources);
       setHidePublished(state.hidePublished ?? readHidePublished());
@@ -197,16 +200,41 @@ export function RadarWorkspace() {
   }, [shown, view, feedSort, rankSort]);
   const topTopics = useMemo(() => topFiveTopics(shown), [shown]);
   const railCursor = cursor?.origin === "rail";
-  const readingOrder = railCursor ? topTopics : orderedTopics;
-  const neighbors = detailNeighbors(listView ? readingOrder : null, detail?.id ?? null);
+  const readingOrder = reader?.sequence ?? (listView ? (railCursor ? topTopics : orderedTopics) : null);
+  const neighbors = detailNeighbors(readingOrder, detail?.id ?? null);
   function openListTopic(topic: TopicCluster, origin: CursorOrigin = "list") {
-    setDetail(topic);
+    setReader({ topic });
     setCursor({ id: topic.id, origin });
   }
-  function stepDetail(direction: -1 | 1) {
-    const next = direction === 1 ? neighbors?.next : neighbors?.previous;
-    if (next && cursor) openListTopic(next, cursor.origin);
+  function openCollectionTopic(topic: IdeaTopic, sequence: readonly IdeaTopic[]) {
+    // Keep the visible order from the moment this review began. Saving a note or
+    // changing status can reorder or remove the card underneath the open drawer.
+    setReader({ topic, sequence });
   }
+  function stepDetail(direction: -1 | 1) {
+    const topic = direction === 1 ? neighbors?.next : neighbors?.previous;
+    if (!reader || !topic) return;
+    setReader({ ...reader, topic });
+    if (!reader.sequence && cursor) setCursor({ id: topic.id, origin: cursor.origin });
+  }
+  function closeDetail() {
+    if (reader?.sequence) returnAfterClose.current = reader;
+    setReader(null);
+  }
+  useEffect(() => {
+    const closed = returnAfterClose.current;
+    if (reader || !closed?.sequence) return;
+    returnAfterClose.current = null;
+    const main = document.getElementById("radar-main");
+    if (!main) return;
+    const buttons = new Map<string, HTMLButtonElement>();
+    for (const button of main.querySelectorAll<HTMLButtonElement>("[data-reader-trigger]")) {
+      const id = button.closest<HTMLElement>("[data-topic-id]")?.dataset.topicId;
+      if (id && !button.closest("[hidden]") && (!buttons.has(id) || button === document.activeElement)) buttons.set(id, button);
+    }
+    const id = detailReturnId(closed.sequence, closed.topic.id, buttons);
+    (id ? buttons.get(id) : searchRef.current ?? main)?.focus();
+  }, [reader]);
   const cursorTopic = listView && cursor ? orderedTopics.find(topic => topic.id === cursor.id) : undefined;
   useEffect(() => {
     if (cursor && !cursorTopic && cursor.id !== detail?.id) setCursor(null);
@@ -228,7 +256,7 @@ export function RadarWorkspace() {
       ? data.dailyDigests : [data.dailyDigest,...data.dailyDigests];
   },[data]);
   useEffect(()=>{
-    setDetail(null);
+    setReader(null);
     window.scrollTo(0,0);
     document.title = views[view].label+" · TrendGap Radar";
     if (pendingSearch.current) {
@@ -259,7 +287,7 @@ export function RadarWorkspace() {
     setSourceSelection(ids.length === sourceIds.length ? undefined : ids);
     writeSourcePreference(ids);
     setCursor(null);
-    setDetail(null);
+    setReader(null);
   }
   function toggleSource(id:SourceId) {
     chooseSources(enabled.includes(id) ? enabled.filter(source=>source!==id) : [...enabled,id]);
@@ -424,9 +452,9 @@ export function RadarWorkspace() {
               watch.applyRestore(result.watchwords);
               return result;
             }}
-            onReset={resetLibraryFilters} onOpen={setDetail} onSave={save} onNote={note} onStatus={library.setStatus}/> :
+            onReset={resetLibraryFilters} onOpen={openCollectionTopic} onSave={save} onNote={note} onStatus={library.setStatus}/> :
             !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled} savedEntries={library.entries} onSave={save}
-              visibleTopics={topics} fetchedAt={data?.fetchedAt} selectedGap={digestGap} onGapChange={setDigestGap} onOpen={setDetail} onReset={reset}/> :
+              visibleTopics={topics} fetchedAt={data?.fetchedAt} selectedGap={digestGap} onGapChange={setDigestGap} onOpen={openCollectionTopic} onReset={reset}/> :
             shown.length===0 ? <section className="empty-stream"><Search size={26}/><h2>{filtered ? "没有符合筛选条件的话题" : "暂无可用话题"}</h2><button onClick={filtered ? reset : refresh}>{filtered ? "重置筛选" : "重新抓取"}</button>
               {!filtered && days.length > 0 && <a className="archive-link" href={tabLink("digest")} onClick={event => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -456,13 +484,13 @@ export function RadarWorkspace() {
     <BackToTop />
     {!detail && <div className="shortcut-notice" role="status">{!shortcutNotice?.detailId && shortcutNotice?.text}</div>}
     {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
-    {detail && <DetailDrawer topic={detail} status={selectedEntry?.status} note={selectedEntry?.note ?? ""} onClose={()=>setDetail(null)}
+    {detail && <DetailDrawer topic={detail} status={selectedEntry?.status} note={selectedEntry?.note ?? ""} onClose={closeDetail}
       shortcutNotice={shortcutNotice?.detailId === detail.id ? shortcutNotice.text : undefined}
       navigation={neighbors ? { index: neighbors.index, total: neighbors.total, onStep: stepDetail } : undefined}
       onSave={save} onNote={note} onStatus={library.setStatus}
-      onCategory={listView ? value => { setCategory(value); setDetail(null); } : undefined}
+      onCategory={listView ? value => { setCategory(value); setReader(null); } : undefined}
       keywordChoices={listView && !isArchived(detail) ? words.map(word => word.term).filter(term => detail.keywords.includes(term)).slice(0, 3) : []}
-      onKeyword={listView ? value => { setKeyword(value); setDetail(null); } : undefined}
-      onGap={view !== "library" ? value => { (view === "digest" ? setDigestGap : setGap)(value); setDetail(null); } : undefined} />}
+      onKeyword={listView ? value => { setKeyword(value); setReader(null); } : undefined}
+      onGap={view !== "library" ? value => { (view === "digest" ? setDigestGap : setGap)(value); setReader(null); } : undefined} />}
   </div>;
 }

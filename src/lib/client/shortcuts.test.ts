@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { summarizeTopic } from "../engine/summary";
 import type { SourceItem } from "../types";
 import type { ArchivedTopic } from "./model";
-import { detailNeighbors, moveTopicCursor, openOriginalPost, workspaceShortcut } from "./shortcuts";
+import { detailNeighbors, detailReturnId, moveTopicCursor, openOriginalPost, workspaceShortcut } from "./shortcuts";
 
 const plainKey = {
   altKey: false, ctrlKey: false, metaKey: false, shiftKey: false,
@@ -197,6 +197,20 @@ describe("detail reading sequence", () => {
     expect(detailNeighbors([], "a")).toBeNull();
     expect(detailNeighbors([middle], "a")).toBeNull();
     expect(detailNeighbors(ordered, null)).toBeNull();
+  });
+
+  it("returns focus to the latest reviewed card even when editing reordered the library", () => {
+    expect(detailReturnId(ordered, last.id, new Set([last.id, first.id, middle.id]))).toBe(last.id);
+  });
+
+  it("prefers the next surviving card when the current saved topic leaves the filter", () => {
+    expect(detailReturnId(ordered, middle.id, new Set([first.id, last.id]))).toBe(last.id);
+    expect(detailReturnId(ordered, last.id, new Set([first.id]))).toBe(first.id);
+  });
+
+  it("leaves focus to the page when every reviewed topic has been removed", () => {
+    expect(detailReturnId(ordered, first.id, new Set(["new-save"]))).toBeNull();
+    expect(detailReturnId([middle], middle.id, new Set())).toBeNull();
   });
 });
 
