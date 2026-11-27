@@ -365,3 +365,23 @@
   - Independently ran `npm test` (28/28 files, 369/369 tests passed in 624ms) and `npm run build` (clean production build).
   - Visually inspected `sidebar-light.png`, `card-light.png`, `card-dark.png`: zero mid-word wrapping in left sidebar across all 11 status strings, and sleek unified card-level keyboard focus in both Light and Dark modes.
 - **Git Commit**: Committing Round 14 and redeploying to Vercel public HTTPS preview.
+
+---
+
+## Round 15: Client-Side Incremental Delta Tracking (`新` / `↑ +N` Velocity Delta) & Digest Export Parity
+
+- **Dispatched At**: 2026-11-27 23:22 CST
+- **Baseline Rollout Lines**: 5269
+- **Directive Summary**:
+  1. Add lightweight `localStorage` delta tracker (`src/lib/client/deltas.ts`, capped 400 entries / 48h TTL) comparing current topics against previous visit baseline: show crisp restrained `新` badge (only when a prior baseline exists — never spam on first visit) and `↑ +N` badge (when `velocityScore` jumped by >= 5) on `精选` cards and `飙升榜` rows, plus optional `新上榜` filter pill when new topics exist.
+  2. Sync `缺口日报` KPI summary line (收录缺口数 / 黄金选题数 / 覆盖平台数) into exported & copied Markdown for 100% UI-to-Markdown parity.
+  3. Add Vitest unit tests, verify `npm test`, `npm run build`, and Chrome light/dark checks.
+
+### Round 15 Verification & Results
+- **Completed At**: 2026-11-27 23:30 CST (Rollout line 5603, `task_complete`)
+- **Highlights**:
+  - Client-side `localStorage` delta tracking (`deltas.ts`, capped 400 entries / 48h TTL): silent baseline on first visit, `新` badge on new topics, `↑ +N` on velocity increase >= 5, dynamic `新上榜 (N)` filter pill.
+  - 100% UI-to-Markdown parity on `缺口日报` (KPI summary strip synced to both clipboard copy & `.md` download, SHA-256 matched).
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (29/29 files, 383/383 tests passed in 651ms) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 15 and refreshing Vercel public HTTPS preview.

@@ -2,6 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { autoRefreshKey, readAutoRefresh, startRadarRefresh, writeAutoRefresh } from "@/lib/client/auto-refresh";
 import {
+  compareTopicSnapshot, emptyDeltas, readTopicBaseline, writeTopicBaseline, type TopicBaseline, type TopicDeltas,
+} from "@/lib/client/deltas";
+import {
   parseRadarResponse, readRadarSnapshot, reconcileRadar, writeRadarSnapshot, type RadarView,
 } from "@/lib/client/snapshot";
 
@@ -9,6 +12,8 @@ export function useRadar() {
   const [view, setView] = useState<RadarView>({ data: null, local: false, cache: "", error: "" });
   const [busy, setBusy] = useState(true);
   const [autoRefresh, updateAutoRefresh] = useState(false);
+  const baseline = useRef<TopicBaseline | null>(null);
+  const [changes, setChanges] = useState<{ fetchedAt: string; deltas: TopicDeltas } | null>(null);
   const schedule = useRef<ReturnType<typeof startRadarRefresh> | null>(null);
   const active = useRef<AbortController | null>(null);
   const load = useCallback(async (force: boolean) => {
@@ -60,11 +65,21 @@ export function useRadar() {
   }, [load]);
   useEffect(() => {
     if (view.data && !view.local) writeRadarSnapshot(view.data);
+    // Another tab may have already compared this response. Prefer its newer observation.
+    const stored = readTopicBaseline();
+    const previous = stored && (!baseline.current || stored.fetchedAt > baseline.current.fetchedAt)
+      ? stored : baseline.current;
+    const result = compareTopicSnapshot(previous, view.data, view.local, Date.now());
+    baseline.current = result.baseline;
+    if (result.baseline && result.baseline !== previous) writeTopicBaseline(result.baseline);
+    if (view.data) setChanges({ fetchedAt: view.data.fetchedAt, deltas: result.deltas });
   }, [view.data, view.local]);
   const setAutoRefresh = (enabled: boolean) => {
     schedule.current?.setEnabled(enabled);
     updateAutoRefresh(enabled);
     writeAutoRefresh(enabled);
   };
-  return { ...view, busy, autoRefresh, setAutoRefresh, refresh: () => schedule.current?.refresh() };
+  const deltasReady = changes !== null && changes.fetchedAt === view.data?.fetchedAt;
+  const deltas = deltasReady ? changes.deltas : emptyDeltas;
+  return { ...view, deltas, deltasReady, busy, autoRefresh, setAutoRefresh, refresh: () => schedule.current?.refresh() };
 }

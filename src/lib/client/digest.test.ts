@@ -38,6 +38,23 @@ describe("selected daily edition", () => {
     expect(filtered).toContain("部署教程");
     expect(filtered).not.toContain("归档头号");
   });
+
+  it("exports the on-screen edition overview even when only one gap section is shown", () => {
+    const { gaps, golden, platforms } = digestOverview(report);
+    const line = `日报概览 · 收录缺口 ${gaps} 条 · 黄金选题 ${golden} 个 · 涉及平台 ${platforms} 个`;
+    const { markdown } = digestExport(report, "tutorial");
+    expect(markdown.split("\n")[2]).toBe(line);
+    expect(markdown).not.toContain("## 痛点吐槽");
+    expect(digestExport(projectDigest(report, ["devto"]), null).markdown.split("\n")[2])
+      .toBe("日报概览 · 收录缺口 1 条 · 黄金选题 0 个 · 涉及平台 1 个");
+  });
+
+  it("regenerates missing overview lines when exporting legacy Markdown", () => {
+    const legacy = { ...report, markdown: "# 旧版日报\n" };
+    expect(digestExport(legacy, null).markdown).toBe(report.markdown);
+    expect(digestExport(legacy, null).markdown.split("\n")[2])
+      .toBe("日报概览 · 收录缺口 2 条 · 黄金选题 1 个 · 涉及平台 3 个");
+  });
 });
 
 describe("Markdown file download", () => {

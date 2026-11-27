@@ -9,6 +9,7 @@ import {
 import { sources } from "@/config/sources";
 import type { SurgingKeyword } from "@/lib/engine/reports";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
+import type { TopicDelta, TopicDeltas } from "@/lib/client/deltas";
 import { discussionLabel, discussionUrl, gapLabels, trendLabels } from "@/lib/client/model";
 import { splitHighlights, type HighlightTerms } from "@/lib/client/highlight";
 import { CopyTopic } from "./copy-topic";
@@ -42,9 +43,15 @@ export function GapBadge({ type }: { type: GapType }) {
   </span>;
 }
 
-export function Score({ value }: { value: number }) {
-  return <span className="feed-score" role="img" title={`流速 ${value} / 100`} aria-label={`流速 ${value} 分`}>
+function NewBadge() {
+  return <span className="feed-new" role="img" aria-label="新上榜" title="新上榜">新</span>;
+}
+
+export function Score({ value, increase }: { value: number; increase?: number }) {
+  const change = increase === undefined ? "" : `，全站流速较上次快照提升 ${increase} 分`;
+  return <span className="feed-score" role="img" title={`流速 ${value} / 100${change}`} aria-label={`流速 ${value} 分${change}`}>
     <Flame aria-hidden="true" size={13} strokeWidth={2.1} />{value}
+    {increase !== undefined && <span className="feed-increase">↑ +{increase}</span>}
   </span>;
 }
 
@@ -121,8 +128,9 @@ function HighlightedText({ text, terms }: { text: string; terms: HighlightTerms 
     part.matched ? <mark key={index}>{part.text}</mark> : part.text);
 }
 
-function TopicCard({ topic, saved, highlights, onOpen, onSave, cursorRef }: {
+function TopicCard({ topic, delta, saved, highlights, onOpen, onSave, cursorRef }: {
   topic: TopicCluster; saved: boolean; highlights: HighlightTerms; onOpen: TopicAction; onSave: TopicAction;
+  delta?: TopicDelta;
   cursorRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const primary = topic.primaryItem;
@@ -136,7 +144,8 @@ function TopicCard({ topic, saved, highlights, onOpen, onSave, cursorRef }: {
   }
   return <article className="feed-card" data-topic-id={topic.id} data-cursor={cursorRef ? true : undefined} onClick={openFromSurface}>
     <div className="feed-meta">
-      <Score value={topic.velocityScore} />
+      <Score value={topic.velocityScore} increase={delta?.kind === "warming" ? delta.increase : undefined} />
+      {delta?.kind === "new" && <NewBadge />}
       <span className="feed-primary-source"><i style={{ backgroundColor: sources[primary.source].color }} />{sources[primary.source].name}</span>
       <span className="feed-meta-sep" aria-hidden="true">·</span>
       <time dateTime={primary.publishedAt ?? undefined} title={primary.publishedAt ?? undefined}>{timeLabel(primary.publishedAt)}</time>
@@ -191,16 +200,18 @@ function useCursorPage(topics: TopicCluster[], cursor: CursorProps["cursor"]) {
   return { limit, cursorRef, showMore: () => setLimit(size => size + pageSize) };
 }
 
-export function Feed({ topics, savedIds, highlights, onOpen, onSave, cursor }: TopicList & CursorProps & { savedIds: Set<string>; highlights: HighlightTerms; onSave: TopicAction }) {
+export function Feed({ topics, deltas, savedIds, highlights, onOpen, onSave, cursor }: TopicList & CursorProps & {
+  deltas: TopicDeltas; savedIds: Set<string>; highlights: HighlightTerms; onSave: TopicAction;
+}) {
   const { limit, cursorRef, showMore } = useCursorPage(topics, cursor);
   return <div className="feed-stream">
-    {topics.slice(0, limit).map(topic => <TopicCard key={topic.id} topic={topic} saved={savedIds.has(topic.id)}
+    {topics.slice(0, limit).map(topic => <TopicCard key={topic.id} topic={topic} delta={deltas.get(topic.id)} saved={savedIds.has(topic.id)}
       highlights={highlights} onOpen={onOpen} onSave={onSave} cursorRef={topic.id === cursor?.id ? cursorRef : undefined} />)}
     <More remaining={topics.length - limit} onClick={showMore} />
   </div>;
 }
 
-export function Ranking({ topics, onOpen, cursor }: TopicList & CursorProps) {
+export function Ranking({ topics, deltas, onOpen, cursor }: TopicList & CursorProps & { deltas: TopicDeltas }) {
   const { limit, cursorRef, showMore } = useCursorPage(topics, cursor);
   return <div className="feed-ranking">
     <div className="feed-rank-columns feed-rank-head" aria-hidden="true">
@@ -209,15 +220,17 @@ export function Ranking({ topics, onOpen, cursor }: TopicList & CursorProps) {
     <ol>{topics.slice(0, limit).map((topic, index) => {
       const TrendIcon = topic.trendStatus === "cooling" ? ArrowDownRight : topic.trendStatus === "steady" ? Minus : ArrowUpRight;
       const current = topic.id === cursor?.id;
+      const delta = deltas.get(topic.id);
       return <li key={topic.id}><button type="button" className="feed-rank-columns feed-rank-row" onClick={() => onOpen(topic)}
         ref={current ? cursorRef : undefined} data-topic-id={topic.id} data-cursor={current || undefined} aria-current={current || undefined}>
         <span className="feed-rank-num">{index + 1}</span>
-        <span className="feed-rank-title">{topic.title}{topic.gapType && <GapBadge type={topic.gapType} />}</span>
+        <span className="feed-rank-title"><span>{delta?.kind === "new" && <NewBadge />}{topic.title}</span>
+          {topic.gapType && <GapBadge type={topic.gapType} />}</span>
         <span className="feed-rank-sources"><SourceDots ids={topic.sourceIds} />{topic.sourceIds.length} 个平台</span>
         <span className="feed-rank-trend" data-trend={topic.trendStatus}><Sparkline values={topic.sparkline} />
           <span><TrendIcon size={12} />{trendLabels[topic.trendStatus]}</span></span>
         <span className="feed-rank-heat" aria-label={`热度指数 ${topic.heatIndex}`}><span>热度 </span>{topic.heatIndex}</span>
-        <Score value={topic.velocityScore} />
+        <Score value={topic.velocityScore} increase={delta?.kind === "warming" ? delta.increase : undefined} />
       </button></li>;
     })}</ol>
     <More remaining={topics.length - limit} onClick={showMore} />

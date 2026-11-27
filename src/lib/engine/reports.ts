@@ -1,4 +1,5 @@
 import type { GapType, Region, SourceId, TopicCluster } from "../types";
+import { isGoldenTopic } from "../client/opportunity";
 import { HIGH_GAP_SCORE } from "./gaps";
 import { itemKeywords } from "./keywords";
 
@@ -185,11 +186,26 @@ export function rankGaps(topics: DigestTopic[]) {
   return [...distinct.values()];
 }
 
+export function digestOverview(report: Pick<DailyDigest, "topTrend" | "topGaps">) {
+  const picks = Object.values(report.topGaps).flat();
+  const entries = report.topTrend ? [report.topTrend, ...picks] : picks;
+  return {
+    gaps: new Set(picks.map(entry => entry.id)).size,
+    golden: new Set(entries.filter(isGoldenTopic).map(entry => entry.id)).size,
+    platforms: new Set(entries.flatMap(entry => entry.sourceIds)).size,
+  };
+}
+
 export function digestMarkdown(
   date: string, topTrend: DigestTopic | null, topGaps: DailyDigest["topGaps"],
   includedTypes: readonly GapType[] = Object.keys(gapLabels) as GapType[],
 ): string {
-  const lines = [`# 热点与内容缺口日报 · ${date}`, "", "## 今日头号趋势", ""];
+  const { gaps, golden, platforms } = digestOverview({ topTrend, topGaps });
+  const lines = [
+    `# 热点与内容缺口日报 · ${date}`, "",
+    `日报概览 · 收录缺口 ${gaps} 条 · 黄金选题 ${golden} 个 · 涉及平台 ${platforms} 个`, "",
+    "## 今日头号趋势", "",
+  ];
   if (topTrend) {
     lines.push(`- ${linkedTitle(topTrend)} · 增速 ${topTrend.velocityScore}/100 · 覆盖 ${topTrend.sourceIds.length} 个平台`);
   } else {

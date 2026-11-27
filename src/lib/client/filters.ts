@@ -3,26 +3,29 @@ import { summarizeTopic } from "../engine/summary";
 import { digestTopic, rankGaps, renderDigest, type DailyDigest, type DigestTopic } from "../engine/reports";
 import { HIGH_GAP_SCORE } from "../engine/gaps";
 import { isGoldenTopic } from "./opportunity";
+import type { TopicDeltas } from "./deltas";
 
 export { buildKeywords as visibleKeywords } from "../engine/reports";
 export type QuickFilter = "all" | "gap" | "overseas" | "cn";
-export type FeaturedFilter = "golden" | "resonance";
+export type FeaturedFilter = "golden" | "resonance" | "new";
 export type FeaturedSort = "combined" | "velocity" | "gap" | "latest";
 
 const featuredPredicates = {
   golden: isGoldenTopic,
   resonance: (topic: TopicCluster) => topic.sourceIds.length >= 2,
+  new: (topic: TopicCluster, deltas?: TopicDeltas) => deltas?.get(topic.id)?.kind === "new",
 };
 
-export function filterFeaturedTopics(topics: TopicCluster[], filter: FeaturedFilter | null) {
-  return filter ? topics.filter(featuredPredicates[filter]) : topics;
+export function filterFeaturedTopics(topics: TopicCluster[], filter: FeaturedFilter | null, deltas?: TopicDeltas) {
+  return filter ? topics.filter(topic => featuredPredicates[filter](topic, deltas)) : topics;
 }
 
-export function featuredCounts(topics: TopicCluster[]): Record<FeaturedFilter, number> {
-  const counts = { golden: 0, resonance: 0 };
+export function featuredCounts(topics: TopicCluster[], deltas?: TopicDeltas): Record<FeaturedFilter, number> {
+  const counts = { golden: 0, resonance: 0, new: 0 };
   for (const topic of topics) {
     if (featuredPredicates.golden(topic)) counts.golden++;
     if (featuredPredicates.resonance(topic)) counts.resonance++;
+    if (featuredPredicates.new(topic, deltas)) counts.new++;
   }
   return counts;
 }

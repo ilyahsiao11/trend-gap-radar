@@ -30,7 +30,7 @@ import { useWatchwords, WatchwordPanel } from "./watchwords";
 
 const sourceIds = Object.values(sources).map(source => source.id);
 const quickLabels: Record<QuickFilter, string> = { all: "全部", gap: "仅看内容缺口", overseas: "海外社区", cn: "中文社区" };
-const featuredLabels: Record<FeaturedFilter, string> = { golden: "黄金选题", resonance: "跨平台共振" };
+const featuredLabels: Record<FeaturedFilter, string> = { golden: "黄金选题", resonance: "跨平台共振", new: "新上榜" };
 const sortLabels: Record<FeaturedSort, string> = { combined: "综合", velocity: "按流速", gap: "按缺口分", latest: "按最新" };
 const dateLabel = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Shanghai" });
 const emptyTopics: TopicCluster[] = [];
@@ -44,6 +44,7 @@ function Loading() {
 interface FeaturedControls {
   filter: FeaturedFilter | null;
   counts: Record<FeaturedFilter, number>;
+  hasNewTopics: boolean;
   sort: FeaturedSort;
   onFilter: (filter: FeaturedFilter | null) => void;
   onSort: (sort: FeaturedSort) => void;
@@ -62,10 +63,11 @@ function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, fe
     <div className="filter-row"><div className="quick-filters" role="group" aria-label="筛选话题">{(Object.keys(quickLabels) as QuickFilter[]).map(key=>
       <button type="button" key={key} aria-pressed={mode === key && (key !== "all" || !featured?.filter)}
         onClick={() => { onMode(key); if (key === "all") featured?.onFilter(null); }}>{quickLabels[key]}</button>
-    )}{featured && <span className="featured-pills">{(Object.keys(featuredLabels) as FeaturedFilter[]).map(key => (
+    )}{featured && <span className="featured-pills">{(Object.keys(featuredLabels) as FeaturedFilter[])
+      .filter(key => key !== "new" || featured.hasNewTopics).map(key => (
       <button type="button" key={key} className="featured-pill" data-empty={featured.counts[key] === 0}
         aria-pressed={featured.filter === key} onClick={() => featured.onFilter(featured.filter === key ? null : key)}>
-        {featuredLabels[key]} <span className="filter-count">{featured.counts[key]}</span>
+        {featuredLabels[key]} <span className="filter-count">{key === "new" ? `(${featured.counts[key]})` : featured.counts[key]}</span>
       </button>
     ))}</span>}</div>
     <div className="stream-controls">
@@ -111,7 +113,7 @@ export function RadarWorkspace() {
   }, [navigate]);
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingSearch = useRef(false);
-  const { data, busy, error, cache, local, refresh, autoRefresh, setAutoRefresh } = useRadar();
+  const { data, deltas, deltasReady, busy, error, cache, local, refresh, autoRefresh, setAutoRefresh } = useRadar();
   const library = useLibrary();
   const watch = useWatchwords();
   const [enabled, setEnabled] = useState<SourceId[]>(sourceIds);
@@ -139,15 +141,19 @@ export function RadarWorkspace() {
   const watchedTopics = useMemo(() => filterWatchedTopics(topics, watchSelection, watchMatches), [topics, watchSelection, watchMatches]);
   const base = useMemo(() => mode === "all" && !query.trim() ? watchedTopics : filterTopics(watchedTopics, mode, query, ""), [watchedTopics, mode, query]);
   const chartSelection = useMemo(() => ({ keyword, category, gap }), [keyword, category, gap]);
+  const hasNewTopics = useMemo(() => Array.from(deltas.values()).some(delta => delta.kind === "new"), [deltas]);
   const filter = onFeed ? feedFilter : null;
-  const filteredBase = useMemo(() => filterFeaturedTopics(base, filter), [base, filter]);
+  useEffect(() => {
+    if (deltasReady && !hasNewTopics && feedFilter === "new") setFeedFilter(null);
+  }, [deltasReady, hasNewTopics, feedFilter]);
+  const filteredBase = useMemo(() => filterFeaturedTopics(base, filter, deltas), [base, filter, deltas]);
   const slices = useMemo(() => insightSlices(filteredBase, chartSelection), [filteredBase, chartSelection]);
   const shown = slices.shown;
   const counts = useMemo(() => {
-    // Both pills show the result of switching to that view under every other active filter.
+    // Counts preview each pill under the other active constraints.
     const eligible = filteredBase === base ? shown : insightSlices(base, chartSelection).shown;
-    return featuredCounts(eligible);
-  }, [base, filteredBase, shown, chartSelection]);
+    return featuredCounts(eligible, deltas);
+  }, [base, filteredBase, shown, chartSelection, deltas]);
   const words = useMemo(() => {
     if (!category && !gap && filteredBase === topics && enabled.length === sourceIds.length && data) return data.surgingKeywords;
     return visibleKeywords(slices.keywords);
@@ -298,7 +304,7 @@ export function RadarWorkspace() {
       <div className={onFeed?"content-grid with-rail":"content-grid"}>
         <div className="content-body">
           {listView && <Toolbar mode={mode} query={query} searchRef={searchRef} chartFilters={chartFilters} enabledCount={enabled.length} total={shown.length}
-            featured={onFeed ? { filter, counts, sort: feedSort, onFilter: setFeedFilter, onSort: setFeedSort } : undefined}
+            featured={onFeed ? { filter, counts, hasNewTopics, sort: feedSort, onFilter: setFeedFilter, onSort: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
           {view === "library" ? <Library key={resetId} entries={savedVisible} allEntries={library.entries} watchwords={watch.words}
             onRestore={raw => {
@@ -315,8 +321,8 @@ export function RadarWorkspace() {
                 event.preventDefault();
                 navigate("digest");
               }}>查看最近日报</a>}</section> :
-            onFeed ? <Feed topics={orderedTopics} cursor={cursor} highlights={highlights} savedIds={savedIds} onOpen={setDetail} onSave={save}/> :
-              <Ranking topics={orderedTopics} cursor={cursor} onOpen={setDetail}/>}
+            onFeed ? <Feed topics={orderedTopics} deltas={deltas} cursor={cursor} highlights={highlights} savedIds={savedIds} onOpen={setDetail} onSave={save}/> :
+              <Ranking topics={orderedTopics} deltas={deltas} cursor={cursor} onOpen={setDetail}/>}
         </div>
         {onFeed && <div className="right-column" data-expanded={railOpen}>
           <button type="button" className="mobile-rail-toggle" aria-expanded={railOpen} aria-controls="radar-insights" onClick={()=>setRailOpen(value=>!value)}>

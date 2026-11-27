@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { insightSlices } from "./insights";
+import type { TopicDeltas } from "./deltas";
 import type { SourceId, SourceItem } from "../types";
 import { buildReports } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
@@ -90,11 +91,11 @@ describe("featured pills", () => {
 
   it("includes both golden boundaries and counts two visible sources even for exact reposts", () => {
     const input = [justSlow, justShallow, edge];
-    expect(featuredCounts(input)).toEqual({ golden: 1, resonance: 1 });
+    expect(featuredCounts(input)).toEqual({ golden: 1, resonance: 1, new: 0 });
     expect(filterFeaturedTopics(input, "golden")).toEqual([edge]);
     expect(filterFeaturedTopics(input, "resonance")).toEqual([edge]);
     expect(filterFeaturedTopics(input, null)).toBe(input);
-    expect(featuredCounts([])).toEqual({ golden: 0, resonance: 0 });
+    expect(featuredCounts([])).toEqual({ golden: 0, resonance: 0, new: 0 });
   });
 
   it("counts projected discussions under the current region, search and chart constraints", () => {
@@ -102,13 +103,34 @@ describe("featured pills", () => {
     const regional = filterTopics(topics, "cn", "复制", "");
     const selected = { category: edge.category, gap: edge.gapType, keyword: "postgres" };
     const chart = insightSlices(regional, selected);
-    expect(featuredCounts(chart.shown)).toEqual({ golden: 1, resonance: 1 });
+    expect(featuredCounts(chart.shown)).toEqual({ golden: 1, resonance: 1, new: 0 });
     for (const pill of ["golden", "resonance"] as const) {
       expect(insightSlices(filterFeaturedTopics(regional, pill), selected).shown).toHaveLength(featuredCounts(chart.shown)[pill]);
     }
     const oneSource = projectTopics(topics, ["v2ex"], now);
-    expect(featuredCounts(oneSource)).toEqual({ golden: 0, resonance: 0 });
+    expect(featuredCounts(oneSource)).toEqual({ golden: 0, resonance: 0, new: 0 });
     expect(filterFeaturedTopics(oneSource, "resonance")).toEqual([]);
+  });
+
+  it("counts and filters newly listed IDs without including warming or unchanged topics", () => {
+    const topics = [justSlow, edge, justShallow];
+    const deltas: TopicDeltas = new Map([
+      [edge.id, { kind: "new" }],
+      [justSlow.id, { kind: "warming", increase: 5 }],
+    ]);
+    expect(featuredCounts(topics, deltas).new).toBe(1);
+    expect(filterFeaturedTopics(topics, "new", deltas)).toEqual([edge]);
+    expect(filterFeaturedTopics(topics, "new")).toEqual([]);
+    expect(filterFeaturedTopics(topics, null, deltas)).toBe(topics);
+  });
+
+  it("counts only new topics still visible under the selected sources and search", () => {
+    const deltas: TopicDeltas = new Map([[edge.id, { kind: "new" }], [justSlow.id, { kind: "new" }]]);
+    const visible = filterTopics(projectTopics([edge, justSlow], ["v2ex"], now), "cn", "复制", "");
+    expect(featuredCounts(visible, deltas).new).toBe(1);
+    expect(filterFeaturedTopics(visible, "new", deltas).map(topic => topic.id)).toEqual([edge.id]);
+    const missing = filterTopics(visible, "all", "missing", "");
+    expect(featuredCounts(missing, deltas).new).toBe(0);
   });
 });
 

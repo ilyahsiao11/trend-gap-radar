@@ -120,6 +120,7 @@ describe("daily digest", () => {
     const { dailyDigest } = buildReports([...gaps, { ...shared, gapType: "tutorial", gapScore: 20 }], now);
     expect(dailyDigest.date).toBe("2026-11-28");
     expect(dailyDigest.topTrend?.id).toBe("deep_dive");
+    expect(dailyDigest.markdown.split("\n")[2]).toBe("日报概览 · 收录缺口 4 条 · 黄金选题 4 个 · 涉及平台 1 个");
     for (const gapType of categories) {
       expect(dailyDigest.topGaps[gapType].map(topic => topic.id)).toEqual([gapType]);
       expect(dailyDigest.markdown).toContain(`<https://example.org/${gapType}>`);
@@ -134,6 +135,7 @@ describe("daily digest", () => {
   it("exports empty days and renders unsafe source URLs as plain titles", () => {
     const { dailyDigest, heatmapData, surgingKeywords } = buildReports([], now);
     expect(dailyDigest.topTrend).toBeNull();
+    expect(dailyDigest.markdown.split("\n")[2]).toBe("日报概览 · 收录缺口 0 条 · 黄金选题 0 个 · 涉及平台 0 个");
     expect(dailyDigest.markdown).toContain("当日尚未观测到可用话题");
     expect(heatmapData).toEqual([]);
     expect(surgingKeywords).toEqual([]);
