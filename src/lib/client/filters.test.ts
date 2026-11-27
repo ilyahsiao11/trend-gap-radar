@@ -119,6 +119,17 @@ describe("hide published topics", () => {
 });
 
 describe("filtered archive and Markdown", () => {
+  it("can select a current source's leading story outside the global digest without leaking it into an older archive", () => {
+    const digest = buildReports([shared], now).dailyDigest;
+    const story = summarizeTopic("engineering", [{ ...item("juejin", "用 Rust 手把手构建搜索索引"), region: "cn" }], now);
+    const current = projectDigest(digest, ["juejin"], { visibleTopics: [story], observedAt: now });
+    expect(current.topTrend?.sourceIds).toEqual(["juejin"]);
+    expect(current.topGaps.tutorial.map(entry => entry.id)).toContain(story.id);
+    expect(current.markdown).toContain(story.title);
+    const past = projectDigest({ ...digest, date: "2026-11-26" }, ["juejin"], { visibleTopics: [story], observedAt: now });
+    expect(past.topTrend).toBeNull();
+    expect(past.topGaps.tutorial).toEqual([]);
+  });
   it("uses archived observations for scores, source URLs and the exported brief", () => {
     const digest = buildReports([shared], now).dailyDigest;
     const result = projectDigest(digest, ["v2ex"]);

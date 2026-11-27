@@ -7,10 +7,11 @@ import { copyText } from "@/lib/client/clipboard";
 import { countSavedDigestTopics, digestExport, digestGroupAction, digestOverview, digestSocialBrief } from "@/lib/client/digest";
 import { downloadMarkdown } from "@/lib/client/download";
 import { projectDigest } from "@/lib/client/filters";
+import { sources } from "@/config/sources";
 import { gapTypes } from "@/lib/client/gap-distribution";
 import { statusLabels, type SavedStatuses, type WritingStatus } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
-import type { GapType, SourceId } from "@/lib/types";
+import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import { GapBadge, Score, SourceDots } from "./feed";
 import { GapDistribution } from "./charts/distribution";
 import { RssSubscription } from "./rss-subscription";
@@ -21,6 +22,8 @@ const weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "short", timeZone: "
 
 interface DigestProps {
   digests: DailyDigest[];
+  visibleTopics?: TopicCluster[];
+  fetchedAt?: string;
   enabled: SourceId[];
   savedStatuses: SavedStatuses;
   onOpen: (topic: IdeaTopic) => void;
@@ -163,11 +166,15 @@ function DigestDay({ report, filtered, savedStatuses, onOpen, onSave, onReset, s
   );
 }
 
-export function Digest({ digests, enabled, savedStatuses, onOpen, onSave, onReset, selectedGap, onGapChange }: DigestProps) {
+export function Digest({ digests, visibleTopics, fetchedAt, enabled, savedStatuses, onOpen, onSave, onReset, selectedGap, onGapChange }: DigestProps) {
   const [selectedDate, setSelectedDate] = useState("");
   const days = useMemo(() => [...digests].sort((a, b) => b.date.localeCompare(a.date)), [digests]);
   const selected = days.find(day => day.date === selectedDate) ?? days[0];
-  const report = useMemo(() => selected ? projectDigest(selected, enabled) : null, [enabled, selected]);
+  const filtered = enabled.length < Object.keys(sources).length;
+  const report = useMemo(() => {
+    if (!selected || !filtered) return selected;
+    return projectDigest(selected, enabled, visibleTopics && fetchedAt ? { visibleTopics, observedAt: Date.parse(fetchedAt) } : undefined);
+  }, [enabled, selected, filtered, visibleTopics, fetchedAt]);
   if (!report) return <div className="digest-no-days"><FileText size={22} /><p>尚无日报归档。抓取到话题后，这里会显示当日选题。</p><RssSubscription /></div>;
   return (
     <div className="digest-view">
@@ -186,7 +193,7 @@ export function Digest({ digests, enabled, savedStatuses, onOpen, onSave, onRese
         })}
       </nav>
       <DigestDay key={report.date} report={report} savedStatuses={savedStatuses}
-        filtered={enabled.length < 6} onOpen={onOpen} onSave={onSave} onReset={onReset}
+        filtered={filtered} onOpen={onOpen} onSave={onSave} onReset={onReset}
         selectedGap={selectedGap} onGapChange={onGapChange} />
     </div>
   );

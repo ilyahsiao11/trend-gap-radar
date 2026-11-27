@@ -3,63 +3,110 @@ import type { SourceId, SourceItem, TrendStatus } from '../types';
 
 const hour = 3_600_000;
 
-// Reference hourly pace in weighted interactions (one vote or half a reply).
-// V2EX exposes replies; Dev.to exposes reactions plus comments. Fixed scales
-// keep a topic's score stable when unrelated topics or sources are filtered.
-const referencePace: Record<SourceId, number> = {
+// Reference hourly pace in weighted interactions (one per vote, two per reply).
+const referencePace = {
   hackernews: 12, reddit: 10, devto: 2.5, v2ex: 5, producthunt: 10, sspai: 5,
 };
 
+// Reference levels use each chart's own units. Placement is a stronger signal
+// on Douyin, where heat often changes very little across the first 25 entries.
+const chartScales = {
+  douyin: { reference: 9_000_000, placement: 30 },
+  zhihu: { reference: 1_600_000, placement: 22 },
+  bilibili: { reference: 60_000, placement: 24 },
+  juejin: { reference: 18, placement: 26 },
+} satisfies Record<Exclude<SourceId, keyof typeof referencePace>, { reference: number; placement: number }>;
+
 function positive(value: number) {
-  return Number.isFinite(value) ? Math.max(0, value) : 0;
+  return Number.isFinite(value) ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, value)) : 0;
 }
 
 function resonance(sourceCount: number) {
   return 1 + 0.13 * Math.max(0, sourceCount - 1);
 }
 
-function rssStartingScore(rank: number | undefined) {
-  // Placement adds up to 20 points, halving every eight places. Legacy
-  // snapshots without a position receive only the freshness baseline.
-  const placement = rank !== undefined && Number.isSafeInteger(rank) && rank >= 1
-    ? 20 * 2 ** (-(rank - 1) / 8) : 0;
-  return 42 + placement;
+function placementWeight(rank: number | undefined, halfLife: number) {
+  return rank !== undefined && Number.isSafeInteger(rank) && rank >= 1
+    ? 2 ** (-(rank - 1) / halfLife) : 0;
+}
+
+function activityAt(elapsed: number, pace: number) {
+  const peakHour = 4 + Math.min(14, 4 * Math.log2(1 + pace));
+  return elapsed < peakHour
+    ? 0.35 * Math.min(1, elapsed + 0.1) + 0.65 * elapsed / peakHour
+    : 2 ** (-(elapsed - peakHour) / 20);
+}
+
+function isChartSource(source: SourceId): source is keyof typeof chartScales {
+  return Object.hasOwn(chartScales, source);
+}
+
+function chartObservation(item: SourceItem, source: keyof typeof chartScales, age: number | null, interactions: number) {
+  const { reference, placement } = chartScales[source];
+  const weight = placementWeight(item.feedRank, 12);
+  const rankScore = weight > 0 ? 8 + placement * weight : 0;
+  const hasPlatformHeat = source === 'douyin' || source === 'zhihu';
+  // A question's creation date can predate today's Zhihu ranking by years.
+  // Douyin timestamps the entire chart; only that timestamp ages its reading.
+  const boardFreshness = source === 'douyin' ? 2 ** (-(age ?? 0) / 48) : 1;
+  const signal = hasPlatformHeat ? positive(item.heatValue ?? 0) : interactions;
+  // Bilibili and Juejin references are typical weighted totals at 24 hours.
+  // Undated articles retain their observed count and position, without an inferred hourly pace.
+  const measured = !hasPlatformHeat && age !== null && signal > 0;
+  const ratio = signal / reference / (measured ? (age + 12) / 36 : 1);
+  // Answers accumulate over the question's lifetime; they corroborate at
+  // most 10% of the signal and cannot swamp today's publisher-reported heat.
+  const answers = positive(item.comments);
+  function sample(hoursAgo: number) {
+    if (source !== 'douyin' && age !== null && age < hoursAgo) return null;
+    const level = measured ? ratio * activityAt(age - hoursAgo, ratio) : ratio;
+    // Saturation keeps a single platform's headline units below 90. Strong
+    // multi-platform agreement can still reach the common 100-point ceiling.
+    let fraction = level / (1 + level);
+    if (source === 'zhihu') fraction = 0.9 * fraction + 0.1 * answers / (100 + answers);
+    return boardFreshness * (rankScore + (82 - placement) * fraction);
+  }
+  return { source, sample, heat: sample(0) ?? 0, measured };
+}
+
+function observe(item: SourceItem, now: number) {
+  const published = item.publishedAt ? Date.parse(item.publishedAt) : NaN;
+  const age = published <= now ? (now - published) / hour : null;
+  const interactions = positive(item.points) + 2 * positive(item.comments);
+  const source = item.source;
+  if (isChartSource(source)) {
+    return chartObservation(item, source, age, interactions);
+  }
+
+  // Two hours of smoothing limit the influence of the first few votes.
+  const pace = age === null ? 0 : interactions / ((age + 2) * referencePace[source]);
+  const rankedFeed = age !== null && sources[source].type === 'rss'
+    && item.points === 0 && item.comments === 0;
+  const baseline = rankedFeed ? 42 + 20 * placementWeight(item.feedRank, 8) : 4;
+  const halfLife = rankedFeed ? 30 : 36;
+  const heatWeight = rankedFeed ? 0.75 * baseline : 7 + 10 * Math.log1p(interactions);
+  const heat = heatWeight * 2 ** (-(age ?? 36) / halfLife);
+  function sample(hoursAgo: number) {
+    if (age !== null && age < hoursAgo) return null;
+    const elapsed = age === null ? 36 : age - hoursAgo;
+    const activity = activityAt(elapsed, pace);
+    const engagement = 100 * Math.log1p(10 * pace * activity) / Math.log(101);
+    return baseline * 2 ** (-elapsed / halfLife) + engagement;
+  }
+  return { source, sample, heat, measured: pace > 0 };
 }
 
 export function calculateVelocity(items: SourceItem[], now: number) {
-  const observations = items.map(item => {
-    const published = item.publishedAt ? Date.parse(item.publishedAt) : NaN;
-    const age = published <= now ? (now - published) / hour : null;
-    const interactions = positive(item.points) + 2 * positive(item.comments);
-    // Two hours of smoothing limit the influence of the first few votes.
-    const pace = age === null ? 0 : interactions / ((age + 2) * referencePace[item.source]);
-    const peakHour = 4 + Math.min(14, 4 * Math.log2(1 + pace));
-    const rankedFeed = age !== null && sources[item.source].type === 'rss'
-      && item.points === 0 && item.comments === 0;
-    const baseline = rankedFeed ? rssStartingScore(item.feedRank) : 4;
-    const halfLife = rankedFeed ? 30 : 36;
-    // Placement is weaker heat evidence than a busy discussion. Both the
-    // heatmap and velocity lose half their RSS signal after 30 hours.
-    const heatWeight = rankedFeed ? 0.75 * baseline : 7 + 10 * Math.log1p(interactions);
-    const heat = heatWeight * 2 ** (-(age ?? 36) / halfLife);
-    return { source: item.source, age, pace, peakHour, baseline, halfLife, heat };
-  });
-
-  // Each point uses the same observed hourly pace. The lifecycle estimates
-  // an initial build-up, a later peak for busier discussions, then decay.
-  // It does not infer historical vote counts or require stored observations.
+  const observations = items.map(item => observe(item, now));
+  // Each point uses the observed pace to estimate a lifecycle, with one
+  // contribution per distinct source. No historical vote counts are inferred.
   function sample(hoursAgo: number) {
     const bySource = new Map<SourceId, number>();
-    for (const { source, age, pace, peakHour, baseline, halfLife } of observations) {
-      if (age !== null && age < hoursAgo) continue;
-      const elapsed = age === null ? 36 : age - hoursAgo;
-      const activity = elapsed < peakHour
-        ? 0.35 * Math.min(1, elapsed + 0.1) + 0.65 * elapsed / peakHour
-        : 2 ** (-(elapsed - peakHour) / 20);
-      // At peak, one reference pace contributes ~52 points. Ten reach 100.
-      const engagement = 100 * Math.log1p(10 * pace * activity) / Math.log(101);
-      const velocity = baseline * 2 ** (-elapsed / halfLife) + engagement;
-      bySource.set(source, Math.max(bySource.get(source) ?? 0, velocity));
+    for (const observation of observations) {
+      const velocity = observation.sample(hoursAgo);
+      if (velocity !== null) {
+        bySource.set(observation.source, Math.max(bySource.get(observation.source) ?? 0, velocity));
+      }
     }
     const rates = [...bySource.values()].sort((a, b) => b - a);
     const strongest = rates[0] ?? 0;
@@ -73,7 +120,7 @@ export function calculateVelocity(items: SourceItem[], now: number) {
   const delta = samples[8] - samples[7];
   let trendStatus: TrendStatus = 'steady';
   // Publication and placement alone cannot establish an interaction trend.
-  if (observations.some(({ pace }) => pace > 0)) {
+  if (observations.some(({ measured }) => measured)) {
     if (velocityScore >= 55 && delta >= 4) trendStatus = 'surging';
     else if (delta >= 2) trendStatus = 'rising';
     else if (delta <= -2) trendStatus = 'cooling';

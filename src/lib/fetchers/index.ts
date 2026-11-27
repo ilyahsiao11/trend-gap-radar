@@ -1,26 +1,14 @@
 import { sources, subreddits } from "../../config/sources";
 import type { SourceHealth, SourceId, SourceItem } from "../types";
-import { parseTime, plainText, summaryText, webUrl } from "./normalize";
+import { item, row, rows, type Row } from "./json-item";
+import { parseRanking } from "./rankings";
+import { webUrl } from "./normalize";
 import { parseFeed } from "./rss";
 
 type Fetch = typeof fetch;
-type Row = Record<string, unknown>;
 type Batch = { items: SourceItem[]; warnings: string[] };
 type RequestContext = { fetcher: Fetch; signal: AbortSignal };
 const maxResponseBytes = 8 * 1024 * 1024;
-
-function row(value: unknown): Row {
-  return value && typeof value === "object" ? value as Row : {};
-}
-
-function rows(value: unknown): Row[] {
-  if (!Array.isArray(value)) throw new Error("Unexpected API response");
-  return value.map(row);
-}
-
-function count(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
-}
 
 function message(error: unknown): string {
   if (!(error instanceof Error)) return "Request failed";
@@ -81,21 +69,6 @@ async function feed(source: SourceId, url: string, context: RequestContext): Pro
     ...entry, id: `${source}:${entry.id}`, source, region: sources[source].region, points: 0, comments: 0,
     ...(sources[source].type === "rss" ? { feedRank: index + 1 } : {}),
   }));
-}
-
-function item(source: SourceId, fields: {
-  id: unknown; title: unknown; url: unknown; publishedAt: unknown;
-  description?: unknown; points?: unknown; comments?: unknown; tags?: unknown[];
-}): SourceItem[] {
-  const title = plainText(fields.title);
-  const url = webUrl(fields.url, sources[source].endpoints[0]);
-  if (!title || !url) return [];
-  return [{
-    id: `${source}:${fields.id || url}`, source, region: sources[source].region, title, url,
-    description: summaryText(fields.description, "json"),
-    publishedAt: parseTime(fields.publishedAt), points: count(fields.points), comments: count(fields.comments),
-    tags: (fields.tags ?? []).map(plainText).filter(Boolean),
-  }];
 }
 
 async function collect(channels: { label: string; run: Promise<Batch> }[]): Promise<Batch> {
@@ -238,6 +211,13 @@ async function readSource(source: SourceId, context: RequestContext): Promise<Ba
       return { items, warnings: [] };
     }
     case "v2ex": return v2ex(context);
+    case "douyin":
+    case "zhihu":
+    case "bilibili":
+    case "juejin": {
+      const body = await readBody(await request(url, context, "json"));
+      return { items: parseRanking(source, body), warnings: [] };
+    }
   }
 }
 

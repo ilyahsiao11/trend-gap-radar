@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { sources } from "@/config/sources";
-import { matchesSourcePreset, sourcesForPreset } from "./source-presets";
+import type { SourceId } from "../types";
+import { matchesSourcePreset, restoreSourceSelection, sourcePreferenceKey, sourcesForPreset, writeSourcePreference } from "./source-presets";
 
 describe("source region presets", () => {
   it("includes all registered sources and partitions them by their configured region", () => {
@@ -8,13 +9,13 @@ describe("source region presets", () => {
     const cn = sourcesForPreset("cn");
     const overseas = sourcesForPreset("overseas");
     expect(all).toEqual(Object.values(sources).map(source => source.id));
-    expect(cn).toEqual(["v2ex", "sspai"]);
+    expect(cn).toEqual(["v2ex", "sspai", "douyin", "zhihu", "bilibili", "juejin"]);
     expect(overseas).toEqual(["hackernews", "reddit", "producthunt", "devto"]);
     expect(new Set([...cn, ...overseas])).toEqual(new Set(all));
   });
 
   it("recognizes a preset after toggling sources back on in a different order", () => {
-    expect(matchesSourcePreset(["sspai", "v2ex"], sourcesForPreset("cn"))).toBe(true);
+    expect(matchesSourcePreset(sourcesForPreset("cn").reverse(), sourcesForPreset("cn"))).toBe(true);
     expect(matchesSourcePreset(["sspai", "v2ex"], sourcesForPreset("all"))).toBe(false);
   });
 
@@ -24,5 +25,63 @@ describe("source region presets", () => {
     expect(matchesSourcePreset(["v2ex"], cn)).toBe(false);
     expect(matchesSourcePreset(["v2ex", "devto"], cn)).toBe(false);
     expect(matchesSourcePreset([...cn, "devto"], cn)).toBe(false);
+  });
+});
+
+const original: SourceId[] = ["hackernews", "reddit", "producthunt", "devto", "v2ex", "sspai"];
+
+function preferences(value: unknown) {
+  const entries = new Map([[sourcePreferenceKey, JSON.stringify(value)]]);
+  return {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: vi.fn((key: string, raw: string) => { entries.set(key, raw); }),
+  };
+}
+
+describe("source preferences after catalog expansion", () => {
+  it("upgrades an older all-source selection to the ten-source default", () => {
+    const store = preferences(original);
+    expect(restoreSourceSelection(undefined, store)).toBeUndefined();
+    expect(JSON.parse(store.getItem(sourcePreferenceKey)!)).toEqual({ version: 2, enabled: sourcesForPreset("all") });
+    expect(sourcesForPreset("all")).toHaveLength(10);
+  });
+
+  it.each(["cn", "overseas"] as const)("keeps the legacy %s region preset", region => {
+    const ids = original.filter(id => sources[id].region === region).reverse();
+    const store = preferences({ version: 1, enabled: ids });
+    expect(restoreSourceSelection(undefined, store)).toEqual(sourcesForPreset(region));
+    expect(restoreSourceSelection(undefined, store)).toEqual(sourcesForPreset(region));
+    expect(store.setItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves deliberate exclusions and an empty selection", () => {
+    const partial = original.filter(id => id !== "reddit");
+    for (const ids of [partial, []]) expect(restoreSourceSelection(undefined, preferences(ids))).toEqual(ids);
+  });
+
+  it("retains a modern selection of exactly the old six or the original two Chinese sources", () => {
+    const store = preferences(null);
+    for (const ids of [original, ["v2ex", "sspai"] as SourceId[]]) {
+      writeSourcePreference(ids, store);
+      expect(restoreSourceSelection(undefined, store)).toEqual(ids);
+    }
+  });
+
+  it("uses a shared source filter for this visit without touching the saved preference", () => {
+    const store = preferences({ version: 2, enabled: ["douyin", "juejin"] });
+    for (const ids of [sourcesForPreset("all"), ["zhihu"] as SourceId[], []]) {
+      expect(restoreSourceSelection(ids, store)).toEqual(ids);
+    }
+    expect(restoreSourceSelection(undefined, store)).toEqual(["douyin", "juejin"]);
+    expect(store.setItem).not.toHaveBeenCalled();
+  });
+
+  it("falls back to default sources for unreadable or malformed preferences", () => {
+    for (const value of [{ version: 9, enabled: [] }, ["unknown"], { version: 2, enabled: false }, [false]]) {
+      expect(restoreSourceSelection(undefined, preferences(value))).toBeUndefined();
+    }
+    const blocked = { getItem() { throw new Error("SecurityError"); }, setItem() { throw new Error("QuotaExceededError"); } };
+    expect(restoreSourceSelection(undefined, blocked)).toBeUndefined();
+    expect(() => writeSourcePreference([], blocked)).not.toThrow();
   });
 });

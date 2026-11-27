@@ -48,4 +48,24 @@ export const sources = {
     id: "sspai", name: "少数派", region: "cn", color: "#D71A1B",
     type: "rss", defaultEnabled: true, endpoints: ["https://sspai.com/feed"],
   },
+  douyin: {
+    id: "douyin", name: "抖音热榜", region: "cn", color: "#A65169",
+    type: "api", defaultEnabled: true,
+    endpoints: ["https://www.iesdouyin.com/web/api/v2/hotsearch/billboard/word/"],
+  },
+  zhihu: {
+    id: "zhihu", name: "知乎热榜", region: "cn", color: "#347BCE",
+    type: "api", defaultEnabled: true,
+    endpoints: ["https://api.zhihu.com/topstory/hot-lists/total?limit=30"],
+  },
+  bilibili: {
+    id: "bilibili", name: "B站热门", region: "cn", color: "#C66791",
+    type: "api", defaultEnabled: true,
+    endpoints: ["https://api.bilibili.com/x/web-interface/popular?ps=25&pn=1"],
+  },
+  juejin: {
+    id: "juejin", name: "稀土掘金", region: "cn", color: "#686ECD",
+    type: "api", defaultEnabled: true,
+    endpoints: ["https://api.juejin.cn/content_api/v1/content/article_rank?category_id=1&type=hot"],
+  },
 } satisfies Record<SourceId, SourceConfig>;

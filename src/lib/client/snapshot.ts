@@ -7,7 +7,7 @@ import { gapTypes } from "./gap-distribution";
 import { isSource, record, validCluster, validDigestTopic } from "./validation";
 
 export const snapshotKey = "trendgap.radar.snapshot";
-const version = 1;
+const version = 2;
 // localStorage measures UTF-16 code units. Leave space for the user's saved briefs.
 const maxCharacters = 750_000;
 type SnapshotStorage = Pick<Storage, "getItem" | "setItem">;

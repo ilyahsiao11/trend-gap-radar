@@ -1,5 +1,6 @@
 export type Region = "overseas" | "cn";
-export type SourceId = "hackernews" | "reddit" | "producthunt" | "devto" | "v2ex" | "sspai";
+export type SourceId = "hackernews" | "reddit" | "producthunt" | "devto" | "v2ex" | "sspai"
+  | "douyin" | "zhihu" | "bilibili" | "juejin";
 export type GapType = "tutorial" | "alternative" | "pain_point" | "deep_dive";
 export type TrendStatus = "surging" | "rising" | "steady" | "cooling";
 
@@ -13,7 +14,9 @@ export interface SourceItem {
   publishedAt: string | null;
   points: number;
   comments: number;
-  /** One-based position in the source RSS feed, before aggregation or filtering. */
+  /** Native popularity index (not votes or replies), when published by the platform. */
+  heatValue?: number;
+  /** One-based position in the upstream feed or ranking, before aggregation or filtering. */
   feedRank?: number;
   tags: string[];
 }

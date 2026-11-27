@@ -14,6 +14,7 @@ import { detailNeighbors, moveTopicCursor, workspaceShortcut } from "@/lib/clien
 import { copyText } from "@/lib/client/clipboard";
 import { savedStatusesById, topicBriefMarkdown } from "@/lib/client/library";
 import { hidePublishedKey, readHidePublished, writeHidePublished } from "@/lib/client/preferences";
+import { restoreSourceSelection, writeSourcePreference } from "@/lib/client/source-presets";
 import { tabLink } from "@/lib/client/tabs";
 import { parseUrlState, urlForState, type RadarUrlState } from "@/lib/client/url-state";
 import { highlightTerms } from "@/lib/client/highlight";
@@ -132,7 +133,8 @@ export function RadarWorkspace() {
   }
   const watch = useWatchwords();
   const { setSelection: setWatchSelection } = watch;
-  const [enabled, setEnabled] = useState<SourceId[]>(sourceIds);
+  const [sourceSelection, setSourceSelection] = useState<SourceId[]>();
+  const enabled = sourceSelection ?? sourceIds;
   const [feedMode, setFeedMode] = useState<QuickFilter>("all");
   const [feedChoice, setFeedFilter] = useState<FeaturedFilter | "prefer-golden" | null>(null);
   const [feedSort, setFeedSort] = useState<FeaturedSort>("combined");
@@ -158,7 +160,7 @@ export function RadarWorkspace() {
       const state = parseUrlState(new URL(window.location.href));
       navigate(state.view);
       setDetail(null);
-      setEnabled(state.enabledSources ?? sourceIds);
+      setSourceSelection(restoreSourceSelection(state.enabledSources));
       setHidePublished(state.hidePublished ?? readHidePublished());
       switch (state.view) {
         case "feed":
@@ -221,8 +223,8 @@ export function RadarWorkspace() {
   const activeQuery = listView ? query : view === "library" ? libraryQuery : "";
   const shareState = useMemo<RadarUrlState>(() => ({
     view, mode, featured: filter, gap: activeGap, keyword, q: activeQuery,
-    category, enabledSources: enabled, watch: watchSelection, hidePublished: hidingPublished,
-  }), [view, mode, filter, activeGap, keyword, activeQuery, category, enabled, watchSelection, hidingPublished]);
+    category, enabledSources: sourceSelection, watch: watchSelection, hidePublished: hidingPublished,
+  }), [view, mode, filter, activeGap, keyword, activeQuery, category, sourceSelection, watchSelection, hidingPublished]);
   useEffect(() => {
     if (urlReady) replaceViewUrl(shareState);
   }, [urlReady, shareState]);
@@ -289,11 +291,17 @@ export function RadarWorkspace() {
     watch.setSelection(null);
     setFeedMode("all"); setRankMode("all"); setFeedQuery(""); setRankQuery(""); setKeyword("");
     setGap(null); setDigestGap(null); setCategory(null); setLibraryGap(null); setLibraryQuery("");
-    setEnabled(sourceIds); setResetId(value=>value+1);
+    // Clearing a shared view must not overwrite the recipient's sidebar preferences.
+    setSourceSelection(restoreSourceSelection() === undefined ? undefined : sourceIds);
+    setResetId(value=>value+1);
+  }
+  function chooseSources(ids: SourceId[]) {
+    setSourceSelection(ids.length === sourceIds.length ? undefined : ids);
+    writeSourcePreference(ids);
+    setDetail(null);
   }
   function toggleSource(id:SourceId) {
-    setEnabled(list=>list.includes(id) ? list.filter(source=>source!==id) : [...list,id]);
-    setDetail(null);
+    chooseSources(enabled.includes(id) ? enabled.filter(source=>source!==id) : [...enabled,id]);
   }
   function chooseFeaturedFilter(selected: FeaturedFilter | null) {
     setFeedFilter(nextFeaturedFilter(feedFilter, selected));
@@ -416,7 +424,7 @@ export function RadarWorkspace() {
     <a className="skip-link" href="#radar-main" onClick={e=>{e.preventDefault();document.getElementById("radar-main")?.focus();}}>跳到正文</a>
     <Navigation view={view} enabled={enabled} savedCount={library.entries.length} data={data} busy={busy} cache={cache} local={local} syncError={error}
       autoRefresh={autoRefresh} onAutoRefresh={setAutoRefresh} onRefresh={refresh} onView={navigate} onToggle={toggleSource}
-      onPreset={ids => { setEnabled(ids); setDetail(null); }} onHelp={() => setHelpOpen(true)}/>
+      onPreset={chooseSources} onHelp={() => setHelpOpen(true)}/>
     <main id="radar-main" className="radar-main" tabIndex={-1}>
       <header className="page-mast"><div><h1>{views[view].label}</h1>{subtext && <p>{subtext}</p>}</div>
         {data && <div className="page-date"><CalendarDays size={15}/><time dateTime={data.checkedAt}>{dateLabel.format(new Date(data.checkedAt))}</time></div>}
@@ -445,7 +453,7 @@ export function RadarWorkspace() {
             }}
             onReset={reset} onOpen={setDetail} onSave={save} onNote={note} onStatus={library.setStatus}/> :
             !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled} savedStatuses={savedStatuses} onSave={save}
-              selectedGap={digestGap} onGapChange={setDigestGap} onOpen={setDetail} onReset={reset}/> :
+              visibleTopics={topics} fetchedAt={data?.fetchedAt} selectedGap={digestGap} onGapChange={setDigestGap} onOpen={setDetail} onReset={reset}/> :
             shown.length===0 ? <section className="empty-stream"><Search size={26}/><h2>{filtered ? "没有符合筛选条件的话题" : "暂无可用话题"}</h2><button onClick={filtered ? reset : refresh}>{filtered ? "重置筛选" : "重新抓取"}</button>
               {!filtered && days.length > 0 && <a className="archive-link" href={tabLink("digest")} onClick={event => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

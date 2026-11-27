@@ -111,7 +111,7 @@ describe("multi-source fetch", () => {
       return new Response(atomFeed("product"));
     });
     const { items, sourceHealth } = await fetchAllSources(fetcher);
-    expect(sourceHealth).toHaveLength(6);
+    expect(sourceHealth).toHaveLength(10);
     expect(items.filter((i) => i.source === "hackernews")).toHaveLength(1);
     expect(items).toContainEqual(expect.objectContaining({ source: "devto", points: 12 }));
     expect(items).toContainEqual(expect.objectContaining({ source: "v2ex", comments: 10, region: "cn" }));
@@ -261,7 +261,7 @@ describe("multi-source fetch", () => {
       expect(finished).toHaveBeenCalledOnce();
       const result = await pending;
       expect(finalSignals[0].aborted).toBe(true);
-      expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(6);
+      expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(10);
       expect(result.sourceHealth).toContainEqual(expect.objectContaining({
         source: "reddit", status: "error", error: expect.stringContaining("PullPush: Request timed out"),
       }));
@@ -313,7 +313,7 @@ describe("multi-source fetch", () => {
         if (String(url).includes("producthunt.com")) return new Response(atomFeed("ph"));
         return new Response(null, { status: 503 });
       });
-      expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(6);
+      expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(10);
       expect(result.sourceHealth).toContainEqual(expect.objectContaining({ source: "sspai", status: "error", error: "Request timed out" }));
       expect(result.sourceHealth).toContainEqual(expect.objectContaining({
         source: "v2ex", status: "degraded", itemCount: 1, error: "latest.json: Request timed out",

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Activity, ArrowUpRight, Bookmark, Check, CircleHelp, FileText, Menu, Monitor, Moon, RefreshCw, Rows3, Sun, X } from "lucide-react";
 import { sources } from "@/config/sources";
 import { describeHealth } from "@/lib/client/source-health";
@@ -93,6 +93,7 @@ export function Navigation(props: NavProps) {
   }
   const sidebar = (mobile: boolean) => <>
     <div className="brand-row"><Brand/>{mobile && <button className="icon-control" aria-label="关闭导航" onClick={()=>setOpen(false)}><X size={18}/></button>}</div>
+    <div className="nav-scroll">
     <div className="sync-row">
       <div className="sync-status" role="status">
         <span className="cache-state">{freshnessLabel()}</span>
@@ -122,7 +123,7 @@ export function Navigation(props: NavProps) {
         const checked = enabled.includes(source.id);
         const tip = `health-${mobile ? "mobile" : "desktop"}-${source.id}`;
         const dismiss = () => setActiveTip(current => current === tip ? "" : current);
-        return <div className="source-row" key={source.id}
+        return <div className="source-row" key={source.id} style={{ "--source-color": source.color } as CSSProperties}
           onPointerEnter={e => { if (e.pointerType !== "touch") setActiveTip(tip); }}
           onPointerLeave={e => { if (!e.currentTarget.contains(document.activeElement)) dismiss(); }}
           onFocus={() => setActiveTip(tip)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) dismiss(); }}
@@ -138,6 +139,7 @@ export function Navigation(props: NavProps) {
         </div>;
       })}
     </section>
+    </div>
     <div className="theme-footer"><div className="theme-switch" role="group" aria-label="外观">
       {modes.map(({id,label,Icon})=><button key={id} data-mode={id} aria-pressed={id===theme} title={label} onClick={()=>changeTheme(id)}><Icon size={14}/>{id==="system"?"系统":label}</button>)}
     </div>

@@ -49,10 +49,11 @@ export function parseUrlState(url: URL): RadarUrlState {
   if (list && params.get("hidePublished") === "1") state.hidePublished = true;
   const sourceList = params.get("sources");
   if (sourceList === "none") state.enabledSources = [];
+  else if (sourceList === "all") state.enabledSources = allSources;
   else if (sourceList) {
     const requested = sourceList.split(",");
     const enabled = allSources.filter(id => requested.includes(id));
-    if (enabled.length && enabled.length < allSources.length) state.enabledSources = enabled;
+    if (enabled.length) state.enabledSources = enabled;
   }
   if (view === "feed") {
     const word = normalizeWatchword(params.get("watch") ?? "");
@@ -78,7 +79,7 @@ export function urlForState(url: URL, state: RadarUrlState): URL {
   const requested = state.enabledSources;
   if (requested) {
     const enabled = allSources.filter(source => requested.includes(source));
-    if (enabled.length < allSources.length) params.set("sources", enabled.join(",") || "none");
+    params.set("sources", enabled.length === allSources.length ? "all" : enabled.join(",") || "none");
   }
   if (state.view === "feed" && state.watch) {
     if (state.watch === "any") params.set("watchlist", "1");

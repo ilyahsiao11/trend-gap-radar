@@ -716,3 +716,29 @@
     - Mobile Detail Drawer `创作状态` radio buttons now sit **20.92px** above the bottom copy toast with zero overlap.
     - `飙升榜` displays restrained `共振` micro-badges with entity tooltips (`跨平台共振 · Codex`) without disturbing table column alignment.
 - **Git Commit**: Committing Round 30 (Milestone 1.0 release-candidate checkpoint).
+
+---
+
+## Round 31: Expand Chinese Mainstream Platforms (+4 Live Sources: 抖音热榜, 知乎热榜, B站热门, 稀土掘金 → 10 Sources Total)
+
+- **Dispatched At**: 2026-11-28 02:07 CST
+- **Queued Message ID**: `01a21e30-e487-7fc0-bf19-73c0df870fca`
+- **Baseline Rollout Lines**: 9496
+- **Directive Summary** (dispatched in Chinese):
+  1. Add 4 verified public, unauthenticated Chinese mainstream sources: **抖音热榜 (`douyin`)**, **知乎热榜 (`zhihu`)**, **B站热门 (`bilibili`)**, and **稀土掘金 (`juejin`)**, expanding TrendGap Radar from 6 sources (4 overseas + 2 CN) to 10 balanced sources (4 overseas + 6 CN). Note: Xiaohongshu has no open unauthenticated API (requires signed anti-bot tokens/login) and is not bypassed.
+  2. Calibrate per-platform velocity baselines & rank weighting so million-scale Douyin/Bilibili/Zhihu scores rank fairly alongside HN/V2EX/少数派, with distinct light/dark-safe brand colors.
+  3. Ensure 10-source sidebar scrolls cleanly on short viewports and mobile drawer, and auto-migrate existing users' 6-source preferences & SWR snapshot version cleanly.
+  4. Add comprehensive Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and real live-data Chrome light/dark/mobile checks.
+
+
+### Round 31 Verification & Visual Critique
+- **Completed At**: 2026-11-28 02:17 CST (Rollout line 9946, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (45/45 files, **684/684 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Live data confirmed **9/10 sources returning 260 raw items → 254 topics** (抖音热榜 25, 知乎热榜 25, B站热门 25, 稀土掘金 25 alongside HN 50, PH 40, Dev.to 30, V2EX 30, 少数派 10); Top 10 spans 5 distinct platforms with balanced velocity distribution.
+  - Visually inspected `/tmp/trendgap-round31-qa/desktop-light.png` & `mobile-light-sources.png`: 10-source sidebar fits cleanly on desktop (including 1440×600 short viewport) and 390px mobile drawer with zero overflow.
+- **Picky PM Critique (Dispatched as Round 32)**:
+  1. Zhihu's `"如何评价…"` / `"如何看待…"` headlines are misclassified as `求教程` (`tutorial`) because of `"如何"`, producing awkward "上手教程" copy — exclude evaluation/opinion idioms from `tutorial` and route to `deep_dive` (or `pain_point` when crisis/defect keywords appear).
+  2. Generic Chinese headline fillers (`做了`, `公司`, `看不到`, `回应`, `事件`, `网友`, etc.) from the new CN platforms leaked into Right Rail Surging Keywords — tighten Chinese stopwords in `src/lib/engine/keywords.ts`.
+  3. On rank/heat-based platforms (`douyin`, `zhihu`) where `points === 0`, showing `👍 0` in the card footer looks awkward — display platform heat or omit meaningless `👍 0` when zero.
+- **Git Commit**: Committing Round 31 and restarting local preview server before dispatching Round 32.

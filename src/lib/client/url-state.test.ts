@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseUrlState, urlForState, type RadarUrlState } from "./url-state";
+import { sourcesForPreset } from "./source-presets";
 
 const home = "https://radar.example/";
 const defaults: RadarUrlState = { view: "feed", mode: "all", featured: null, gap: null, keyword: "", q: "" };
@@ -100,5 +101,21 @@ describe("shareable radar views", () => {
     expect(parseUrlState(empty).enabledSources).toEqual([]);
     expect(parseUrlState(new URL("?sources=unknown&category=__proto__&watchlist=maybe", home))).toEqual(defaults);
     expect(urlForState(empty, defaults).href).toBe(home);
+  });
+
+  it("keeps an explicitly shared full catalog ahead of local preferences across reloads", () => {
+    const all = sourcesForPreset("all");
+    const state = parseUrlState(new URL("?sources=" + all.join(","), home));
+    expect(state.enabledSources).toEqual(all);
+    const canonical = urlForState(new URL(home), state);
+    expect(canonical.searchParams.get("sources")).toBe("all");
+    expect(parseUrlState(canonical)).toEqual(state);
+    expect(urlForState(canonical, defaults).href).toBe(home);
+  });
+
+  it("retains explicit old and new source IDs in shared selections", () => {
+    const state = parseUrlState(new URL("?sources=juejin,zhihu,v2ex,unknown", home));
+    expect(state.enabledSources).toEqual(["v2ex", "zhihu", "juejin"]);
+    expect(parseUrlState(urlForState(new URL(home), state))).toEqual(state);
   });
 });

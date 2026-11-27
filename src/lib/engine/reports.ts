@@ -225,7 +225,7 @@ export function renderDigest(date: string, topTrend: DigestTopic | null, topGaps
   return { date, timeZone, topTrend, topGaps, markdown: digestMarkdown(date, topTrend, topGaps) };
 }
 
-function buildDigest(clusters: TopicCluster[], now: number): DailyDigest {
+export function buildDigest(clusters: TopicCluster[], now: number): DailyDigest {
   const topics = clusters.map(cluster => digestTopic(cluster, now));
   const topGaps = emptyGaps();
   clusters.forEach((cluster, index) => {

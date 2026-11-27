@@ -75,12 +75,28 @@ describe("local SWR snapshot", () => {
     expect(readRadarSnapshot(target)).toEqual(snapshot);
   });
 
+  it("restores chart heat, rank and new source health with the prior archive intact", () => {
+    const post: SourceItem = { ...source, id: "zhihu:8", source: "zhihu", region: "cn",
+      url: "https://www.zhihu.com/question/8", points: 0, heatValue: 11_630_000, feedRank: 1 };
+    const current = summarizeTopic("chart-question", [post], now);
+    const today = buildReports([current], now).dailyDigest;
+    const input: ClientRadarSnapshot = { ...snapshot, topics: [current], dailyDigest: today,
+      dailyDigests: [today, yesterday], sourceHealth: [{ source: "zhihu", status: "ok", itemCount: 1, latencyMs: 78 }] };
+    const target = storage();
+    expect(parseRadarResponse(input)).toEqual(input);
+    expect(writeRadarSnapshot(input, target)).toBe(true);
+    expect(readRadarSnapshot(target)).toEqual(input);
+  });
+
   it.each([
+    ["version", 1],
     ["version", 90],
     ["data.sourceHealth.0.source", "unknown"],
     ["data.checkedAt", "invalid"],
     ["data.dataMode", ["live"]],
     ["data.topics.0.primaryItem.url", "javascript:alert(1)"],
+    ["data.topics.0.primaryItem.heatValue", -1],
+    ["data.topics.0.primaryItem.heatValue", "62 万"],
     ["data.topics.0.relatedItems", [{ ...source, url: "data:text/html,hello" }]],
     ["days.0.date", "??"],
     ["days.0.topTrend.url", "javascript:alert(1)"],
