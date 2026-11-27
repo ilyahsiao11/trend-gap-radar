@@ -7,7 +7,8 @@ import { copyText } from "@/lib/client/clipboard";
 import { downloadMarkdown, downloadTextFile } from "@/lib/client/download";
 import { highlightTerms, type HighlightTerms } from "@/lib/client/highlight";
 import { clearPublishedEntries } from "@/lib/client/library-cleanup";
-import { changeEntry, filterLibrary, libraryMarkdown, libraryOverview, libraryPrefix, libraryStatusCounts, parseEntry,
+import { filterLibrary, nextLibraryFilter, type LibraryFilter } from "@/lib/client/library-search";
+import { changeEntry, libraryMarkdown, libraryOverview, libraryPrefix, libraryStatusCounts, parseEntry,
   readLibrary, sortLibrary, statusLabels, writeEntry, writingStatuses, type LibraryEntry, type LibrarySort,
   type WritingStatus } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
@@ -130,16 +131,23 @@ function downloadBrief(entries: LibraryEntry[]) {
   downloadMarkdown(`trend-gap-brief-${date}.md`, libraryMarkdown(entries, date));
 }
 
-function LibraryOverview({ entries }: { entries: LibraryEntry[] }) {
+function LibraryOverview({ entries, active, onSelect }: {
+  entries: LibraryEntry[]; active: LibraryFilter | null; onSelect: (filter: LibraryFilter) => void;
+}) {
   const overview = libraryOverview(entries);
   return <section className="idea-overview" aria-label="选题库进度概览">
-    <dl className="idea-counts">
-      <div><dt>总收藏</dt><dd>{overview.total}</dd></div>
-      {writingStatuses.map(status => <div key={status} data-stage={status}>
-        <dt>{statusLabels[status]}</dt><dd>{overview[status]}</dd>
-      </div>)}
-      <div><dt>含备注</dt><dd>{overview.withNotes}</dd></div>
-    </dl>
+    <div className="idea-counts" role="group" aria-label="按进度筛选选题">
+      <button type="button" aria-pressed={active === "all"} onClick={() => onSelect("all")}>
+        总收藏 <b>{overview.total}</b>
+      </button>
+      {writingStatuses.map(status => <button key={status} type="button" data-stage={status}
+        aria-pressed={active === status} onClick={() => onSelect(status)}>
+        {statusLabels[status]} <b>{overview[status]}</b>
+      </button>)}
+      <button type="button" aria-pressed={active === "withNotes"} onClick={() => onSelect("withNotes")}>
+        含备注 <b>{overview.withNotes}</b>
+      </button>
+    </div>
     <div className="idea-progress" aria-hidden="true">
       {writingStatuses.map(status => <span key={status} data-stage={status} style={{ flexGrow: overview[status] }} />)}
     </div>
@@ -177,7 +185,7 @@ function NotePreview({ note, terms }: { note: string; terms: HighlightTerms }) {
 
 export function Library({ entries, allEntries, query, gap, onQuery, onGap, searchRef, watchwords, onRestore, onClearPublished, onOpen, onSave, onNote, onStatus, onBrowseGolden, onReset }: LibraryProps) {
   const type = gap ?? "all";
-  const [status, setStatus] = useState<WritingStatus | "all">("all");
+  const [filter, setFilter] = useState<LibraryFilter>("all");
   const [sort, setSort] = useState<LibrarySort>("updated");
   const [editor, setEditor] = useState<{ id: string; index: number }>();
   const highlights = useMemo(() => highlightTerms(query, "", null, []), [query]);
@@ -189,8 +197,8 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
   const ordered = useMemo(() => sortLibrary(entries, sort), [entries, sort]);
   const eligible = filterLibrary(ordered, type, "all", query);
   const counts = libraryStatusCounts(eligible);
-  const visible = status === "all" ? eligible : filterLibrary(eligible, "all", status);
-  const displayed = editor ? filterLibrary(ordered, type, status, query, editor.id) : visible;
+  const visible = filter === "all" ? eligible : filterLibrary(eligible, "all", filter);
+  const displayed = editor ? filterLibrary(ordered, type, filter, query, editor.id) : visible;
   if (editor) {
     // Auto-saving a note changes its update time. Keep the field in place until blur.
     const index = displayed.findIndex(entry => entry.topic.id === editor.id);
@@ -206,9 +214,14 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
     return () => window.clearTimeout(timer);
   }, [copyState]);
 
-  async function copyAll() {
+  function showAll() {
+    setFilter("all");
+    onReset();
+  }
+
+  async function copyVisible() {
     try {
-      await copyText(libraryMarkdown(sortLibrary(allEntries, sort), exportDate.format(new Date())));
+      await copyText(libraryMarkdown(visible, exportDate.format(new Date())));
       setCopyState("copied");
     } catch {
       setCopyState("error");
@@ -275,15 +288,15 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
           </select>
         </label>
         <label className="idea-filter">创作状态
-          <select value={status} onChange={event => setStatus(event.target.value as typeof status)}>
+          <select value={filter === "withNotes" ? "all" : filter} onChange={event => setFilter(event.target.value as WritingStatus | "all")}>
             <option value="all">全部状态 ({eligible.length})</option>
             {writingStatuses.map(key => <option key={key} value={key}>{statusLabels[key]} ({counts[key]})</option>)}
           </select>
         </label>
       </div>
       <div className="idea-toolbar-group">
-        <button type="button" className="idea-action" onClick={copyAll}
-          disabled={!allEntries.length} title={`复制全部 ${allEntries.length} 条收藏`}>
+        <button type="button" className="idea-action" onClick={copyVisible}
+          disabled={!visible.length} title={`复制当前列表中的 ${visible.length} 条收藏`}>
           {copyState === "copied" ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
           <span role="status">{copyState === "ready" ? "复制 Markdown" : copyState === "copied" ? "已复制" : "复制失败，请重试"}</span>
         </button>
@@ -311,7 +324,9 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
           }} />}
       </div>
     </div>
-    {allEntries.length > 0 && <LibraryOverview entries={allEntries} />}
+    {allEntries.length > 0 && <LibraryOverview entries={allEntries}
+      active={filter === "all" && (query.trim() || gap || entries.length < allEntries.length) ? null : filter}
+      onSelect={selected => selected === "all" ? showAll() : setFilter(current => nextLibraryFilter(current, selected))} />}
     {feedback && <p className="idea-backup-feedback" role={feedback.error ? "alert" : "status"}>
       {feedback.error ? <CircleAlert size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
       {feedback.message}
@@ -365,7 +380,7 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
       <Bookmark size={26} strokeWidth={1.5} aria-hidden="true" />
       {allEntries.length ? <>
         <h2>没有符合筛选的收藏</h2>
-        <button type="button" className="idea-action" onClick={onReset}>重置筛选</button>
+        <button type="button" className="idea-action" onClick={showAll}>显示全部选题</button>
       </> : <>
         <h2>还没有收藏的选题</h2>
         <p>收藏感兴趣的话题，就能在这里记下切入角度、跟进写作进度。</p>

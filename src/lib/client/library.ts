@@ -1,9 +1,11 @@
 import { sources } from "@/config/sources";
-import type { GapType, SourceItem } from "../types";
+import type { SourceItem } from "../types";
 import { discussionLabel, discussionUrl, gapLabels, isArchived, type IdeaTopic } from "./model";
 import { contentOutline } from "./outline";
-import { matchesSearchTerms, searchTerms } from "./literal-match";
+import { hasLibraryNote } from "./library-search";
 import { record, safeUrl, validTopic } from "./validation";
+
+export { filterLibrary } from "./library-search";
 
 export const statusLabels = { planned: "待写", drafting: "起稿中", published: "已发布" } as const;
 export type WritingStatus = keyof typeof statusLabels;
@@ -77,19 +79,6 @@ export function changeEntry(previous: LibraryEntry | undefined, topic: IdeaTopic
   return { ...previous, note, status, updatedAt };
 }
 
-export function filterLibrary(
-  entries: readonly LibraryEntry[], type: GapType | "all", status: WritingStatus | "all", query = "", editingId?: string,
-) {
-  const terms = searchTerms(query);
-  return entries.filter(({ topic, note, status: entryStatus }) => {
-    if (type !== "all" && topic.gapType !== type) return false;
-    if (status !== "all" && entryStatus !== status) return false;
-    // Keep the focused note editor mounted while its text is being changed.
-    if (!terms.length || topic.id === editingId) return true;
-    return matchesSearchTerms([topic.title, topic.gapReason, note], terms);
-  });
-}
-
 export function libraryStatusCounts(entries: readonly LibraryEntry[]): Record<WritingStatus, number> {
   const counts = { planned: 0, drafting: 0, published: 0 };
   for (const entry of entries) counts[entry.status]++;
@@ -97,7 +86,7 @@ export function libraryStatusCounts(entries: readonly LibraryEntry[]): Record<Wr
 }
 
 export function libraryOverview(entries: readonly LibraryEntry[]) {
-  const withNotes = entries.filter(entry => entry.note.trim().length > 0).length;
+  const withNotes = entries.filter(entry => hasLibraryNote(entry.note)).length;
   return { total: entries.length, ...libraryStatusCounts(entries), withNotes };
 }
 

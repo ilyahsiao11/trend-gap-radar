@@ -115,10 +115,50 @@ describe("native chart heat in the featured footer", () => {
     expect(html).not.toContain("平台热度");
   });
 
-  it("preserves observed zero votes and replies for ordinary discussion sources", () => {
-    const html = footer({ ...douyin, source: "v2ex", heatValue: undefined });
+  it.each(["ithome", "sspai", "producthunt"] as const)("hides unavailable votes and replies for the %s feed", source => {
+    const html = footer({ ...douyin, source, heatValue: undefined });
+    expect(html).not.toContain('class="feed-interaction"');
+    expect(html).toContain("1 个平台");
+  });
+
+  it("keeps both platforms visible on the Baidu and IT Home story without artificial zeros", () => {
+    const first: SourceItem = { ...douyin, source: "baidu", heatValue: undefined };
+    const second: SourceItem = { ...first, id: "ithome:2", source: "ithome" };
+    for (const items of [[first, second], [second, first]]) {
+      const html = footer(...items);
+      expect(html).toContain("2 个平台");
+      expect(html).not.toContain('class="feed-interaction"');
+    }
+  });
+
+  it.each(["hackernews", "reddit", "devto", "bilibili", "juejin"] as const)(
+    "keeps reported zeros from %s even when it is a related discussion", source => {
+      const html = footer({ ...douyin, source: "sspai", heatValue: undefined }, { ...douyin, source, heatValue: undefined });
+      expect(html).toContain('aria-label="获赞 0"');
+      expect(html).toContain('aria-label="评论 0"');
+    },
+  );
+
+  it.each([["v2ex", "评论"], ["zhihu", "回答或评论"]] as const)(
+    "shows only the reply count for %s", (source, label) => {
+      const html = footer({ ...douyin, source, heatValue: undefined });
+      expect(html).not.toContain("获赞");
+      expect(html).toContain(`aria-label="${label} 0"`);
+    },
+  );
+
+  it("hides unavailable counts on Reddit's RSS fallback while retaining another source's metrics", () => {
+    const fallback: SourceItem = { ...douyin, source: "reddit", interactionsUnavailable: true, heatValue: undefined };
+    expect(footer(fallback)).not.toContain('class="feed-interaction"');
+    const html = footer(fallback, { ...fallback, source: "hackernews", interactionsUnavailable: undefined });
     expect(html).toContain('aria-label="获赞 0"');
     expect(html).toContain('aria-label="评论 0"');
+  });
+
+  it("shows positive snapshot counts even when the source currently provides no interaction metrics", () => {
+    const html = footer({ ...douyin, source: "producthunt", points: 7, comments: 3, heatValue: undefined });
+    expect(html).toContain('aria-label="获赞 7"');
+    expect(html).toContain('aria-label="评论 3"');
   });
 });
 

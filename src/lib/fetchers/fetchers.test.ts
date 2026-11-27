@@ -171,6 +171,7 @@ describe("multi-source fetch", () => {
     const { items, sourceHealth } = await fetchAllSources(fetcher);
     for (const topic of items) {
       const [name] = topic.tags;
+      expect(topic.interactionsUnavailable).toBe(true);
       expect(paths.filter(path => path.includes(`/r/${name}/`))).toEqual([
         `www.reddit.com/r/${name}/hot.json?limit=20&raw_json=1`, `www.reddit.com/r/${name}/hot.rss?limit=20`,
         `old.reddit.com/r/${name}/hot.rss?limit=20`,

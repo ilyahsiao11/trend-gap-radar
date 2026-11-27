@@ -884,3 +884,25 @@
   1. In `desktop-resonance.png`, the `百度热搜 + IT之家` cluster card footer still displays `👍 0  💬 0` because `ithome` (RSS) wasn't included in the zero-engagement-hiding logic — hide meaningless `👍 0` / `💬 0` whenever a topic only spans rank/RSS sources without vote/comment feeds (`baidu`, `douyin`, `zhihu`, `ithome`, `sspai`, `producthunt`).
   2. Make the `选题库` editorial progress strip counters (`待写` / `起稿中` / `已发布` / `含备注`) interactive 1-click filter buttons so creators can jump straight to drafts or annotated briefs.
 - **Git Commit**: Committing Round 37 and restarting local preview server before dispatching Round 38.
+
+---
+
+## Round 38: Clean RSS/Rank Zero-Engagement Card Footers & Interactive Topic Vault Status Filter Strip
+
+- **Dispatched At**: 2026-11-28 03:51 CST
+- **Queued Message ID**: `01a21e90-1958-75f3-a51a-e64deb46919e`
+- **Baseline Rollout Lines**: 12459
+- **Directive Summary** (dispatched in Chinese):
+  1. Hide meaningless `👍 0` / `💬 0` across all RSS & rank-only single-source and multi-source cluster cards (e.g. `baidu + ithome`, `sspai`, `producthunt`), while preserving real vote/comment counters on interactive platforms.
+  2. Turn `选题库` editorial progress strip counters (`总收藏` / `待写` / `起稿中` / `已发布` / `含备注`) into 1-click interactive filter buttons synced with search, sort, and Markdown export.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 38 Verification & Visual Review
+- **Completed At**: 2026-11-28 03:58 CST (Rollout line 12896, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (46/46 files, **946/946 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round38-qa/desktop-light-feed-metrics.png` and `mobile-dark-library-notes.png`:
+    - `百度热搜 + IT之家` cluster card footer now cleanly shows `2 个平台` with zero `👍 0 💬 0` noise.
+    - `选题库` editorial progress strip (`总收藏 / 待写 / 起稿中 / 已发布 / 含备注`) works as 1-click interactive filters synced with search, sort, and byte-for-byte identical Markdown copy & download.
+- **Git Commit**: Committing Round 38 and restarting local preview server before dispatching Round 39.

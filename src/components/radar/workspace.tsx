@@ -153,7 +153,6 @@ export function RadarWorkspace() {
   const [libraryGap, setLibraryGap] = useState<GapType | null>(null);
   const [detail, setDetail] = useState<IdeaTopic | null>(null);
   const [railOpen, setRailOpen] = useState(false);
-  const [resetId, setResetId] = useState(0);
   const onFeed = view === "feed";
   const listView = onFeed || view === "ranking";
   const mode = onFeed ? feedMode : rankMode;
@@ -289,15 +288,19 @@ export function RadarWorkspace() {
       pendingSearch.current = false;
     }
   },[view]);
+  function resetLibraryFilters() {
+    setLibraryGap(null);
+    setLibraryQuery("");
+    // Clearing a shared view must not overwrite the recipient's sidebar preferences.
+    setSourceSelection(restoreSourceSelection() === undefined ? undefined : sourceIds);
+  }
   function reset() {
     if (hidingPublished) changeHidePublished(false);
     setFeedFilter(null);
     watch.setSelection(null);
     setFeedMode("all"); setRankMode("all"); setFeedQuery(""); setRankQuery(""); setKeyword("");
-    setGap(null); setDigestGap(null); setCategory(null); setLibraryGap(null); setLibraryQuery("");
-    // Clearing a shared view must not overwrite the recipient's sidebar preferences.
-    setSourceSelection(restoreSourceSelection() === undefined ? undefined : sourceIds);
-    setResetId(value=>value+1);
+    setGap(null); setDigestGap(null); setCategory(null);
+    resetLibraryFilters();
   }
   function chooseSources(ids: SourceId[]) {
     setSourceSelection(ids.length === sourceIds.length ? undefined : ids);
@@ -453,7 +456,7 @@ export function RadarWorkspace() {
             hidePublished={hasPublished ? hidePublished : undefined} onHidePublished={changeHidePublished}
             featured={onFeed ? { filter, counts, hasNewTopics, sort: feedSort, onFilter: chooseFeaturedFilter, onSort: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
-          {view === "library" ? <Library key={resetId} entries={savedVisible} allEntries={library.entries} watchwords={watch.words}
+          {view === "library" ? <Library entries={savedVisible} allEntries={library.entries} watchwords={watch.words}
             query={libraryQuery} gap={libraryGap} onQuery={setLibraryQuery} onGap={setLibraryGap}
             searchRef={searchRef} onClearPublished={library.clearPublished} onBrowseGolden={browseGolden}
             onRestore={raw => {
@@ -461,7 +464,7 @@ export function RadarWorkspace() {
               watch.applyRestore(result.watchwords);
               return result;
             }}
-            onReset={reset} onOpen={setDetail} onSave={save} onNote={note} onStatus={library.setStatus}/> :
+            onReset={resetLibraryFilters} onOpen={setDetail} onSave={save} onNote={note} onStatus={library.setStatus}/> :
             !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled} savedStatuses={savedStatuses} onSave={save}
               visibleTopics={topics} fetchedAt={data?.fetchedAt} selectedGap={digestGap} onGapChange={setDigestGap} onOpen={setDetail} onReset={reset}/> :
             shown.length===0 ? <section className="empty-stream"><Search size={26}/><h2>{filtered ? "没有符合筛选条件的话题" : "暂无可用话题"}</h2><button onClick={filtered ? reset : refresh}>{filtered ? "重置筛选" : "重新抓取"}</button>

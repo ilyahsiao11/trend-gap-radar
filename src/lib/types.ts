@@ -14,6 +14,8 @@ export interface SourceItem {
   publishedAt: string | null;
   points: number;
   comments: number;
+  /** A fallback feed omitted both counts that this source's API normally supplies. */
+  interactionsUnavailable?: true;
   /** Native popularity index (not votes or replies), when published by the platform. */
   heatValue?: number;
   /** One-based position in the upstream feed or ranking, before aggregation or filtering. */

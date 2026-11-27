@@ -103,6 +103,7 @@ describe("local SWR snapshot", () => {
     ["data.topics.0.primaryItem.url", "javascript:alert(1)"],
     ["data.topics.0.primaryItem.heatValue", -1],
     ["data.topics.0.primaryItem.heatValue", "62 万"],
+    ["data.topics.0.primaryItem.interactionsUnavailable", "unknown"],
     ["data.topics.0.relatedItems", [{ ...source, url: "data:text/html,hello" }]],
     ["days.0.date", "??"],
     ["days.0.topTrend.url", "javascript:alert(1)"],

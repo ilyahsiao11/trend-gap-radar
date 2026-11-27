@@ -30,10 +30,15 @@
 .idea-overview [data-stage="planned"] { --stage-color: var(--muted); }
 .idea-overview [data-stage="drafting"] { --stage-color: var(--deep_dive); }
 .idea-overview [data-stage="published"] { --stage-color: var(--ok); }
-.idea-counts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; margin: 0; font-size: 12px; color: var(--muted); }
-.idea-counts > div { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
-.idea-counts > div + div::before { content: ""; align-self: center; width: 3px; height: 3px; margin-inline-end: 3px; border-radius: 50%; background: var(--stage-color, var(--muted)); }
-.idea-counts dd { margin: 0; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; }
+.idea-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); }
+.idea-counts button {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 6px;
+  border: 1px solid transparent; border-radius: 4px; color: inherit; white-space: nowrap; cursor: pointer;
+}
+.idea-counts button[data-stage]::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--stage-color); }
+.idea-counts button:hover { color: var(--text); background: var(--soft); }
+.idea-counts button[aria-pressed="true"] { color: var(--text); background: var(--card); border-color: var(--muted); }
+.idea-counts b { font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; }
 .idea-progress { display: flex; width: 7rem; height: 3px; overflow: hidden; border-radius: 2px; }
 .idea-progress span { flex-basis: 0; background: var(--stage-color); }
 .idea-records { display: grid; gap: .75rem; }

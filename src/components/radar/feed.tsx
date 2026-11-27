@@ -164,7 +164,7 @@ function CardInteractions({ topic }: { topic: TopicCluster }) {
   const { points, comments } = items.reduce((sum, item) => ({
     points: sum.points + item.points, comments: sum.comments + item.comments,
   }), { points: 0, comments: 0 });
-  const chartsOnly = items.every(item => item.source === "douyin" || item.source === "zhihu" || item.source === "baidu");
+  const reported = items.filter(item => !item.interactionsUnavailable).map(item => sources[item.source].interactions);
   // Each publisher defines its own index. Prefer the primary item's reading when available.
   const heatItem = points === 0 ? items.find(item => (item.heatValue ?? 0) > 0) : undefined;
   const repliesLabel = topic.sourceIds.includes("zhihu") ? "回答或评论" : "评论";
@@ -173,9 +173,9 @@ function CardInteractions({ topic }: { topic: TopicCluster }) {
       ? <span className="feed-interaction" title={`${sources[heatItem.source].name} · 平台热度 ${numberFormat.format(heatItem.heatValue)}`}>
         {heatItem.source !== topic.primaryItem.source && `${sources[heatItem.source].name} `}{heatLabel(heatItem.heatValue)}
       </span>
-      : (points > 0 || !chartsOnly) && <span className="feed-interaction" aria-label={`获赞 ${points}`}
+      : (points > 0 || reported.some(counts => counts.points)) && <span className="feed-interaction" aria-label={`获赞 ${points}`}
         title="已采集的赞数"><ThumbsUp size={13} />{numberFormat.format(points)}</span>}
-    {(comments > 0 || !chartsOnly) && <span className="feed-interaction" aria-label={`${repliesLabel} ${comments}`}
+    {(comments > 0 || reported.some(counts => counts.comments)) && <span className="feed-interaction" aria-label={`${repliesLabel} ${comments}`}
       title={`已采集的${repliesLabel}数`}><MessageSquare size={13} />{numberFormat.format(comments)}</span>}
   </>;
 }

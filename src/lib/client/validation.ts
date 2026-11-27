@@ -25,6 +25,7 @@ function validItem(item: unknown) {
     && (item.region === "overseas" || item.region === "cn") && typeof item.title === "string"
     && typeof item.description === "string" && safeUrl(item.url)
     && (item.publishedAt === null || typeof item.publishedAt === "string")
+    && (item.interactionsUnavailable === undefined || item.interactionsUnavailable === true)
     && (item.feedRank === undefined || (typeof item.feedRank === "number" && Number.isSafeInteger(item.feedRank) && item.feedRank >= 1))
     && (item.heatValue === undefined || (typeof item.heatValue === "number" && Number.isFinite(item.heatValue) && item.heatValue >= 0))
     && Number.isFinite(item.comments) && Number.isFinite(item.points) && stringList(item.tags);

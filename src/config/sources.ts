@@ -6,6 +6,7 @@ interface SourceConfig {
   region: Region;
   color: string;
   type: "api" | "rss" | "api-rss";
+  interactions: { points: boolean; comments: boolean };
   board?: true;
   defaultEnabled: boolean;
   endpoints: readonly string[];
@@ -15,10 +16,14 @@ export const subreddits = [
   "SideProject", "Entrepreneur", "artificial", "productivity", "explainlikeimfive",
 ] as const;
 
+const votesAndComments = { points: true, comments: true } as const;
+const commentsOnly = { points: false, comments: true } as const;
+const noInteractions = { points: false, comments: false } as const;
+
 export const sources = {
   hackernews: {
     id: "hackernews", name: "Hacker News", region: "overseas", color: "#FF6600",
-    type: "api", defaultEnabled: true,
+    type: "api", interactions: votesAndComments, defaultEnabled: true,
     endpoints: [
       "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=30",
       "https://hn.algolia.com/api/v1/search_by_date?tags=ask_hn&hitsPerPage=20",
@@ -26,20 +31,20 @@ export const sources = {
   },
   reddit: {
     id: "reddit", name: "Reddit", region: "overseas", color: "#FF4500",
-    type: "api-rss", defaultEnabled: true,
+    type: "api-rss", interactions: votesAndComments, defaultEnabled: true,
     endpoints: subreddits.map((name) => `https://www.reddit.com/r/${name}/hot`),
   },
   producthunt: {
     id: "producthunt", name: "Product Hunt", region: "overseas", color: "#DA552F",
-    type: "rss", defaultEnabled: true, endpoints: ["https://www.producthunt.com/feed"],
+    type: "rss", interactions: noInteractions, defaultEnabled: true, endpoints: ["https://www.producthunt.com/feed"],
   },
   devto: {
     id: "devto", name: "Dev.to", region: "overseas", color: "#3B49DF",
-    type: "api", defaultEnabled: true, endpoints: ["https://dev.to/api/articles?top=1"],
+    type: "api", interactions: votesAndComments, defaultEnabled: true, endpoints: ["https://dev.to/api/articles?top=1"],
   },
   v2ex: {
     id: "v2ex", name: "V2EX", region: "cn", color: "#526F84",
-    type: "api", defaultEnabled: true,
+    type: "api", interactions: commentsOnly, defaultEnabled: true,
     endpoints: [
       "https://www.v2ex.com/api/topics/hot.json",
       "https://www.v2ex.com/api/topics/latest.json",
@@ -47,36 +52,36 @@ export const sources = {
   },
   sspai: {
     id: "sspai", name: "少数派", region: "cn", color: "#D71A1B",
-    type: "rss", defaultEnabled: true, endpoints: ["https://sspai.com/feed"],
+    type: "rss", interactions: noInteractions, defaultEnabled: true, endpoints: ["https://sspai.com/feed"],
   },
   douyin: {
     id: "douyin", name: "抖音热榜", region: "cn", color: "#A65169",
-    type: "api", board: true, defaultEnabled: true,
+    type: "api", interactions: noInteractions, board: true, defaultEnabled: true,
     endpoints: ["https://www.iesdouyin.com/web/api/v2/hotsearch/billboard/word/"],
   },
   zhihu: {
     id: "zhihu", name: "知乎热榜", region: "cn", color: "#347BCE",
-    type: "api", board: true, defaultEnabled: true,
+    type: "api", interactions: commentsOnly, board: true, defaultEnabled: true,
     endpoints: ["https://api.zhihu.com/topstory/hot-lists/total?limit=30"],
   },
   bilibili: {
     id: "bilibili", name: "B站热门", region: "cn", color: "#C66791",
-    type: "api", board: true, defaultEnabled: true,
+    type: "api", interactions: votesAndComments, board: true, defaultEnabled: true,
     endpoints: ["https://api.bilibili.com/x/web-interface/popular?ps=25&pn=1"],
   },
   juejin: {
     id: "juejin", name: "稀土掘金", region: "cn", color: "#686ECD",
-    type: "api", board: true, defaultEnabled: true,
+    type: "api", interactions: votesAndComments, board: true, defaultEnabled: true,
     endpoints: ["https://api.juejin.cn/content_api/v1/content/article_rank?category_id=1&type=hot"],
   },
   baidu: {
     id: "baidu", name: "百度热搜", region: "cn", color: "#4B53B9",
-    type: "api", board: true, defaultEnabled: true,
+    type: "api", interactions: noInteractions, board: true, defaultEnabled: true,
     endpoints: ["https://top.baidu.com/api/board?platform=wise&tab=realtime"],
   },
   ithome: {
     id: "ithome", name: "IT之家", region: "cn", color: "#B34436",
-    type: "rss", defaultEnabled: true, endpoints: ["https://www.ithome.com/rss/"],
+    type: "rss", interactions: noInteractions, defaultEnabled: true, endpoints: ["https://www.ithome.com/rss/"],
   },
 } satisfies Record<SourceId, SourceConfig>;
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { filterLibrary, type LibraryEntry } from "./library";
+import { libraryMarkdown, libraryOverview, sortLibrary, type LibraryEntry } from "./library";
+import { filterLibrary, nextLibraryFilter, type LibraryFilter } from "./library-search";
 
 const guide = {
   topic: {
@@ -53,4 +54,46 @@ describe("library text search", () => {
     expect(filterLibrary([edited], "alternative", "drafting", "示例", guide.topic.id)).toEqual([]);
     expect(filterLibrary([edited], "tutorial", "planned", "示例", guide.topic.id)).toEqual([]);
   });
+});
+
+describe("library overview filters", () => {
+  it.each(["planned", "drafting", "published", "withNotes"] as const)("selects and toggles the %s filter", filter => {
+    expect(nextLibraryFilter("all", filter)).toBe(filter);
+    expect(nextLibraryFilter(filter, filter)).toBe("all");
+    expect(nextLibraryFilter(filter, "all")).toBe("all");
+  });
+
+  it("switches directly from one workflow status to another or to notes", () => {
+    expect(nextLibraryFilter("drafting", "published")).toBe("published");
+    expect(nextLibraryFilter("withNotes", "drafting")).toBe("drafting");
+    expect(nextLibraryFilter("published", "withNotes")).toBe("withNotes");
+  });
+
+  it("uses the same nonblank note rule for the count and the selected rows", () => {
+    const records = [guide, comparison, { ...guide, note: " \n　\t" }, { ...guide, note: "" }];
+    const result = filterLibrary(records, "all", "withNotes");
+    expect(result).toEqual([guide, comparison]);
+    expect(result.length).toBe(libraryOverview(records).withNotes);
+  });
+
+  it("defers removing a focused note match until blur, even when the note becomes blank", () => {
+    const updated = { ...guide, note: "　 " };
+    expect(filterLibrary([updated], "tutorial", "withNotes", "示例", guide.topic.id)).toEqual([updated]);
+    expect(filterLibrary([updated], "tutorial", "withNotes", "")).toEqual([]);
+    expect(filterLibrary([updated], "alternative", "withNotes", "", guide.topic.id)).toEqual([]);
+  });
+
+  it.each(["withNotes", "drafting"] satisfies LibraryFilter[])(
+    "exports only the visible %s matches in their selected order within each status", filter => {
+      function row(id: string, score: number, changes: Partial<LibraryEntry> = {}): LibraryEntry {
+        return { ...guide, ...changes, topic: { ...guide.topic, id, title: id, gapScore: score } };
+      }
+      const rows = [row("Low", 64), row("High", 96), row("No-query-match", 100, { note: "" }),
+        row("Published", 88, { status: "published" }), { ...comparison, note: "示例" }];
+      const matches = filterLibrary(sortLibrary(rows, "gap"), "tutorial", filter, "示例");
+      const markdown = libraryMarkdown(matches, "2026-11-28");
+      const titles = [...markdown.matchAll(/^### (.*)$/gm)].map(match => match[1]);
+      expect(titles).toEqual(filter === "withNotes" ? ["High", "Low", "Published"] : ["High", "Low"]);
+      expect(markdown).toContain(`共 ${matches.length} 条选题`);
+    });
 });

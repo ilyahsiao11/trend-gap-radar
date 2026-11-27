@@ -68,7 +68,7 @@ async function feed(source: SourceId, url: string, context: RequestContext): Pro
   const entries = parseFeed(await readBody(response), response.url || url, Date.now(), source === "ithome" ? 25 : 40);
   return entries.map(({ feedRank, ...entry }) => ({
     ...entry, id: `${source}:${entry.id}`, source, region: sources[source].region, points: 0, comments: 0,
-    ...(sources[source].type === "rss" ? { feedRank } : {}),
+    ...(sources[source].type === "rss" ? { feedRank } : { interactionsUnavailable: true as const }),
   }));
 }
 
