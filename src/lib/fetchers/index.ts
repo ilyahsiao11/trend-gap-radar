@@ -151,38 +151,65 @@ async function v2ex(context: RequestContext): Promise<Batch> {
   return { items: [...selected.values()], warnings: batch.warnings };
 }
 
+function redditPost(post: Row, name: string, id: unknown, url: unknown) {
+  // Reddit JSON and Atom use t3_ fullnames; the archive usually sends the bare ID.
+  const fullname = typeof id === "string" && id && !id.startsWith("t3_") ? `t3_${id}` : id;
+  return item("reddit", {
+    id: fullname, title: post.title, url, description: post.selftext, publishedAt: post.created_utc,
+    points: post.score, comments: post.num_comments, tags: [name, post.link_flair_text],
+  });
+}
+
+async function pullPush(name: string, context: RequestContext): Promise<SourceItem[]> {
+  const url = "https://api.pullpush.io/reddit/search/submission/"
+    + `?subreddit=${encodeURIComponent(name)}&size=10&sort=desc&sort_type=created_utc`;
+  const { data } = row(await json(url, context));
+  if (!Array.isArray(data)) throw new Error("Unexpected API response");
+  const items = data.slice(0, 10).flatMap(value => {
+    const post = row(value);
+    const id = typeof post.id === "string" ? post.id.trim() : "";
+    if (!id) return [];
+    const link = [post.permalink, post.full_link, post.url].find(value =>
+      typeof value === "string" && /^(?:https?:\/\/|\/(?!\/))/i.test(value.trim())
+      && webUrl(value, "https://www.reddit.com"));
+    return redditPost(post, name, id, link);
+  });
+  if (!items.length) throw new Error("Empty listing");
+  return items;
+}
+
 async function subreddit(url: string, name: string, context: RequestContext): Promise<Batch> {
   const attempts: string[] = [];
-  // Reserve time for both RSS paths even when the previous endpoint stalls.
+  // Stage caps (1.5s + 0.9s + 0.9s) leave the archive the rest of the original 5s.
   const within = (ms: number) => ({
     ...context, signal: AbortSignal.any([context.signal, AbortSignal.timeout(ms)]),
   });
   try {
-    const listing = row(await json(`${url}.json?limit=20&raw_json=1`, within(2200)));
+    const listing = row(await json(`${url}.json?limit=20&raw_json=1`, within(1500)));
     const items = rows(row(listing.data).children).flatMap((child) => {
       const post = row(child.data);
-      return item("reddit", {
-        id: post.name ?? post.id, title: post.title, url: post.permalink ?? post.url,
-        description: post.selftext, publishedAt: post.created_utc, points: post.score,
-        comments: post.num_comments, tags: [name, post.link_flair_text],
-      });
+      return redditPost(post, name, post.name ?? post.id, post.permalink ?? post.url);
     });
     if (!items.length) throw new Error("Empty listing");
     return { items, warnings: [] };
   } catch (error) {
     attempts.push(`JSON: ${message(error)}`);
   }
-  const feeds = [
-    { label: "RSS", url: `${url}.rss?limit=20`, budget: 1400 },
-    { label: "old.reddit.com RSS", url: `https://old.reddit.com/r/${name}/.rss?limit=20` },
+  const readFeed = async (feedUrl: string) => {
+    const posts = await feed("reddit", feedUrl, within(900));
+    if (!posts.length) throw new Error("Empty feed");
+    return posts.map(post => ({ ...post, tags: [...new Set([name, ...post.tags])] }));
+  };
+  const fallbacks = [
+    { label: "RSS", read: () => readFeed(`${url}.rss?limit=20`) },
+    { label: "old.reddit.com RSS", read: () => readFeed(`https://old.reddit.com/r/${name}/hot.rss?limit=20`) },
+    { label: "PullPush", read: () => pullPush(name, context) },
   ];
-  for (const path of feeds) {
+  for (const path of fallbacks) {
     if (context.signal.aborted) break;
     try {
-      const items = await feed("reddit", path.url, path.budget ? within(path.budget) : context);
-      if (!items.length) throw new Error("Empty feed");
       return {
-        items: items.map((item) => ({ ...item, tags: [...new Set([name, ...item.tags])] })),
+        items: await path.read(),
         warnings: [`r/${name} ${attempts.join(", ")} (${path.label} fallback)`],
       };
     } catch (error) {

@@ -25,6 +25,7 @@ export function describeHealth(health?: SourceHealth) {
     else if (/fetch failed|request failed/i.test(error)) reasons.push("请求信源失败");
   }
   if (/RSS fallback/i.test(error)) reasons.push("已使用备用 RSS");
+  if (/PullPush fallback/i.test(error)) reasons.push("已使用 PullPush 镜像");
   if (!reasons.length) reasons.push("信源未提供具体原因");
   const status = health.status === "degraded" ? "部分可用" : "抓取失败";
   return [status, ...reasons, stats].join(" · ");

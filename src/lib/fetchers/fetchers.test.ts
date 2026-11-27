@@ -80,14 +80,15 @@ describe("multi-source fetch", () => {
     expect(urls.filter((url) => url.includes("hot.json"))).toHaveLength(6); // Five subreddits and V2EX.
     expect(urls.filter((url) => url.includes("hot.rss"))).toHaveLength(1);
     expect(urls.some(url => url.includes("old.reddit.com"))).toBe(false);
+    expect(urls.some(url => url.includes("api.pullpush.io"))).toBe(false);
   });
 
   it("tries old Reddit per community after a failed or empty www feed", async () => {
     const paths: string[] = [];
     const fetcher = async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
+      paths.push(url.host + url.pathname + url.search);
       if (!url.host.endsWith(".reddit.com")) return new Response(null, { status: 503 });
-      paths.push(url.host + url.pathname);
       const name = url.pathname.split("/")[2];
       if (url.host === "www.reddit.com") {
         if (url.pathname.endsWith(".json")) return new Response(null, { status: 403 });
@@ -99,39 +100,133 @@ describe("multi-source fetch", () => {
     for (const topic of items) {
       const [name] = topic.tags;
       expect(paths.filter(path => path.includes(`/r/${name}/`))).toEqual([
-        `www.reddit.com/r/${name}/hot.json`, `www.reddit.com/r/${name}/hot.rss`,
-        `old.reddit.com/r/${name}/.rss`,
+        `www.reddit.com/r/${name}/hot.json?limit=20&raw_json=1`, `www.reddit.com/r/${name}/hot.rss?limit=20`,
+        `old.reddit.com/r/${name}/hot.rss?limit=20`,
       ]);
     }
+    expect(paths.some(path => path.startsWith("api.pullpush.io"))).toBe(false);
     expect(sourceHealth).toContainEqual(expect.objectContaining({
       source: "reddit", status: "degraded", itemCount: 5, error: expect.stringContaining("old.reddit.com RSS fallback"),
     }));
   });
 
-  it("shares the original five-second deadline across all three Reddit attempts", async () => {
-    const nativeTimeout = AbortSignal.timeout.bind(AbortSignal);
-    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => nativeTimeout(ms === 5000 ? 120 : 8));
+  it("uses PullPush only for a community that exhausted both feeds and maps its usable submissions", async () => {
+    const attempts: URL[] = [];
+    const submissions = [
+      null, { id: "noheadline", permalink: "/r/artificial/comments/noheadline/post/" },
+      {
+        id: "a1", title: "Local models &amp; tools", permalink: "/r/artificial/comments/a1/models/",
+        full_link: "https://reddit.com/other", url: "https://example.org/article",
+        selftext: "**Results** on a laptop", created_utc: 1781352000,
+        score: 41, num_comments: 9, link_flair_text: "Research",
+      },
+      {
+        id: "a2", title: "A discussion", permalink: "javascript:void(0)",
+        full_link: "https://www.reddit.com/r/artificial/comments/a2/discussion/", url: "https://example.org/unused",
+      },
+      { id: "a3", title: "Release notes", full_link: null, url: "https://example.org/release" },
+    ];
+    const { items, sourceHealth } = await fetchAllSources(async input => {
+      const url = new URL(String(input));
+      if (url.host === "api.pullpush.io") {
+        attempts.push(url);
+        return Response.json({ data: submissions });
+      }
+      if (!url.host.endsWith(".reddit.com")) return new Response(null, { status: 503 });
+      const name = url.pathname.split("/")[2];
+      if (name !== "artificial") {
+        return Response.json({ data: { children: [{ data: { name, title: "Latest discussion", permalink: `/r/${name}/sample` } }] } });
+      }
+      attempts.push(url);
+      const status = url.pathname.endsWith(".json") ? 403 : url.hostname === "www.reddit.com" ? 429 : 404;
+      return new Response(null, { status });
+    });
+    expect(attempts.map(url => url.hostname + url.pathname)).toEqual([
+      "www.reddit.com/r/artificial/hot.json", "www.reddit.com/r/artificial/hot.rss",
+      "old.reddit.com/r/artificial/hot.rss", "api.pullpush.io/reddit/search/submission/",
+    ]);
+    expect(Object.fromEntries(attempts[3].searchParams)).toEqual({
+      subreddit: "artificial", size: "10", sort: "desc", sort_type: "created_utc",
+    });
+    expect(sourceHealth).toContainEqual(expect.objectContaining({
+      source: "reddit", status: "degraded", itemCount: 7, error: expect.stringContaining("PullPush fallback"),
+    }));
+    const mirrored = items.filter(post => post.tags.includes("artificial"));
+    expect(mirrored).toHaveLength(3);
+    expect(mirrored[0]).toEqual({
+      source: "reddit", region: "overseas", id: "reddit:t3_a1", title: "Local models & tools",
+      url: "https://www.reddit.com/r/artificial/comments/a1/models/", description: "Results on a laptop",
+      publishedAt: "2026-06-13T12:00:00.000Z", points: 41, comments: 9, tags: ["artificial", "Research"],
+    });
+    expect(mirrored[1]).toMatchObject({ id: "reddit:t3_a2", url: "https://www.reddit.com/r/artificial/comments/a2/discussion/" });
+    expect(mirrored[2]).toMatchObject({
+      id: "reddit:t3_a3", url: "https://example.org/release", publishedAt: null,
+      points: 0, comments: 0, description: "", tags: ["artificial"],
+    });
+  });
+
+  it.each([
+    ["invalid JSON", "<html>Unavailable</html>"],
+    ["null root", "null"],
+    ["non-array data", '{"data":{}}'],
+    ["empty search", '{"data":[]}'],
+    ["only invalid entries", JSON.stringify({ data: [
+      null, 7, [], { id: {}, title: "Malformed ID", url: "https://example.org/post" },
+      { id: "blank", title: "   ", url: "https://example.org/post" },
+      { id: "badurl", title: "Invalid link", url: "javascript:void(0)" },
+    ] })],
+  ])("isolates a PullPush response with %s from working sources", async (_case, body) => {
+    const { items, sourceHealth } = await fetchAllSources(async input => {
+      const url = new URL(String(input));
+      if (url.host === "api.pullpush.io") return new Response(body);
+      if (url.host === "www.producthunt.com") return new Response(atomFeed("ph"));
+      return new Response(null, { status: 503 });
+    });
+    expect(items.map(item => item.source)).toEqual(["producthunt"]);
+    expect(sourceHealth).toContainEqual(expect.objectContaining({
+      source: "reddit", status: "error", itemCount: 0, error: expect.stringContaining("PullPush:"),
+    }));
+    expect(sourceHealth).toContainEqual(expect.objectContaining({ source: "producthunt", status: "ok" }));
+  });
+
+  it("reserves time for PullPush and stops all four stages at the original five-second deadline", async () => {
+    vi.useFakeTimers();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("Timeout", "TimeoutError")), ms);
+      return controller.signal;
+    });
     const finalSignals: AbortSignal[] = [];
+    const finished = vi.fn();
     try {
-      const result = await fetchAllSources(async (input, init) => {
+      const pending = fetchAllSources(async (input, init) => {
         const url = new URL(String(input));
-        if (!url.host.endsWith(".reddit.com")) return new Response(null, { status: 503 });
+        if (url.host === "www.producthunt.com") return new Response(atomFeed("ph"));
+        if (!url.host.endsWith(".reddit.com") && url.host !== "api.pullpush.io") return new Response(null, { status: 503 });
         const signal = init!.signal!;
-        if (url.host === "old.reddit.com") finalSignals.push(signal);
+        if (url.host === "api.pullpush.io") finalSignals.push(signal);
         return new Promise<Response>((_, reject) => {
           signal.throwIfAborted();
           signal.addEventListener("abort", () => reject(signal.reason), { once: true });
         });
-      });
+      }).then(result => { finished(); return result; });
+      await vi.advanceTimersByTimeAsync(4999);
       expect(finalSignals).toHaveLength(5);
       expect(new Set(finalSignals).size).toBe(1);
+      expect(finalSignals[0].aborted).toBe(false);
+      expect(finished).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(finished).toHaveBeenCalledOnce();
+      const result = await pending;
       expect(finalSignals[0].aborted).toBe(true);
       expect(timeout.mock.calls.filter(([ms]) => ms === 5000)).toHaveLength(6);
       expect(result.sourceHealth).toContainEqual(expect.objectContaining({
-        source: "reddit", status: "error", error: expect.stringContaining("old.reddit.com RSS: Request timed out"),
+        source: "reddit", status: "error", error: expect.stringContaining("PullPush: Request timed out"),
       }));
+      expect(result.sourceHealth).toContainEqual(expect.objectContaining({ source: "producthunt", status: "ok", itemCount: 1 }));
     } finally {
       timeout.mockRestore();
+      vi.useRealTimers();
     }
   });
 

@@ -19,6 +19,7 @@
 ## 数据与评分
 
 - 服务端并发读取 Hacker News、Reddit、Product Hunt、Dev.to、V2EX 和少数派的公开 API 或 RSS。每个信源共用 5 秒请求预算，单源失败时展示其余可用数据。
+- Reddit 为每个社区优先读取热门 JSON，再依次尝试两个官方 RSS 入口。三个入口都失败时，用剩余时间向 PullPush 查询最近的 10 条归档投稿。成功取得投稿时，信源诊断会显示「已使用 PullPush 镜像」。
 - V2EX 同时读取热门和最新列表。保留热门帖的原始顺序，再按回复数补入最新讨论，每次最多收录 30 个不同主题。
 - 引擎先按文章链接与标题去重，再用中英别名、具体产品和上下文识别跨平台讨论。每张卡片最多展示 5 条关联讨论，优先覆盖不同社区。共振卡的选题理由取自主帖，流速综合各平台互动量、发布时间和跨平台覆盖度。24 小时走势由当前快照估算。
 - 本地双语规则识别求教程、求平替对比、痛点吐槽、深度科普四类缺口。整条分析链路消耗 **0 个模型 Token**，无需 API 密钥。
@@ -47,6 +48,8 @@ npm run dev
 3. 如需为公开仓库提供一键部署按钮，在官方生成器填入仓库的 HTTPS 地址，将生成的 Markdown 贴回 README。[一键部署按钮生成器](https://vercel.com/docs/deploy-button)
 
 也可以在项目根目录运行 `npx vercel deploy --prod`，按提示登录并选择项目，直接部署当前副本。[Vercel CLI 部署说明](https://vercel.com/docs/cli/deploy)
+
+源码部署由 `.vercelignore` 排除本地 `.next/`、日报缓存和测试文件。若先在本地执行 `vercel build`，请从干净的源码目录启动构建。构建器会检查工作目录中是否已有 `.next/static`，这会触发上传 `.next` 的警告。[Vercel 构建器的检查逻辑](https://github.com/vercel/vercel/blob/main/packages/next/src/index.ts#L257-L295)
 
 API 使用 Node.js 运行时，函数时限为 15 秒。分享卡自动使用 Vercel 的生产域名。自托管时可在构建前用 `SITE_URL` 指定完整站点地址。
 

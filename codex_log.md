@@ -258,3 +258,35 @@
 - **Orchestrator Verification**:
   - Independently ran `npm test` (27/27 files, 322/322 tests passed in 635ms) and `npm run build` (clean production build).
 - **Git Commit**: Committing Round 10 milestone, then testing Vercel public HTTPS deployment.
+
+### Live Vercel Cloud Deployment Verification
+- **Public HTTPS URL**: `https://prompt-ocarina-o0qe0wu.tmp.now` (anonymous temporary deployment; user can claim permanently via `https://vercel.com/claim-deployment?code=e22e818b-5dac-4ffa-b37d-9aa89ac83090` or run `vercel login && vercel --prod --yes`).
+- **Endpoint Checks**:
+  - `GET /`: HTTP 200
+  - `GET /api/health`: HTTP 200 (`configuredSources: 6`)
+  - `GET /api/rss`: HTTP 200 (`application/rss+xml; charset=utf-8`, `x-radar-cache: hit`)
+  - `GET /api/radar`: HTTP 200 — **5/6 live sources succeeded** (`hackernews` 50 items / 390ms, `producthunt` 40 / 216ms, `devto` 30 / 394ms, `v2ex` 30 / 454ms, `sspai` 10 / 1272ms) → **160 items / 155 topics / 6 Golden Zone / 4 Cross-Platform Resonance clusters (2 EN+ZH)**!
+- **Cloud-Discovered Issues (Dispatched as Round 11)**:
+  1. `old.reddit.com` RSS returned HTTP 404 on Vercel (likely URL format issue) and Reddit blocks datacenter IPs with 403/429 — fix URL & add zero-key public fallback (`api.pullpush.io` or verified Reddit RSS endpoint) so Reddit can work cleanly on Vercel cloud!
+  2. Add `.vercelignore` to eliminate `WARNING: You should not upload the .next directory` during Vercel CLI deploys.
+
+---
+
+## Round 11: `.vercelignore` Cleanup & Reddit Cloud Fallback (`old.reddit.com/hot.rss` + PullPush Mirror)
+
+- **Dispatched At**: 2026-11-27 22:19 CST
+- **Queued Message ID**: `01a21d5f-e3f2-73e3-9d6d-ae8f963d38d1`
+- **Baseline Rollout Lines**: 3990
+- **Directive Summary**:
+  1. Add `.vercelignore` to eliminate `.next` upload warning and keep Vercel deploy bundle lean.
+  2. Fix `old.reddit.com` RSS URL (`/hot.rss?limit=20`) and add zero-key `api.pullpush.io` fallback for Vercel datacenter IPs within the strict 5s timeout budget.
+  3. Add Vitest unit tests for PullPush fallback & malformed payload resilience; verify `npm test` and `npm run build`.
+
+### Round 11 Verification & Results
+- **Completed At**: 2026-11-27 22:26 CST (Rollout line 4385, `task_complete`)
+- **Highlights**:
+  - Added `.vercelignore` + `next.config.mjs` (`outputFileTracingExcludes` removing `.radar-data` from serverless function bundles; lean 79-file 470KB deploy bundle).
+  - Fixed `old.reddit.com/r/<name>/hot.rss?limit=20` and added 4th-tier PullPush zero-key mirror fallback within the shared 5s deadline, plus degraded mirror notice in source diagnostics.
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (27/27 files, 329/329 tests passed in 753ms) and `npm run build` (clean production build).
+- **Git Commit**: Committing Round 11 and redeploying to Vercel to verify zero upload warnings and live Reddit cloud fetching.

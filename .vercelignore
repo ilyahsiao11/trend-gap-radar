@@ -1,0 +1,27 @@
+# Local build output, dependencies and cached data
+.next/
+.vercel/
+.radar-data/
+node_modules/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Workspace files and project notes
+.git/
+.vercelignore
+.DS_Store
+.env*.local
+.agents/
+skills-lock.json
+codex_log.md
+gemini-code-*.md
+docs/
+README.md
+
+# Test code and configuration
+__tests__/
+**/*.test.*
+**/*.spec.*
+vitest.config.mts

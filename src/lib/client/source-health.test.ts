@@ -16,6 +16,15 @@ describe("source diagnostics", () => {
       .toBe("部分可用 · 请求被限流（429） · 请求超时 · 已使用备用 RSS · 818 ms · 30 条");
   });
 
+  it("identifies a working PullPush mirror and distinguishes a failed mirror attempt", () => {
+    const attempts = "r/SideProject JSON: HTTP 403, RSS: HTTP 429, old.reddit.com RSS: HTTP 404";
+    const reddit = { ...healthy, source: "reddit" as const };
+    expect(describeHealth({ ...reddit, status: "degraded", error: attempts + " (PullPush fallback)" }))
+      .toBe("部分可用 · 请求被限流（429） · 信源拒绝访问 · 已使用 PullPush 镜像 · 818 ms · 30 条");
+    expect(describeHealth({ ...reddit, status: "error", itemCount: 0, error: attempts + ", PullPush: HTTP 503" }))
+      .not.toContain("已使用");
+  });
+
   it.each([
     ["hot.json: HTTP 403", "信源拒绝访问"], ["HTTP 500", "信源服务异常"],
     ["fetch failed (ENOTFOUND)", "域名解析失败"], ["Invalid RSS/Atom feed", "返回内容无法解析"],
