@@ -1,6 +1,7 @@
 import { sources } from "@/config/sources";
 import type { SourceId, SourceItem } from "../types";
 import { discussionLabel, discussionUrl, gapLabels, isArchived, type IdeaTopic } from "./model";
+import { contentOutline } from "./outline";
 
 export interface LibraryEntry {
   topic: IdeaTopic;
@@ -119,8 +120,12 @@ export function topicBriefMarkdown(topic: IdeaTopic) {
     `流速 ${topic.velocityScore}/100 · 缺口分 ${topic.gapScore}/100 · ${type}`,
     "", "## 选题切入", "",
     singleLine(topic.gapReason) || (topic.gapType ? "暂无切入理由。" : "当前话题尚未识别出内容缺口。"),
-    "", "## 原帖", "",
   ];
+  const outline = contentOutline(topic);
+  if (outline.length) {
+    lines.push("", "## 建议内容大纲", "", ...outline.map((step, index) => `${index + 1}. ${singleLine(step)}`));
+  }
+  lines.push("", "## 原帖", "");
   if (isArchived(topic)) {
     lines.push(`- ${markdownLink(topic.title, topic.url)}`);
   } else {

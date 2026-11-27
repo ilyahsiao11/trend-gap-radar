@@ -3,7 +3,7 @@ import { insightSlices } from "./insights";
 import type { SourceId, SourceItem } from "../types";
 import { buildReports } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
-import { filterTopics, projectDigest, projectTopics, visibleKeywords } from "./filters";
+import { featuredCounts, filterFeaturedTopics, filterTopics, projectDigest, projectTopics, sortFeaturedTopics, visibleKeywords } from "./filters";
 
 const now = Date.parse("2026-11-27T04:00:00Z");
 function item(source: SourceId, title: string, description = ""): SourceItem {
@@ -80,5 +80,58 @@ describe("linked chart filters", () => {
     expect(slices.heatmap).toEqual([candidate, otherArea]);
     expect(slices.distribution).toEqual([candidate, otherGap]);
     expect(slices.keywords).toEqual([candidate, otherWord]);
+  });
+});
+
+describe("featured pills", () => {
+  const edge = { ...shared, velocityScore: 50, gapScore: 55 };
+  const justSlow = { ...solo, id: "slow", velocityScore: 49, gapScore: 90 };
+  const justShallow = { ...solo, id: "shallow", velocityScore: 90, gapScore: 54 };
+
+  it("includes both golden boundaries and counts two visible sources even for exact reposts", () => {
+    const input = [justSlow, justShallow, edge];
+    expect(featuredCounts(input)).toEqual({ golden: 1, resonance: 1 });
+    expect(filterFeaturedTopics(input, "golden")).toEqual([edge]);
+    expect(filterFeaturedTopics(input, "resonance")).toEqual([edge]);
+    expect(filterFeaturedTopics(input, null)).toBe(input);
+    expect(featuredCounts([])).toEqual({ golden: 0, resonance: 0 });
+  });
+
+  it("counts projected discussions under the current region, search and chart constraints", () => {
+    const topics = [edge, justSlow, justShallow];
+    const regional = filterTopics(topics, "cn", "复制", "");
+    const selected = { category: edge.category, gap: edge.gapType, keyword: "postgres" };
+    const chart = insightSlices(regional, selected);
+    expect(featuredCounts(chart.shown)).toEqual({ golden: 1, resonance: 1 });
+    for (const pill of ["golden", "resonance"] as const) {
+      expect(insightSlices(filterFeaturedTopics(regional, pill), selected).shown).toHaveLength(featuredCounts(chart.shown)[pill]);
+    }
+    const oneSource = projectTopics(topics, ["v2ex"], now);
+    expect(featuredCounts(oneSource)).toEqual({ golden: 0, resonance: 0 });
+    expect(filterFeaturedTopics(oneSource, "resonance")).toEqual([]);
+  });
+});
+
+describe("featured sorting", () => {
+  const fast = { ...solo, id: "fast", velocityScore: 95, gapScore: 0, heatIndex: 10 };
+  const gap = { ...shared, id: "gap", velocityScore: 65, gapScore: 100, heatIndex: 20,
+    primaryItem: { ...primary, publishedAt: null }, relatedItems: [{ ...related, publishedAt: "2030-11-01T00:00:00Z" }] };
+  const balanced = { ...solo, id: "balanced", velocityScore: 80, gapScore: 80, heatIndex: 90,
+    primaryItem: { ...solo.primaryItem, publishedAt: new Date(now).toISOString() } };
+  it.each([
+    ["combined", ["balanced", "gap", "fast"]],
+    ["velocity", ["fast", "balanced", "gap"]],
+    ["gap", ["gap", "balanced", "fast"]],
+    ["latest", ["balanced", "fast", "gap"]],
+  ] as const)("orders by %s without changing the shared input", (sort, ids) => {
+    const topics = [gap, fast, balanced];
+    expect(sortFeaturedTopics(topics, sort).map(t => t.id)).toEqual(ids);
+    expect(topics).toEqual([gap, fast, balanced]);
+  });
+
+  it("keeps missing or malformed dates last and breaks equal scores and dates consistently", () => {
+    const unknown = { ...gap, id: "unknown", primaryItem: { ...primary, publishedAt: "invalid" } };
+    expect(sortFeaturedTopics([unknown, fast, gap], "latest").map(t => t.id)).toEqual(["fast", "gap", "unknown"]);
+    expect(sortFeaturedTopics([unknown, gap], "gap").map(t => t.id)).toEqual(["gap", "unknown"]);
   });
 });

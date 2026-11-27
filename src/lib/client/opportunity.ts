@@ -13,10 +13,15 @@ function isScore(value: number) {
   return Number.isFinite(value) && value >= 0 && value <= 100;
 }
 
+export function isGoldenTopic(topic: TopicCluster) {
+  return isScore(topic.velocityScore) && isScore(topic.gapScore)
+    && topic.velocityScore >= opportunityThresholds.velocity && topic.gapScore >= opportunityThresholds.gap;
+}
+
 export function opportunityPoints(topics: TopicCluster[]): OpportunityPoint[] {
   return topics.flatMap(topic => {
     const { velocityScore: x, gapScore: y } = topic;
     if (!isScore(x) || !isScore(y)) return [];
-    return [{ x, y, topic, golden: x >= opportunityThresholds.velocity && y >= opportunityThresholds.gap }];
+    return [{ x, y, topic, golden: isGoldenTopic(topic) }];
   });
 }

@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { CalendarDays, ChevronDown, CircleAlert, ListFilter, Search, TrendingUp, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { ArrowDownWideNarrow, CalendarDays, ChevronDown, CircleAlert, ListFilter, Search, TrendingUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
-import { filterTopics, projectTopics, visibleKeywords, type QuickFilter } from "@/lib/client/filters";
+import {
+  featuredCounts, filterFeaturedTopics, filterTopics, projectTopics, sortFeaturedTopics, visibleKeywords,
+  type FeaturedFilter, type FeaturedSort, type QuickFilter,
+} from "@/lib/client/filters";
 import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { insightSlices } from "@/lib/client/insights";
 import { workspaceShortcut } from "@/lib/client/shortcuts";
+import { tabLink, urlForView, viewFromUrl } from "@/lib/client/tabs";
 import { HIGH_GAP_SCORE } from "@/lib/engine/gaps";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import { DetailDrawer } from "./detail";
@@ -19,19 +23,10 @@ import { useRadar } from "./use-radar";
 
 const sourceIds = Object.values(sources).map(source => source.id);
 const quickLabels: Record<QuickFilter, string> = { all: "全部", gap: "仅看内容缺口", overseas: "海外社区", cn: "中文社区" };
+const featuredLabels: Record<FeaturedFilter, string> = { golden: "黄金选题", resonance: "跨平台共振" };
+const sortLabels: Record<FeaturedSort, string> = { combined: "综合", velocity: "按流速", gap: "按缺口分", latest: "按最新" };
 const dateLabel = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Shanghai" });
 const emptyTopics: TopicCluster[] = [];
-
-function watchHash(callback: () => void) {
-  window.addEventListener("hashchange", callback);
-  return () => window.removeEventListener("hashchange", callback);
-}
-function currentView(): View {
-  const name = window.location.hash.slice(1);
-  return Object.hasOwn(views, name) ? name as View : "feed";
-}
-
-function navigate(next: View) { window.location.hash = next; }
 
 function Loading() {
   return <div className="radar-skeleton" role="status" aria-label="正在加载情报">{[0,1,2].map(i=>
@@ -39,20 +34,44 @@ function Loading() {
   )}</div>;
 }
 
-function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, onMode, onQuery, onClear }: {
+interface FeaturedControls {
+  filter: FeaturedFilter | null;
+  counts: Record<FeaturedFilter, number>;
+  sort: FeaturedSort;
+  onFilter: (filter: FeaturedFilter | null) => void;
+  onSort: (sort: FeaturedSort) => void;
+}
+
+function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, featured, onMode, onQuery, onClear }: {
   mode: QuickFilter; query: string; chartFilters: {label: string; clear: () => void}[]; enabledCount: number; total?: number;
   searchRef: RefObject<HTMLInputElement | null>;
+  featured?: FeaturedControls;
   onMode: (value: QuickFilter) => void; onQuery: (value: string) => void; onClear: () => void;
 }) {
-  const active = [mode === "all" ? "" : quickLabels[mode], query.trim() && "搜索「"+query.trim()+"」",
+  const active = [mode === "all" ? "" : quickLabels[mode], featured?.filter && featuredLabels[featured.filter],
+    query.trim() && "搜索「"+query.trim()+"」",
     enabledCount < sourceIds.length ? `${enabledCount} 个信源` : ""].filter(Boolean);
   return <div className="stream-toolbar">
     <div className="filter-row"><div className="quick-filters" role="group" aria-label="筛选话题">{(Object.keys(quickLabels) as QuickFilter[]).map(key=>
-      <button type="button" key={key} aria-pressed={mode === key} onClick={()=>onMode(key)}>{quickLabels[key]}</button>
-    )}</div>
+      <button type="button" key={key} aria-pressed={mode === key && (key !== "all" || !featured?.filter)}
+        onClick={() => { onMode(key); if (key === "all") featured?.onFilter(null); }}>{quickLabels[key]}</button>
+    )}{featured && <span className="featured-pills">{(Object.keys(featuredLabels) as FeaturedFilter[]).map(key => (
+      <button type="button" key={key} className="featured-pill" data-empty={featured.counts[key] === 0}
+        aria-pressed={featured.filter === key} onClick={() => featured.onFilter(featured.filter === key ? null : key)}>
+        {featuredLabels[key]} <span className="filter-count">{featured.counts[key]}</span>
+      </button>
+    ))}</span>}</div>
+    <div className="stream-controls">
     <label className="search-field"><Search size={15}/><input ref={searchRef} type="search" aria-label="搜索话题"
       aria-keyshortcuts="/" placeholder="搜索关键词" value={query} onChange={e=>onQuery(e.target.value)}/>
-      <kbd aria-hidden="true">/</kbd></label></div>
+      <kbd aria-hidden="true">/</kbd></label>
+    {featured && <label className="stream-sort" title="精选排序，按最新使用主帖发布时间">
+      <ArrowDownWideNarrow size={14} aria-hidden="true" />
+      <select aria-label="精选排序" value={featured.sort} onChange={event => featured.onSort(event.target.value as FeaturedSort)}>
+        {(Object.keys(sortLabels) as FeaturedSort[]).map(key => <option key={key} value={key}>{sortLabels[key]}</option>)}
+      </select>
+      <ChevronDown size={12} aria-hidden="true" />
+    </label>}</div></div>
     {(active.length > 0 || chartFilters.length > 0) && <div className="filter-summary">
       <ListFilter size={13}/>{active.length > 0 && <span>{active.join(" / ")}</span>}
       {chartFilters.map(chip => <button className="remove-chart-filter" key={chip.label}
@@ -63,13 +82,30 @@ function Toolbar({ mode, query, searchRef, chartFilters, enabledCount, total, on
 }
 
 export function RadarWorkspace() {
-  const view = useSyncExternalStore(watchHash, currentView, (): View => "feed");
+  const [view, setView] = useState<View>("feed");
+  const navigate = useCallback((next: View) => {
+    const url = urlForView(new URL(window.location.href), next);
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+    setView(next);
+  }, []);
+  useEffect(() => {
+    const sync = () => navigate(viewFromUrl(new URL(window.location.href)));
+    sync();
+    window.addEventListener("popstate", sync);
+    window.addEventListener("hashchange", sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("hashchange", sync);
+    };
+  }, [navigate]);
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingSearch = useRef(false);
   const { data, busy, error, cache, refresh } = useRadar();
   const library = useLibrary();
   const [enabled, setEnabled] = useState<SourceId[]>(sourceIds);
   const [feedMode, setFeedMode] = useState<QuickFilter>("all");
+  const [feedFilter, setFeedFilter] = useState<FeaturedFilter | null>(null);
+  const [feedSort, setFeedSort] = useState<FeaturedSort>("combined");
   const [rankMode, setRankMode] = useState<QuickFilter>("all");
   const [feedQuery, setFeedQuery] = useState("");
   const [rankQuery, setRankQuery] = useState("");
@@ -86,16 +122,21 @@ export function RadarWorkspace() {
   const query = onFeed ? feedQuery : rankQuery;
   const topics = useMemo(()=>projectTopics(data?.topics ?? emptyTopics, enabled, data ? Date.parse(data.fetchedAt) : 0),[data,enabled]);
   const base = useMemo(() => mode === "all" && !query.trim() ? topics : filterTopics(topics, mode, query, ""), [topics, mode, query]);
-  const slices = useMemo(() => insightSlices(base, { keyword, category, gap }), [base, keyword, category, gap]);
+  const chartSelection = useMemo(() => ({ keyword, category, gap }), [keyword, category, gap]);
+  const filter = onFeed ? feedFilter : null;
+  const filteredBase = useMemo(() => filterFeaturedTopics(base, filter), [base, filter]);
+  const slices = useMemo(() => insightSlices(filteredBase, chartSelection), [filteredBase, chartSelection]);
   const shown = slices.shown;
+  const counts = useMemo(() => {
+    // Both pills show the result of switching to that view under every other active filter.
+    const eligible = filteredBase === base ? shown : insightSlices(base, chartSelection).shown;
+    return featuredCounts(eligible);
+  }, [base, filteredBase, shown, chartSelection]);
   const words = useMemo(() => {
-    if (!category && !gap && base === topics && enabled.length === sourceIds.length && data) return data.surgingKeywords;
+    if (!category && !gap && filteredBase === topics && enabled.length === sourceIds.length && data) return data.surgingKeywords;
     return visibleKeywords(slices.keywords);
-  }, [category, gap, base, topics, enabled.length, data, slices.keywords]);
-  const recommended = useMemo(()=>{
-    const score = (topic:TopicCluster) => topic.velocityScore * 0.6 + topic.gapScore * 0.32 + topic.heatIndex * 0.08;
-    return onFeed ? [...shown].sort((a,b)=>score(b)-score(a)) : shown;
-  },[shown,onFeed]);
+  }, [category, gap, filteredBase, topics, enabled.length, data, slices.keywords]);
+  const recommended = useMemo(() => onFeed ? sortFeaturedTopics(shown, feedSort) : shown, [shown, onFeed, feedSort]);
   const savedIds = useMemo(()=>new Set(library.entries.map(entry=>entry.topic.id)),[library.entries]);
   const savedVisible = useMemo(()=>library.entries.flatMap(entry=>{
     const original = entry.topic;
@@ -143,8 +184,9 @@ export function RadarWorkspace() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [navigate]);
   function reset() {
+    setFeedFilter(null);
     setFeedMode("all"); setRankMode("all"); setFeedQuery(""); setRankQuery(""); setKeyword("");
     setGap(null); setDigestGap(null); setCategory(null);
     setEnabled(sourceIds); setResetId(value=>value+1);
@@ -169,7 +211,7 @@ export function RadarWorkspace() {
     ...(category ? [{label: categoryLabels[category] ?? category, clear: () => setCategory(null)}] : []),
     ...(gap ? [{label: gapLabels[gap], clear: () => setGap(null)}] : []),
   ];
-  const filtered = mode!=="all" || Boolean(query.trim()) || chartFilters.length > 0 || enabled.length!==sourceIds.length;
+  const filtered = mode!=="all" || Boolean(filter || query.trim()) || chartFilters.length > 0 || enabled.length!==sourceIds.length;
   const showNoticeRetry = (!listView || shown.length > 0 || filtered) &&
     (error || data?.dataMode === "offline" || data?.dataMode === "stale");
   const selectedEntry = detail ? library.entries.find(entry=>entry.topic.id===detail.id) : undefined;
@@ -192,13 +234,19 @@ export function RadarWorkspace() {
       {library.error && <p className="source-notice" role="status"><CircleAlert size={14}/>{library.error}</p>}
       <div className={onFeed?"content-grid with-rail":"content-grid"}>
         <div className="content-body">
-          {listView && <Toolbar mode={mode} query={query} searchRef={searchRef} chartFilters={chartFilters} enabledCount={enabled.length} total={shown.length} onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
+          {listView && <Toolbar mode={mode} query={query} searchRef={searchRef} chartFilters={chartFilters} enabledCount={enabled.length} total={shown.length}
+            featured={onFeed ? { filter, counts, sort: feedSort, onFilter: setFeedFilter, onSort: setFeedSort } : undefined}
+            onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
           {status && view !== "library" && <div className="source-notice" role="status"><CircleAlert size={14}/><span>{status}</span>{showNoticeRetry && <button disabled={busy} onClick={refresh}>重新抓取</button>}</div>}
           {view === "library" ? <Library key={resetId} entries={savedVisible} filtered={enabled.length!==sourceIds.length} onReset={reset} onOpen={setDetail} onSave={save} onNote={note}/> :
             !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled} topics={topics}
               selectedGap={digestGap} onGapChange={setDigestGap} onOpen={setDetail} onReset={reset}/> :
             shown.length===0 ? <section className="empty-stream"><Search size={26}/><h2>{filtered ? "没有符合筛选条件的话题" : "暂无可用话题"}</h2><button onClick={filtered ? reset : refresh}>{filtered ? "重置筛选" : "重新抓取"}</button>
-              {!filtered && days.length > 0 && <a className="archive-link" href="#digest">查看最近日报</a>}</section> :
+              {!filtered && days.length > 0 && <a className="archive-link" href={tabLink("digest")} onClick={event => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                navigate("digest");
+              }}>查看最近日报</a>}</section> :
             onFeed ? <Feed topics={recommended} savedIds={savedIds} onOpen={setDetail} onSave={save}/> : <Ranking topics={shown} onOpen={setDetail}/>}
         </div>
         {onFeed && <div className="right-column" data-expanded={railOpen}>

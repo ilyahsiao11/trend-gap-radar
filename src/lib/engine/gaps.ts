@@ -2,8 +2,23 @@ import type { GapType, SourceItem } from '../types';
 
 export const HIGH_GAP_SCORE = 60;
 
-type Rule = readonly [pattern: RegExp | typeof eitherOr, strength: number, titleOnly?: boolean];
+type Rule = readonly [pattern: RegExp | ((text: string) => RegExpMatchArray | null), strength: number, titleOnly?: boolean];
 type GapAssessment = { gapType: GapType | null; gapScore: number; gapReason: string };
+
+const qualityLoss = /\b(?:nerf(?:s|ed|ing)?|degrad(?:e[sd]?|ing|ation)|downgrad(?:e[sd]?|ing)|regress(?:ed|ing|ions?))\b|降智|阉割|变慢/iu;
+const accessLimit = /\b(?:rate[ -]limit(?:s|ed|ing)?|throttl(?:e[sd]?|ing)|paywall(?:s|ed)?|restrict(?:ed|ing)|lock[ -]?outs?|locked out)\b|限流|付费墙/iu;
+const informationalFraming = /^(?:how[ -]to|how (?:do|can|should) (?:i|we|you)|how does|what (?:is|are)|understanding|introducing|announcing)\b|\b(?:guide|tutorial|overview|explained)\b|教程|原理|入门|如何(?:实现|设置|配置)|推出.{0,10}(?:限流|降级)功能/iu;
+
+function productFriction(text: string) {
+  // A mechanism can be taught, announced, or reported as an obstacle.
+  const headline = cleanTitle(text);
+  if (informationalFraming.test(headline)) return null;
+  const candidate = headline
+    .replace(/\bNeRFs?\b/gu, '')
+    .replace(/\b(?:(?:linear|logistic|polynomial|ridge|lasso|bayesian|quantile) regressions?|regression (?:analysis|tests?|testing|models?|suites?|coefficients?|to predict)|graceful degradation|nerf (?:guns?|blasters?|darts?))\b/giu, '')
+    .replace(/\b(?:rais(?:e[sd]?|ing)|increas(?:e[sd]?|ing)|doubl(?:e[sd]?|ing)|lift(?:ed|ing)?|remov(?:e[sd]?|ing))\s+(?:(?:its|our|the|all|api)\s+)*(?:rate[ -]limits?|paywalls?)\b|(?:取消|解除|放宽)(?:了)?限流/giu, '');
+  return candidate.match(qualityLoss) ?? candidate.match(accessLimit);
+}
 
 const gapRules: Record<GapType, Rule[]> = {
   alternative: [
@@ -14,13 +29,14 @@ const gapRules: Record<GapType, Rule[]> = {
     [eitherOr, 12, true],
   ],
   pain_point: [
+    [productFriction, 16],
     [/\b(?:too (?:expensive|costly)|overpriced|unaffordable|(?:pric(?:e|es|ing)|costs?) (?:hikes?|surges?|increases?|went up|keeps? (?:rising|going up)|(?:is |are )?(?:excessive|unreasonable|too high)|(?:has |have )?(?:doubled|skyrocketed)))\b|太贵|贵得离谱|涨价|买不起|用不起/iu, 17],
     [/\b(?:got(?:ten)? (?:so |really )?bad|(?<!or )worse|sucks|annoying|bloated|frustrat(?:ed|ing|ion)|hate|struggl(?:e[ds]?|ing)|unusable|dumbed down)\b|吐槽|难用|痛点|劝退|失望|越来越差/iu, 15],
     [/\b(?:broken|failed|fails? to|keeps? (?:crashing|failing)|doesn['’]?t work)\b|踩坑|崩(?:了|溃)|用不了|(?:一直|总是|反复)报错/iu, 16],
   ],
   deep_dive: [
     [/\b(?:explain(?:ed|er)?|eli5|how (?:does|do|did).{1,75}?work(?=\s*(?:[?？.!]|$)))\b|原理|科普/iu, 15],
-    [/\bwhy\b|为什么|为何/iu, 11],
+    [/\bwhy\b(?!\s+do you (?:like|love|enjoy)\b)|为什么|为何/iu, 11],
     [/\b(?:architectur(?:e|al)|deep[ -]dive|internals|under the hood)\b|架构|深度(?:解析|解读|剖析|分析)|拆解/iu, 13],
   ],
   tutorial: [
@@ -103,6 +119,13 @@ function proposeTopic(type: GapType, item: SourceItem, clue: string): string {
     return `从「${subject}」切入，可写一篇选型实测。给候选方案设定相同的预算和任务，指出哪些差异会改变最终选择。`;
   }
   if (type === 'pain_point') {
+    if (qualityLoss.test(clue) || accessLimit.test(clue)) {
+      const product = title.match(/^(?:is|are|has|have|did|does)\s+(.+?)\s+(?:(?:getting|being|been|really|now)\s+)*(?:nerf|degrad|downgrad|regress|throttl|restrict)\w*\b/iu)?.[1] ?? subject;
+      if (accessLimit.test(clue) || (/downgrad/iu.test(clue) && /plan|subscription|tier|套餐/iu.test(title))) {
+        return `可围绕「${product}」做一次使用限制实测。记录触发限制的操作、受影响的功能和恢复条件，再验证不同账户或套餐能否完成同一任务。`;
+      }
+      return `可围绕「${product}」做一次能力变化实测。固定输入与配置，对照更新前后的任务完成率、耗时和失败样例，标出哪些用户反馈能够复现。`;
+    }
     if (/pric(?:e|ing)|cost|expensive|overpriced|unaffordable|太贵|涨价|买不起|用不起/iu.test(title + ' ' + clue)) {
       const plan = /\b(?:hdd|ssd|hard drives?)\b|硬盘|固态盘/iu.test(title)
         ? '选几款同容量硬盘，核对近期报价与保修条件，算出每 TB 成本，给不同容量需求的读者一个购买依据'
@@ -149,6 +172,14 @@ function discussionBonus(item: SourceItem): number {
     + Math.min(5, 0.9 * Math.log1p(count(item.points)));
 }
 
+function questionBonus(item: SourceItem): number {
+  const title = item.title.trim();
+  const hasQuestionEnding = /[?？吗呢]\s*$/u.test(title);
+  const ask = item.source === 'hackernews' && /^ask hn\s*[:：]\s*/iu.exec(title);
+  if (ask && (hasQuestionEnding || /^(?:how|why|what|which|can|does|do|did|has|have|is|are|anyone)\b/iu.test(title.slice(ask[0].length)))) return 8;
+  return hasQuestionEnding ? 4 : 0;
+}
+
 export function classifyGap(items: SourceItem[]): GapAssessment {
   let result: GapAssessment = { gapType: null, gapScore: 0, gapReason: '' };
   let bestEvidence = 0;
@@ -167,7 +198,7 @@ export function classifyGap(items: SourceItem[]): GapAssessment {
       const discussion = discussionBonus(item);
       const score = title.count
         ? 46 + title.strength + Math.min(8, (title.count - 1) * 4) + discussion
-          + (body.count ? 3 : 0) + (/[?？吗呢]\s*$/u.test(item.title) ? 4 : 0)
+          + (body.count ? 3 : 0) + questionBonus(item)
         : 27 + body.strength + Math.min(6, body.count * 2) + discussion * 0.35;
       if (score <= strongest) continue;
       strongest = score;

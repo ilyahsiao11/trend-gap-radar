@@ -41,7 +41,7 @@ export interface DailyDigest {
 }
 
 const timeZone = "Asia/Shanghai";
-const scoringVersion = 2;
+const scoringVersion = 3;
 const reportDate = new Intl.DateTimeFormat("en-CA", {
   timeZone,
   year: "numeric",

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { TopicCluster } from "../types";
 import type { ArchivedTopic } from "./model";
+import { contentOutline } from "./outline";
 import { changeEntry, libraryMarkdown, libraryPrefix, parseEntry, readLibrary, topicBriefMarkdown, writeEntry } from "./library";
 
 const time = new Date("2026-11-27T08:00:00.000Z");
@@ -97,6 +98,30 @@ describe("library Markdown brief", () => {
   });
 });
 
+describe("creator outlines", () => {
+  it.each([
+    ["tutorial", "最小样例"],
+    ["alternative", "候选方案"],
+    ["pain_point", "核实问题能否复现"],
+    ["deep_dive", "边界情形"],
+  ] as const)("gives a three-step %s plan for the current headline and communities", (gapType, cue) => {
+    const outline = contentOutline({ ...live, title: "Ask HN: Is Claude Code nerfing projects?", gapType,
+      sourceIds: ["hackernews", "devto", "devto", "producthunt"] });
+    expect(outline).toHaveLength(3);
+    expect(outline[0]).toContain("Is Claude Code nerfing projects?");
+    expect(outline.join(" ")).toContain(cue);
+    expect(outline.join(" ")).toContain("3 个社区");
+    expect(outline[0]).not.toContain("Ask HN:");
+  });
+
+  it("uses the visible source scope and omits the outline for an ordinary topic", () => {
+    const single = contentOutline(live).join(" ");
+    expect(single).toContain("原帖");
+    expect(single).not.toContain("个社区");
+    expect(contentOutline({ ...live, gapType: null })).toEqual([]);
+  });
+});
+
 describe("copy topic brief", () => {
   it("includes the editorial pitch, scores, original article and each community's own thread", () => {
     const result = topicBriefMarkdown({
@@ -106,7 +131,11 @@ describe("copy topic brief", () => {
     });
     expect(result).toBe([
       "# A \\[SQLite\\] guide", "", "流速 73/100 · 缺口分 74/100 · 求教程", "",
-      "## 选题切入", "", live.gapReason, "", "## 原帖", "",
+      "## 选题切入", "", live.gapReason, "", "## 建议内容大纲", "",
+      "1. 写清「A \\[SQLite\\] guide」要完成的任务、所需环境和验收标准。",
+      "2. 用一个最小样例逐步操作，每一步都给出可核对的结果。",
+      "3. 回查这 2 个社区的原帖，挑一个容易卡住的环节，演示如何排查。",
+      "", "## 原帖", "",
       "- Hacker News · [SQLite guide](<https://example.org/sqlite>) · [社区讨论](<https://news.ycombinator.com/item?id=42>)",
       "", "## 关联讨论 · SQLite", "", "- V2EX · [SQLite 索引怎么用？](<https://www.v2ex.com/t/7>)", "",
     ].join("\n"));
@@ -118,6 +147,7 @@ describe("copy topic brief", () => {
     expect(result).toContain("缺口分 0/100 · 普通热点");
     expect(result).toContain("当前话题尚未识别出内容缺口。");
     expect(result).not.toContain("## 关联讨论");
+    expect(result).not.toContain("## 建议内容大纲");
     expect(result.split(url)).toHaveLength(2);
   });
 
@@ -125,6 +155,8 @@ describe("copy topic brief", () => {
     const result = topicBriefMarkdown({ ...archive, sourceIds: ["hackernews", "v2ex"] });
     expect(result).toContain(`[Index internals](<${archive.url}>)`);
     expect(result).toContain("缺口分 78/100 · 深度科普");
+    expect(result).toContain("## 建议内容大纲");
+    expect(result).toContain("3. 参考这 2 个社区的原帖");
     expect(result).not.toContain("## 关联讨论");
     expect(result).not.toContain("news.ycombinator.com");
   });

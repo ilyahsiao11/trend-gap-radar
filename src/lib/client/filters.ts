@@ -2,9 +2,48 @@ import type { SourceId, TopicCluster } from "../types";
 import { summarizeTopic } from "../engine/summary";
 import { digestTopic, rankGaps, renderDigest, type DailyDigest, type DigestTopic } from "../engine/reports";
 import { HIGH_GAP_SCORE } from "../engine/gaps";
+import { isGoldenTopic } from "./opportunity";
 
 export { buildKeywords as visibleKeywords } from "../engine/reports";
 export type QuickFilter = "all" | "gap" | "overseas" | "cn";
+export type FeaturedFilter = "golden" | "resonance";
+export type FeaturedSort = "combined" | "velocity" | "gap" | "latest";
+
+const featuredPredicates = {
+  golden: isGoldenTopic,
+  resonance: (topic: TopicCluster) => topic.sourceIds.length >= 2,
+};
+
+export function filterFeaturedTopics(topics: TopicCluster[], filter: FeaturedFilter | null) {
+  return filter ? topics.filter(featuredPredicates[filter]) : topics;
+}
+
+export function featuredCounts(topics: TopicCluster[]): Record<FeaturedFilter, number> {
+  const counts = { golden: 0, resonance: 0 };
+  for (const topic of topics) {
+    if (featuredPredicates.golden(topic)) counts.golden++;
+    if (featuredPredicates.resonance(topic)) counts.resonance++;
+  }
+  return counts;
+}
+
+function publishedTime(topic: TopicCluster) {
+  const time = Date.parse(topic.primaryItem.publishedAt ?? "");
+  return Number.isFinite(time) ? time : -Infinity;
+}
+
+const sortValue = {
+  combined: (topic: TopicCluster) => topic.velocityScore * 0.6 + topic.gapScore * 0.32 + topic.heatIndex * 0.08,
+  velocity: (topic: TopicCluster) => topic.velocityScore,
+  gap: (topic: TopicCluster) => topic.gapScore,
+  latest: publishedTime,
+};
+
+export function sortFeaturedTopics(topics: TopicCluster[], sort: FeaturedSort) {
+  const value = sortValue[sort];
+  return [...topics].sort((a, b) => value(b) - value(a) || b.velocityScore - a.velocityScore
+    || b.heatIndex - a.heatIndex || a.id.localeCompare(b.id, "en"));
+}
 
 function projectTopic(topic: TopicCluster, enabled: Set<SourceId>, now: number) {
   if (topic.sourceIds.every(id => enabled.has(id))) return topic;

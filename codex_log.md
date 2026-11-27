@@ -147,3 +147,23 @@
   2. Add 1-click `黄金选题` and `跨平台共振` filter pills + compact sort selector (`综合` / `流速` / `缺口分` / `最新`) in `精选`.
   3. Add URL tab persistence (`?tab=...`) + structured 3-bullet zero-token "建议内容大纲" inside Detail Drawer and copied Markdown pitch.
 - **Git Commit**: Committing Round 5 before dispatching Round 6.
+
+---
+
+## Round 6: Ask HN / Regression Pain Signals, Golden & Resonance Filters, Sort Controls, Drawer Outline & URL Tab Persistence
+
+- **Dispatched At**: 2026-11-27 21:24 CST
+- **Queued Message ID**: `01a21d2d-594c-7630-8ef2-fe74ab16c0e2`
+- **Baseline Rollout Lines**: 2429
+- **Directive Summary**:
+  1. Add product-degradation/restriction pain signals (`nerf/nerfing/degrade/downgrade/regression/rate limit/paywall/降智/限流/阉割`) + `Ask HN:` question weighting.
+  2. Add 1-click `黄金选题` and `跨平台共振` filter pills (with live counts) + compact sort selector (`综合` / `按流速` / `按缺口分` / `按最新`).
+  3. Add 3-bullet zero-token "建议内容大纲" in Detail Drawer and copied Markdown pitch + lightweight `?tab=...` URL persistence via `replaceState`.
+  4. Update Vitest unit tests, verify `npm test`, `npm run build`, and Chrome interactive checks.
+
+### Round 6 Verification & Visual Review
+- **Completed At**: 2026-11-27 21:33 CST (Rollout line 2713, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (17/17 files, 221/221 tests passed in 502ms) and `npm run build` (clean production build).
+  - Inspected `docs/images/community-resonance.png` and `docs/images/content-outline.png`: `Ask HN: Is Claude Code nerfing...` now scores `痛点吐槽 76`, shows 3-platform resonance, crisp 3-bullet creator outline, `黄金选题`/`跨平台共振` filter pills + sort dropdown, and `?tab=` URL persistence.
+- **Git Commit**: Committing Round 6 milestone before inspecting drawer details & launching Round 7 polish.

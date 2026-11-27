@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Bookmark, BookmarkCheck, ExternalLink, Flame, MessageSquare, PencilLine, ThumbsUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
 import { discussionLabel, discussionUrl, gapLabels, isArchived, trendLabels, type IdeaTopic } from "@/lib/client/model";
+import { contentOutline } from "@/lib/client/outline";
 import type { GapType } from "@/lib/types";
 import { categoryLabels, GapBadge, SourceDots, Sparkline } from "./feed";
 import { CopyTopic } from "./copy-topic";
@@ -49,6 +50,7 @@ export function DetailDrawer({ topic, saved, note, onClose, onSave, onNote,
   const comments = items.reduce((total, item) => total + item.comments, 0);
   const SaveIcon = saved ? BookmarkCheck : Bookmark;
   const type = topic.gapType;
+  const outline = contentOutline(topic);
   const category = archived ? null : topic.category;
 
   return <dialog ref={dialog} className="idea-dialog" aria-labelledby="idea-detail-title"
@@ -92,6 +94,10 @@ export function DetailDrawer({ topic, saved, note, onClose, onSave, onNote,
           <h3>选题切入角度</h3>
           <div><GapBadge type={topic.gapType} /><span>缺口分 {topic.gapScore}/100</span></div>
           <p>{topic.gapReason}</p>
+        </section>}
+        {outline.length > 0 && <section className="idea-outline" aria-labelledby="idea-outline-title">
+          <h3 id="idea-outline-title">建议内容大纲</h3>
+          <ol>{outline.map(step => <li key={step}>{step}</li>)}</ol>
         </section>}
         <section className="idea-discussions">
           <h3>{archived ? "归档来源" : topic.resonance ? `关于 ${topic.resonance.entity} 的讨论` : "关联讨论"}<span>{archived ? "" : items.length}</span></h3>

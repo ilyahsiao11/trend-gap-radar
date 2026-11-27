@@ -56,6 +56,9 @@
 .idea-angle { border-inline-start: 3px solid; border-radius: 0 4px 4px 0; margin-top: 1.15rem; background: var(--soft); padding: .8rem .95rem; }
 .idea-angle > div { display: flex; align-items: center; gap: .5rem; margin: .4rem 0; color: var(--muted); font-size: .72rem; }
 .idea-angle p { color: var(--text); font-size: .85rem; }
+.idea-outline { margin-top: 1rem; }
+.idea-outline ol { display: grid; gap: .3rem; margin: .45rem 0 0; padding-inline-start: 1.45rem; list-style: decimal; font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
+.idea-outline li::marker { color: var(--muted); }
 .idea-discussions h3 span { margin-left: .5rem; color: var(--muted); font-size: .75rem; }
 .idea-discussions a { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem 0; border-bottom: 1px solid var(--line); font-size: .875rem; overflow-wrap: anywhere; color: var(--text); text-decoration: none; }
 .idea-discussions a:hover { text-decoration: underline; }

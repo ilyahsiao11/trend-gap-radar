@@ -112,6 +112,18 @@ body:has(dialog[open]) { overflow: hidden; }
 .quick-filters button { padding:6px 10px; border-radius:5px; color:var(--muted); font-size:12px; font-weight:550; white-space:nowrap; }
 .quick-filters button:hover { color:var(--text); background:var(--soft); }
 .quick-filters button[aria-pressed="true"] { color:var(--card); background:var(--text); }
+.featured-pills, .stream-controls { display:flex; align-items:center; gap:5px; }
+.quick-filters .featured-pill { border:1px solid var(--line); border-radius:999px; padding:4px 9px; }
+.featured-pill .filter-count { margin-left:2px; font-size:11px; font-variant-numeric:tabular-nums; }
+.featured-pill[data-empty="true"][aria-pressed="false"] .filter-count { opacity:.6; }
+.featured-pill[data-empty="true"][aria-pressed="false"] { border-style:dashed; font-weight:400; }
+.stream-controls { min-width:0; gap:6px; }
+.stream-sort { position:relative; display:flex; align-items:center; height:32px; flex-shrink:0; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--muted); }
+.stream-sort select { appearance:none; height:100%; padding:0 21px 0 27px; border-radius:inherit; background:transparent; color:var(--text); font-size:12px; }
+.stream-sort option { color:var(--text); background:var(--card); }
+.stream-sort svg { position:absolute; pointer-events:none; }
+.stream-sort svg:first-child { left:8px; }
+.stream-sort svg:last-child { right:6px; }
 .search-field { height:32px; width:clamp(122px,12vw,194px); color:var(--muted); background:var(--card); border:1px solid var(--line); border-radius:6px; gap:7px; padding:0 9px; }
 .search-field:focus-within { border-color:var(--muted); }
 .search-field input { width:100%; min-width:0; background:transparent; font-size:12px; outline:none; }
@@ -154,7 +166,7 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 @media(max-width:520px) {
   .filter-row { gap:8px; }.quick-filters { gap:1px; }.quick-filters button { padding:6px 9px; }
-  .search-field { width:100%; }.stream-toolbar { margin-bottom:10px; }
+  .stream-controls { width:100%; }.search-field { flex:1; min-width:0; }.stream-toolbar { margin-bottom:10px; }
 }
 @media(prefers-reduced-motion:reduce) { *, *::before, *::after { animation-duration:.01ms!important; transition-duration:.01ms!important; scroll-behavior:auto!important; } }
 .mobile-rail-toggle { display:none; }

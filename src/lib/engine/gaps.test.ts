@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SourceItem } from '../types';
-import { classifyGap } from './gaps';
+import { classifyGap, HIGH_GAP_SCORE } from './gaps';
 
 function post(title: string, overrides: Partial<SourceItem> = {}): SourceItem {
   return {
@@ -53,6 +53,51 @@ describe('pain signals', () => {
       expect(classifyGap([post(title)]).gapType).not.toBe('pain_point');
     },
   );
+});
+
+describe('product friction and community demand', () => {
+  const headline = 'Ask HN: Is Claude Code nerfing AI and agent-harness projects?';
+  const hn = (title: string) => post(title, { source: 'hackernews', region: 'overseas', points: 3, comments: 4 });
+
+  it('recognizes the Claude Code report as high-scoring pain and proposes a test of the claim', () => {
+    const result = classifyGap([hn(headline)]);
+    expect(result.gapType).toBe('pain_point');
+    expect(result.gapScore).toBeGreaterThanOrEqual(HIGH_GAP_SCORE);
+    expect(result.gapReason).toContain('「Claude Code」');
+    expect(result.gapReason).toMatch(/对照更新前后|复现/u);
+    expect(result.gapReason).not.toMatch(/Ask HN|\?/u);
+  });
+
+  it('combines Ask HN, an actual question, and a matched need before awarding additional points', () => {
+    const score = (item: SourceItem) => classifyGap([item]).gapScore;
+    const plain = hn(headline.replace('Ask HN: ', ''));
+    expect(score(hn(headline))).toBeGreaterThan(score(plain));
+    expect(score(hn(headline.slice(0, -1)))).toBeGreaterThan(score(plain));
+    expect(score({ ...hn(headline), source: 'v2ex' })).toBe(score(plain));
+    expect(score(hn('Ask HN: Account lockout after signing in'))).toBe(score(hn('Account lockout after signing in')));
+    for (const chat of ['What are you reading this weekend?', 'Why do you enjoy Fridays?']) {
+      expect(classifyGap([hn('Ask HN: ' + chat)])).toEqual({ gapType: null, gapScore: 0, gapReason: '' });
+    }
+  });
+
+  it.each([
+    'The latest update nerfed export quality', 'Is the image quality degrading?',
+    'Our subscription was downgraded without notice', 'A performance regression in the new release',
+    'I keep hitting the rate limit', 'This client keeps throttling uploads',
+    'Export is now behind a paywall', 'The app is restricting downloads', 'Account lockout after an update',
+    '模型最近是不是降智了？', '导出功能被阉割', '更新后启动变慢', '本地网关又被限流了', '套餐又涨价了',
+  ])('recognizes the reported product constraint in %s', title => {
+    expect(classifyGap([post(title)]).gapType).toBe('pain_point');
+  });
+
+  it.each([
+    'How to implement rate limiting with Redis', 'Announcing our API rate limits',
+    'We doubled our rate limits', 'Linear regression with Python', 'A new regression testing suite',
+    'Graceful degradation in distributed systems', 'Nerf blasters for our office party',
+    'NeRF rendering in Blender', '用 Redis 实现限流的教程', '新版取消了限流', 'API rate limits explained',
+  ])('keeps neutral, educational and unrelated uses out of the pain category in %s', title => {
+    expect(classifyGap([post(title)]).gapType).not.toBe('pain_point');
+  });
 });
 
 describe('gap reasons and calibration', () => {
