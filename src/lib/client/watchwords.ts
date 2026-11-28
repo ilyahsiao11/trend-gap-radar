@@ -1,5 +1,6 @@
 import type { SurgingKeyword } from "../engine/reports";
 import { extractKeywords } from "../engine/keywords";
+import type { TopicTranslationLookup } from "../translation-shared";
 import type { TopicCluster } from "../types";
 import { findLiteral } from "./literal-match";
 
@@ -81,14 +82,15 @@ export function editWatchwords(current: string[], word: string, action: "add" | 
   return { ...result, sessionOnly };
 }
 
-export function watchwordMatches(topics: TopicCluster[], words: string[]) {
+export function watchwordMatches(topics: TopicCluster[], words: string[], lookupTranslation?: TopicTranslationLookup) {
   const matches = new Map(words.map(word => [word, new Set<string>()]));
   if (!words.length) return matches;
   const terms = words.map(word => ({ key: normalizeWatchword(word).toLowerCase(), ids: matches.get(word)! }));
   for (const topic of topics) {
+    const translation = lookupTranslation?.(topic);
     const fields = [topic.title, ...topic.keywords, ...[topic.primaryItem, ...topic.relatedItems].flatMap(
       item => [item.title, item.description, ...item.tags],
-    )];
+    ), translation?.titleZh ?? "", translation?.summaryZh ?? ""];
     // A phrase must occur in one field of one discussion.
     const text = fields.map(field => normalizeWatchword(field).toLowerCase()).join("\n");
     for (const { key, ids } of terms) {

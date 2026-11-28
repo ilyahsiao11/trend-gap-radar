@@ -16,6 +16,7 @@ const { translations, lookupTranslation } = vi.hoisted(() => ({ translations: vi
 vi.mock("@/lib/client/translations", () => ({
   useBilingualTranslations: translations,
   useCachedTranslationLookup: () => lookupTranslation,
+  useCachedTranslationReader: () => lookupTranslation,
 }));
 
 const title = "How to reduce WebRTC latency";

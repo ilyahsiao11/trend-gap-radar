@@ -17,7 +17,7 @@ import { hidePublishedKey, readHidePublished, writeHidePublished } from "@/lib/c
 import { historyWithSources, sourcesFromHistory } from "@/lib/client/source-history";
 import { restoreSourceSelection, writeSourcePreference } from "@/lib/client/source-presets";
 import { tabLink } from "@/lib/client/tabs";
-import { useCachedTranslationLookup } from "@/lib/client/translations";
+import { useCachedTranslationLookup, useCachedTranslationReader } from "@/lib/client/translations";
 import { parseUrlState, urlForState, type RadarUrlState } from "@/lib/client/url-state";
 import { highlightTerms } from "@/lib/client/highlight";
 import { filterWatchedTopics, watchwordMatches } from "@/lib/client/watchwords";
@@ -68,6 +68,7 @@ export function RadarWorkspace() {
   const pendingSearch = useRef(false);
   const { data, deltas, busy, error, cache, local, refresh: requestRefresh, autoRefresh, setAutoRefresh } = useRadar();
   const library = useLibrary();
+  const readTranslation = useCachedTranslationReader();
   const savedStatuses = useMemo(() => savedStatusesById(library.entries), [library.entries]);
   const hasPublished = library.entries.some(entry => entry.status === "published");
   const [hidePublished, setHidePublished] = useState(false);
@@ -108,7 +109,10 @@ export function RadarWorkspace() {
   const listView = onFeed || view === "ranking";
   const mode = onFeed ? feedMode : rankMode;
   const query = onFeed ? feedQuery : rankQuery;
-  const lookupTranslation = useCachedTranslationLookup(listView && Boolean(query.trim()));
+  const watchSelection = onFeed ? watch.selection : null;
+  const lookupTranslation = useCachedTranslationLookup(
+    (listView && Boolean(query.trim())) || (onFeed && (watch.words.length > 0 || watchSelection !== null)),
+  );
   useEffect(() => {
     function restore() {
       const state = parseUrlState(new URL(window.location.href));
@@ -162,13 +166,12 @@ export function RadarWorkspace() {
     // The empty-library action can precede the first radar response.
     if (feedChoice === "prefer-golden" && (data || !busy)) setFeedFilter(feedFilter);
   }, [feedChoice, feedFilter, data, busy]);
-  const watchSelection = onFeed ? watch.selection : null;
   const watchMatches = useMemo(() => {
     // A shared word can filter this visit without adding it to the recipient's watchlist.
     const word = watchSelection && watchSelection !== "any" ? watchSelection.word : null;
     const words = word && !watch.words.includes(word) ? [...watch.words, word] : watch.words;
-    return watchwordMatches(streamTopics, words);
-  }, [streamTopics, watch.words, watchSelection]);
+    return watchwordMatches(streamTopics, words, lookupTranslation);
+  }, [streamTopics, watch.words, watchSelection, lookupTranslation]);
   const highlights = useMemo(() => highlightTerms(query, keyword, watchSelection, watch.words), [query, keyword, watchSelection, watch.words]);
   const watchedTopics = useMemo(() => filterWatchedTopics(streamTopics, watchSelection, watchMatches), [streamTopics, watchSelection, watchMatches]);
   const base = useMemo(() => mode === "all" && !query.trim()
@@ -390,7 +393,7 @@ export function RadarWorkspace() {
         break;
       case "copy-topic":
         if (!activeTopic) return;
-        void copyText(topicBriefMarkdown(activeTopic, inReader ? selectedEntry : undefined)).then(
+        void copyText(topicBriefMarkdown(activeTopic, inReader ? selectedEntry : undefined, readTranslation(activeTopic))).then(
           () => setShortcutNotice({ detailId, text: "已复制选题简报" }),
           () => setShortcutNotice({ detailId, text: "复制失败，请检查浏览器剪贴板权限" }),
         );

@@ -242,6 +242,14 @@ export function useCachedTranslationLookup(active = true): TopicTranslationLooku
   return useMemo(() => cachedTopicLookup(cache, enabled), [cache, enabled]);
 }
 
+// Event handlers can read the latest cache without subscribing or queuing translations.
+export function useCachedTranslationReader(): TopicTranslationLookup {
+  const { enabled, ready, store } = useContext(BilingualContext) ?? {};
+  return enabled && ready && store
+    ? topic => cachedTranslation(topicTranslationItem(topic), store.getCache())
+    : noCachedTranslation;
+}
+
 export function useBilingualTranslations(items: readonly TranslationItem[]): Readonly<Record<string, Translation>> {
   const { enabled, store, cache } = useBilingualCache();
   const signature = JSON.stringify(items);

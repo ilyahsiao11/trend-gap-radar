@@ -5,8 +5,10 @@ import { useEffect, useState } from "react";
 import { copyText } from "@/lib/client/clipboard";
 import { libraryEntryMarkdown, topicBriefMarkdown, type LibraryEntry } from "@/lib/client/library";
 import type { IdeaTopic } from "@/lib/client/model";
+import { useCachedTranslationReader } from "@/lib/client/translations";
 
 export function CopyTopic(props: ({ topic: IdeaTopic; writing?: Pick<LibraryEntry, "status" | "note"> } | { entry: LibraryEntry }) & { shortcut?: string }) {
+  const readTranslation = useCachedTranslationReader();
   const [feedback, setFeedback] = useState<{ copied: boolean } | null>(null);
   useEffect(() => {
     if (!feedback) return;
@@ -16,7 +18,8 @@ export function CopyTopic(props: ({ topic: IdeaTopic; writing?: Pick<LibraryEntr
 
   async function copy() {
     try {
-      const text = "entry" in props ? libraryEntryMarkdown(props.entry) : topicBriefMarkdown(props.topic, props.writing);
+      const text = "entry" in props ? libraryEntryMarkdown(props.entry, readTranslation(props.entry.topic))
+        : topicBriefMarkdown(props.topic, props.writing, readTranslation(props.topic));
       await copyText(text);
       setFeedback({ copied: true });
     } catch {

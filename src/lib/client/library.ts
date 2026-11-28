@@ -1,5 +1,6 @@
 import { sources } from "@/config/sources";
 import { restorePainPitch } from "../engine/gaps";
+import { topicTranslationItem, type Translation } from "../translation-shared";
 import type { SourceItem } from "../types";
 import { discussionLabel, discussionUrl, gapLabels, isArchived, type IdeaTopic } from "./model";
 import { contentOutline } from "./outline";
@@ -133,13 +134,22 @@ function outlineLines(topic: IdeaTopic, heading: string) {
   return outline.length ? ["", heading, "", ...outline.map((step, index) => `${index + 1}. ${singleLine(step)}`)] : [];
 }
 
-export function topicBriefMarkdown(topic: IdeaTopic, writing?: Pick<LibraryEntry, "status" | "note">) {
+export function topicBriefMarkdown(topic: IdeaTopic, writing?: Pick<LibraryEntry, "status" | "note">, translation?: Translation) {
   const type = topic.gapType ? gapLabels[topic.gapType] : "普通热点";
-  const lines = [`# ${singleLine(topic.title)}`, "",
+  const titleZh = translation?.titleZh && singleLine(translation.titleZh);
+  const lines = [`# ${titleZh || singleLine(topic.title)}`, ""];
+  if (titleZh) lines.push(`> 原题：${singleLine(topic.title)}`, "");
+  lines.push(
     `流速 ${topic.velocityScore}/100 · 缺口分 ${topic.gapScore}/100 · ${type}`,
+  );
+  if (translation?.summaryZh) {
+    const original = topicTranslationItem(topic).summary;
+    if (original) lines.push("", "## 内容简述", "", singleLine(translation.summaryZh), "", `> 原文：${singleLine(original)}`);
+  }
+  lines.push(
     "", "## 选题切入", "",
     singleLine(topic.gapReason) || (topic.gapType ? "暂无切入理由。" : "当前话题尚未识别出内容缺口。"),
-  ];
+  );
   lines.push(...outlineLines(topic, "## 建议内容大纲"), "", "## 原帖", "");
   if (isArchived(topic)) {
     lines.push(`- ${markdownLink(topic.title, topic.url)}`);
@@ -163,8 +173,8 @@ function noteLines(note: string, heading: string) {
   return ["", heading, "", ...trimmed.split(/\r\n?|\n/u).map(line => `> ${literal(line)}`)];
 }
 
-export function libraryEntryMarkdown(entry: LibraryEntry) {
-  return topicBriefMarkdown(entry.topic, entry);
+export function libraryEntryMarkdown(entry: LibraryEntry, translation?: Translation) {
+  return topicBriefMarkdown(entry.topic, entry, translation);
 }
 
 function entryLines({ topic, note }: LibraryEntry) {

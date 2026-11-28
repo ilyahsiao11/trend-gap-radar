@@ -29,9 +29,14 @@
   background: var(--card); color: var(--muted); border: 1px solid var(--line); border-radius: 4px;
 }
 .opportunity-tooltip {
-  position: absolute; z-index: 2; display: grid; gap: 4px; width: min(224px,100%); padding: 8px 10px;
+  position: absolute; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px;
+  width: min(224px,100%); padding: 8px 10px; overflow-wrap: anywhere;
   pointer-events: none; border: 1px solid var(--muted); border-radius: 5px;
   background: var(--card); color: var(--muted); font-size: 12px;
 }
-.opportunity-tooltip strong { color: var(--text); line-height: 1.45; overflow-wrap: anywhere; }
+.opportunity-tooltip strong { color: var(--text); line-height: 1.45; }
+.opportunity-tooltip .bilingual-original { font-size: 11px; }
+.opportunity-tooltip .bilingual-translation, .opportunity-tooltip .bilingual-original {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
 .opportunity-empty { display: grid; height: 100%; align-content: center; text-align: center; color: var(--muted); font-size: 13px; }

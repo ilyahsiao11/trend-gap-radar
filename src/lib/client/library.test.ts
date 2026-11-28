@@ -305,6 +305,42 @@ describe("creator outlines", () => {
 });
 
 describe("copy topic brief", () => {
+  it("pairs cached Chinese and English titles and summaries with a saved status and note", () => {
+    const entry = { ...changeEntry(undefined, live, "核对索引方案", time)!, status: "drafting" as const };
+    const result = libraryEntryMarkdown(entry, { titleZh: "SQLite 入门指南", summaryZh: "索引设计" });
+    expect(result.startsWith("# SQLite 入门指南\n\n> 原题：A \\[SQLite\\] guide\n\n")).toBe(true);
+    expect(result).toContain("## 内容简述\n\n索引设计\n\n> 原文：Index design");
+    expect(result).toContain("## 选题切入");
+    expect(result).toContain("## 建议内容大纲");
+    expect(result).toContain(live.primaryItem.url);
+    expect(result).toContain("创作状态 · 起稿中\n\n### 灵感备注\n\n> 核对索引方案");
+  });
+
+  it("pairs the summary even when the headline is still untranslated", () => {
+    const result = topicBriefMarkdown(live, undefined, { summaryZh: "索引设计" });
+    expect(result.startsWith("# A \\[SQLite\\] guide\n\n流速")).toBe(true);
+    expect(result).not.toContain("原题：");
+    expect(result).toContain("索引设计\n\n> 原文：Index design");
+  });
+
+  it("copies a translated archive title without adding a source summary that is not available", () => {
+    const result = topicBriefMarkdown(archive, undefined, { titleZh: "索引内部原理" });
+    expect(result.startsWith("# 索引内部原理\n\n> 原题：Index internals\n\n")).toBe(true);
+    expect(result).not.toContain("内容简述");
+    expect(result).toContain(archive.url);
+  });
+
+  it("preserves the original Markdown format when the cache reader supplies no translation", () => {
+    expect(topicBriefMarkdown(live, undefined, {})).toBe(topicBriefMarkdown(live));
+    expect(topicBriefMarkdown(live)).not.toMatch(/原题：|原文：|内容简述/u);
+  });
+
+  it("escapes Markdown markup and keeps model text on a single line", () => {
+    const result = topicBriefMarkdown(live, undefined, { titleZh: "索引 [设计]\n# 重点", summaryZh: "查 \u0060SQL\u0060\n> 验证" });
+    expect(result).toContain("# 索引 \\[设计\\] \\# 重点\n");
+    expect(result).toContain("查 \\`SQL\\` \\> 验证\n");
+  });
+
   it("includes the editorial pitch, scores, original article and each community's own thread", () => {
     const result = topicBriefMarkdown({
       ...live, sourceIds: ["hackernews", "v2ex"], resonance: { entity: "SQLite", sourceGroups: [["hackernews"], ["v2ex"]] },

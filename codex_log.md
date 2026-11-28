@@ -1160,3 +1160,27 @@
     - Right-rail `当前热点 Top 5` and `选题库` display bilingual EN+ZH titles with zero redundant API calls when cached, cleanly reverting when `双语对照` is toggled off.
     - Chinese keyword search matches & highlights across cached Chinese translations (`titleZh` & `summaryZh`) in `精选`, `飙升榜`, and `选题库`.
 - **Git Commit**: Committing Round 49 and restarting local preview server before dispatching Milestone Round 50.
+
+---
+
+## Round 50 (Milestone): 100% Bilingual Parity (Scatter Hover Tooltip + Bilingual Watchlist Matching + Bilingual Brief Copy)
+
+- **Dispatched At**: 2026-11-28 11:02 CST
+- **Queued Message ID**: `01a2201b-0745-7f91-b8b0-eb2a50dff786`
+- **Baseline Rollout Lines**: 17065
+- **Directive Summary** (dispatched in Chinese):
+  1. Render cached bilingual EN+ZH titles inside the Scatter Plot hover tooltip card (`.opportunity-tooltip`) when `双语对照` is enabled.
+  2. Extend Watchlist Radar match counts, click-filtering, and `仅看命中关注词` to match cached Chinese translations when `双语对照` is enabled.
+  3. Include bilingual Chinese + English titles in copied single-topic Markdown briefs (`复制` / `c` shortcut) when `双语对照` is enabled.
+  4. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 50 Verification & Visual Review (50-Round Milestone!)
+- **Completed At**: 2026-11-28 11:11 CST (Rollout line 17321, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (59/59 files, **1,366/1,366 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round50-qa/desktop-light-scatter.png` and `mobile-dark-watchword-any.png`:
+    - Scatter plot hover card displays cached bilingual EN+ZH titles completely unobstructed with zero extra API calls.
+    - Watchlist Radar matches & highlights Chinese watchwords across cached Chinese titles & summaries (`神经网络教材`, `化简和求解方程`), cleanly exiting translation match when `双语对照` is turned off.
+    - Single-topic Markdown brief copy (`复制` & `c` shortcut) exports bilingual Chinese + English titles & summaries when `双语对照` is enabled.
+- **Git Commit**: Committing Round 50 and restarting local preview server for user acceptance review (autonomous dispatch paused at Round 50 per user request).

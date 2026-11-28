@@ -1,11 +1,13 @@
 "use client";
 
-import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { CartesianGrid, ReferenceArea, ReferenceLine, Scatter, ScatterChart, XAxis, YAxis, type ScatterShapeProps } from "recharts";
 import { sources } from "@/config/sources";
 import { gapLabels } from "@/lib/client/model";
 import { opportunityPoints, opportunityThresholds, type OpportunityPoint } from "@/lib/client/opportunity";
+import { useCachedTranslationLookup } from "@/lib/client/translations";
 import type { GapType, TopicCluster } from "@/lib/types";
+import { BilingualText } from "../bilingual-text";
 import "./opportunity.css";
 
 const kinds = ["tutorial", "alternative", "pain_point", "deep_dive", "ordinary"] as const;
@@ -112,6 +114,19 @@ export function OpportunityPlot({ width, points }: { width: number; points: Oppo
 
 const ChartCanvas = memo(OpportunityPlot);
 
+export function OpportunityTooltip({ id, point: { topic, x, y }, position, titleZh }: {
+  id: string;
+  point: OpportunityPoint;
+  position: CSSProperties;
+  titleZh?: string;
+}) {
+  return <div role="tooltip" id={id} className="opportunity-tooltip" style={position}>
+    <strong><BilingualText original={topic.title} translation={titleZh} /></strong>
+    <span>流速 {x} · 缺口分 {y} · {kindLabels[topic.gapType ?? "ordinary"]}</span>
+    <span>{platformNames(topic)}</span>
+  </div>;
+}
+
 export function OpportunityChart({ topics, selectedId, onOpen, goldenCount, goldenSelected, onToggleGolden }: OpportunityChartProps) {
   const titleId = useId();
   const tipId = useId();
@@ -132,6 +147,7 @@ export function OpportunityChart({ topics, selectedId, onOpen, goldenCount, gold
   }, []);
 
   const active = inspected ? points.find(point => point.topic.id === inspected.id) : undefined;
+  const lookupTranslation = useCachedTranslationLookup(Boolean(active));
   const tabStop = points.find(point => point.topic.id === keyboardId)?.topic.id ?? points[0]?.topic.id;
 
   function keyDown(event: KeyboardEvent<SVGGElement>, index: number, topic: TopicCluster) {
@@ -164,14 +180,11 @@ export function OpportunityChart({ topics, selectedId, onOpen, goldenCount, gold
         }}>
           <ChartCanvas width={width} points={points} />
         </Controls.Provider>}
-      {active && inspected && <div role="tooltip" id={tipId} className="opportunity-tooltip" style={{
-        left: Math.max(0, Math.min(inspected.cx + 10, width - 224)),
-        ...(inspected.cy > chartHeight / 2 ? { bottom: chartHeight - inspected.cy + 8 } : { top: inspected.cy + 8 }),
-      }}>
-        <strong>{active.topic.title}</strong>
-        <span>流速 {active.x} · 缺口分 {active.y} · {kindLabels[active.topic.gapType ?? "ordinary"]}</span>
-        <span>{platformNames(active.topic)}</span>
-      </div>}
+      {active && inspected && <OpportunityTooltip id={tipId} point={active} titleZh={lookupTranslation(active.topic)?.titleZh}
+        position={{
+          left: Math.max(0, Math.min(inspected.cx + 10, width - 224)),
+          ...(inspected.cy > chartHeight / 2 ? { bottom: chartHeight - inspected.cy + 8 } : { top: inspected.cy + 8 }),
+        }} />}
     </div>
     <div className="opportunity-axis opportunity-x">流速（分）</div>
     <footer className="opportunity-foot">

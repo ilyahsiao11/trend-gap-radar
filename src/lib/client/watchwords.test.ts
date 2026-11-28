@@ -3,6 +3,7 @@ import type { SourceId, SourceItem } from "../types";
 import type { SurgingKeyword } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
 import { projectTopics } from "./filters";
+import { cachedTopicLookup } from "./translations";
 import { addWatchword, clearConfirmedWatchwords, editWatchwords, filterWatchedTopics, readWatchwords, recommendWatchwords, watchwordKey, watchwordLimit, watchwordMatches, writeWatchwords } from "./watchwords";
 
 function browserStorage() {
@@ -167,5 +168,32 @@ describe("personal watchword hits", () => {
     const projected = projectTopics([shared, solo, primary], ["hackernews", "devto"], now);
     const matches = watchwordMatches(projected, ["独立开发", "NAS", "Agent SDK"]);
     expect([...matches.values()].map(ids => [...ids])).toEqual([[], ["shared"], []]);
+  });
+
+  it("counts topics from cached Chinese titles and summaries and applies both watch selections", () => {
+    const translated = summarizeTopic("translated", [item("devto", "An introduction to neural networks", "Benchmarks for storing model data")], now);
+    const topics = [shared, translated];
+    const cache = new Map([
+      [translated.title, "神经网络"],
+      [translated.primaryItem.description, "机械硬盘与神经网络模型数据的基准测试"],
+    ]);
+    const matches = watchwordMatches(topics, ["神经网络", "机械硬盘", "独立开发", "神经网络 机械硬盘"], cachedTopicLookup(cache, true));
+
+    expect([...matches.values()].map(ids => [...ids])).toEqual([["translated"], ["translated"], ["shared"], []]);
+    expect(filterWatchedTopics(topics, { word: "机械硬盘" }, matches)).toEqual([translated]);
+    expect(filterWatchedTopics(topics, "any", matches)).toEqual(topics);
+  });
+
+  it("removes cached Chinese matches when bilingual display is off and keeps original matches", () => {
+    const translated = summarizeTopic("disk", [item("devto", "Hard disk benchmarks", "Comparing disk performance")], now);
+    const topics = [translated];
+    const cache = new Map([[translated.title, "机械硬盘基准测试"]]);
+    const terms = ["机械硬盘", "benchmarks"];
+    expect(watchwordMatches(topics, terms, cachedTopicLookup(cache, true)).get("机械硬盘")?.size).toBe(1);
+
+    const disabled = watchwordMatches(topics, terms, cachedTopicLookup(cache, false));
+    expect(disabled.get("机械硬盘")?.size).toBe(0);
+    expect(filterWatchedTopics(topics, { word: "机械硬盘" }, disabled)).toEqual([]);
+    expect(filterWatchedTopics(topics, "any", disabled)).toEqual(topics);
   });
 });

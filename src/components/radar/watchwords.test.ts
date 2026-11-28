@@ -1,18 +1,23 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import type { WatchFilter } from "@/lib/client/watchwords";
+import { highlightTerms } from "@/lib/client/highlight";
+import { cachedTopicLookup } from "@/lib/client/translations";
+import { filterWatchedTopics, watchwordMatches, type WatchFilter } from "@/lib/client/watchwords";
+import { summarizeTopic } from "@/lib/engine/summary";
+import { BilingualText } from "./bilingual-text";
+import { HighlightedText } from "./feed";
 import { WatchwordCleanup, WatchwordPanel } from "./watchwords";
 
 const word = "C++ & AI";
 
-function renderPanel(selection: WatchFilter, words: string[] = [word]) {
+function renderPanel(selection: WatchFilter, words: string[] = [word], matches = new Map([[word, new Set(["topic"])]])) {
   return renderToStaticMarkup(createElement(WatchwordPanel, {
     radar: {
       selection, words, sessionOnly: false, setSelection: vi.fn(),
       add: vi.fn(), remove: vi.fn(), applyRestore: vi.fn(), clear: vi.fn(),
     },
-    matches: new Map([[word, new Set(["topic"])]]), keywords: [], onSelect: vi.fn(), onNotice: vi.fn(),
+    matches, keywords: [], onSelect: vi.fn(), onNotice: vi.fn(),
   }));
 }
 
@@ -38,6 +43,31 @@ it("replaces suggestions with the saved word's match count and the watch-only fi
   expect(html).not.toContain('aria-label="推荐关注词"');
   expect(html).toContain('aria-label="C++ &amp; AI，命中 1 个话题"');
   expect(html).toContain("仅看命中关注词");
+});
+
+it.each([true, false])("shows the live translated watchword count and matching highlights when bilingual mode is %s", enabled => {
+  const title = "Recent advances in data storage";
+  const description = "Comparing practical options for long-term storage.";
+  const topic = summarizeTopic("disk", [{
+    id: "disk", source: "hackernews", region: "overseas", title, description, tags: [],
+    url: "https://example.org/disk", publishedAt: null, points: 5, comments: 1,
+  }], 0);
+  const watched = "机械硬盘";
+  const words = [watched];
+  const selection = { word: watched };
+  const lookup = cachedTopicLookup(new Map([[description, "比较机械硬盘的长期存储方案。"]]), enabled);
+  const matches = watchwordMatches([topic], words, lookup);
+  expect(renderPanel(selection, words, matches)).toContain(`aria-label="${watched}，命中 ${enabled ? 1 : 0} 个话题"`);
+  expect(filterWatchedTopics([topic], selection, matches)).toEqual(enabled ? [topic] : []);
+  expect(filterWatchedTopics([topic], "any", matches)).toEqual(enabled ? [topic] : []);
+
+  const terms = highlightTerms("", "", selection, words);
+  const html = renderToStaticMarkup(createElement(BilingualText, {
+    original: description, translation: lookup(topic)?.summaryZh,
+    highlight: text => createElement(HighlightedText, { text, terms }),
+  }));
+  expect(html.includes('<mark class="radar-highlight">机械硬盘</mark>')).toBe(enabled);
+  expect(html).toContain(description);
 });
 
 it.each([0, 1, 2, 3, 12])("offers inline cleanup only for three or more watchwords (%i saved)", count => {
