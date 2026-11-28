@@ -36,6 +36,7 @@ const presets = [
   { label: "海外", ids: sourcesForPreset("overseas") },
   { label: "中文", ids: sourcesForPreset("cn") },
 ];
+const sourceList = Object.values(sources);
 
 interface NavProps {
   view: View; enabled: SourceId[]; data: Pick<RadarSnapshot, "sourceHealth" | "fetchedAt" | "dataMode"> | null;
@@ -47,6 +48,8 @@ interface NavProps {
 
 export function Navigation(props: NavProps) {
   const { data, busy, cache, local, syncError, enabled, savedCount, view, onToggle, onView, onRefresh } = props;
+  const sourceSelection = `${enabled.length}/${sourceList.length}`;
+  const hasSourceSubset = enabled.length < sourceList.length;
   const [theme, setTheme] = useState<Theme>("system");
   const [open, setOpen] = useState(false);
   const [activeTip, setActiveTip] = useState("");
@@ -112,13 +115,13 @@ export function Navigation(props: NavProps) {
       </a>;
     })}</nav>
     <section className="sources-panel">
-      <div className="sources-heading"><h2>信源监测 <span>{enabled.length}/{Object.keys(sources).length}</span></h2>
+      <div className="sources-heading"><h2>信源监测 <span>{sourceSelection}</span></h2>
         <div className="source-presets" role="group" aria-label="信源地区预设">
           {presets.map(({ label, ids }) => <button type="button" key={label}
             aria-pressed={matchesSourcePreset(enabled, ids)} onClick={() => props.onPreset(ids)}>{label}</button>)}
         </div>
       </div>
-      {Object.values(sources).map(source => {
+      {sourceList.map(source => {
         const health = data?.sourceHealth.find(h=>h.source === source.id);
         const checked = enabled.includes(source.id);
         const solo = enabled.length === 1 && checked;
@@ -160,7 +163,17 @@ export function Navigation(props: NavProps) {
   </>;
   return <>
     <aside className="desktop-nav">{sidebar(false)}</aside>
-    <div className="mobile-bar"><button className="icon-control" aria-label="打开导航" onClick={()=>setOpen(true)}><Menu size={20}/></button><Brand/><button className="icon-control" onClick={onRefresh} disabled={busy} aria-label="手动刷新" aria-keyshortcuts="r"><RefreshCw size={16} className={busy?"refreshing":""}/></button></div>
+    <div className="mobile-bar">
+      <button type="button" className="icon-control mobile-menu-toggle" aria-haspopup="dialog" aria-expanded={open}
+        aria-label={hasSourceSubset ? `打开导航菜单，当前已选 ${sourceSelection} 个信源` : "打开导航"}
+        onClick={() => setOpen(true)}><Menu size={20} aria-hidden="true" />
+        {hasSourceSubset && <span className="mobile-source-count" aria-hidden="true">{sourceSelection}</span>}
+      </button>
+      <Brand />
+      <button type="button" className="icon-control" onClick={onRefresh} disabled={busy} aria-label="手动刷新" aria-keyshortcuts="r">
+        <RefreshCw size={16} className={busy ? "refreshing" : ""} />
+      </button>
+    </div>
     {open && <dialog className="mobile-nav" ref={dialog} aria-label="导航与信源" onCancel={()=>setOpen(false)} onClick={e=>{if(e.target===e.currentTarget && e.clientX >= e.currentTarget.getBoundingClientRect().right)setOpen(false);}}>
       <div className="mobile-nav-body">{sidebar(true)}</div></dialog>}
   </>;

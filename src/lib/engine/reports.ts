@@ -2,6 +2,7 @@ import type { GapType, Region, SourceId, TopicCluster } from "../types";
 import { isGoldenTopic } from "../client/opportunity";
 import { HIGH_GAP_SCORE, refreshStoredGap, restorePainPitch } from "./gaps";
 import { itemKeywords } from "./keywords";
+import { restoreDevelopmentCategory } from "./summary";
 
 export interface HeatmapRow {
   category: string;
@@ -230,7 +231,7 @@ export function restoreDigest(report: DailyDigest): DailyDigest {
   function restore(entry: DigestTopic) {
     const snapshot = entry.snapshot;
     if (!snapshot) return restorePainPitch(entry);
-    const topic = refreshStoredGap(snapshot.topic);
+    const topic = restoreDevelopmentCategory(refreshStoredGap(snapshot.topic));
     return topic === snapshot.topic ? entry : { ...entry, gapScore: topic.gapScore, gapReason: topic.gapReason,
       snapshot: { ...snapshot, topic } };
   }

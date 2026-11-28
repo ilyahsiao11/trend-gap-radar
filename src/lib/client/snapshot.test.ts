@@ -29,6 +29,25 @@ function storage() {
 }
 
 describe("local SWR snapshot", () => {
+  it("updates a stored Product Hunt topic's domain without discarding its scores or daily archive", () => {
+    const tool: SourceItem = {
+      ...source, id: "producthunt:servnook", source: "producthunt", title: "ServNook", tags: [],
+      description: "XAMPP stopped at PHP 8.2. ServNook runs PHP 8.5 on Windows",
+    };
+    const current = summarizeTopic("servnook", [tool], now);
+    const oldTopic = { ...current, category: "general", keywords: ["servnook", "windows"] };
+    const report = buildReports([oldTopic], now).dailyDigest;
+    const target = storage();
+    expect(writeRadarSnapshot({ ...snapshot, topics: [oldTopic], dailyDigest: report, dailyDigests: [report] }, target)).toBe(true);
+    const result = readRadarSnapshot(target)!;
+    expect(result.topics[0]).toMatchObject({
+      id: "servnook", category: "development", velocityScore: oldTopic.velocityScore, heatIndex: oldTopic.heatIndex,
+      keywords: expect.arrayContaining(["php"]),
+    });
+    expect(result.dailyDigest.topTrend?.snapshot?.topic.category).toBe("development");
+    expect(result.dailyDigest.markdown).toBe(report.markdown);
+  });
+
   it("restores the primary refactoring angle in the cached feed and both generations of the daily archive", () => {
     const primary = { ...source, title: "重构后测试全过，还是不放心", description: "模拟超时、限流，核对新旧代码的行为。" };
     const related = { ...source, id: "hn:1", title: "Ask HN: Is Claude Code nerfing projects?" };

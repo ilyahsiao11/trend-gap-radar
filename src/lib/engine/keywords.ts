@@ -72,8 +72,12 @@ const phrases: [RegExp, string][] = [
   [/\b(?:kubernetes|k8s)\b/gu, 'kubernetes'],
   [/\b(?:retrieval[ -]augmented generation)\b|检索增强生成/gu, 'rag'],
   [/\b(?:fine[ -]?tun(?:e|es|ing|ed))\b|微调/gu, 'finetuning'],
-  [/\bc\+\+(?=\W|$)/gu, 'cpp'],
-  [/\bc#(?=\W|$)/gu, 'csharp'],
+  [/\bc\+\+(?:\d+)?(?=\W|$)/gu, 'cpp'],
+  [/\bc#(?:\d+)?(?=\W|$)/gu, 'csharp'],
+  [/\b(?:visual studio code|vs[ .-]?code)\b/gu, 'vscode'],
+  [/\bvue[ .-]?js\b/gu, 'vue'],
+  [/\bangular[ .-]?js\b/gu, 'angular'],
+  [/\bweb[ -]?assembly\b/gu, 'wasm'],
   [/本地部署/gu, 'local deploy'],
   [/向量数据库/gu, 'vector database'],
   [/独立开发者/gu, 'indie developer'],
@@ -112,7 +116,7 @@ const forms: Record<string, string> = {
   startups: 'startup', browsers: 'browser', developers: 'developer',
   chips: 'chip', tokens: 'token', notes: 'note', testing: 'test',
   apis: 'api', gpus: 'gpu', cpus: 'cpu', embeddings: 'embedding',
-  programmers: 'programmer', plugins: 'plugin',
+  programmers: 'programmer', plugins: 'plugin', clis: 'cli', sdks: 'sdk',
 };
 
 /** Visible spellings that the extractor maps to a selected canonical keyword. */
@@ -185,7 +189,13 @@ export function extractKeywords(text: string): string[] {
 
 const categoryTerms: Record<string, string[]> = {
   ai: [...chineseSubjects.ai, 'ai', 'llm', 'ml', 'rag', 'agent', 'mcp', 'claude', 'codex', 'chatgpt', 'openai', 'anthropic', 'gemini', 'deepseek', 'llama', 'finetuning', 'transformer', 'ollama', 'embedding', '推理', '神经网络'],
-  development: [...chineseSubjects.development, 'code', 'coding', '编程语言', 'programming', 'typescript', 'javascript', 'rust', 'python', 'golang', 'nextjs', 'nodejs', 'git', 'github', 'react', 'api', 'kubernetes', 'architecture', 'database', 'postgres', 'docker', 'linux', 'developer', 'opensource', 'flutter', '编程', '编码', '编译', '源码', '开发', '服务器', '前端', '后端'],
+  development: [...chineseSubjects.development, ...(
+    'code coding 编程语言 programming typescript javascript rust python golang php java swift kotlin ruby cpp csharp ' +
+    'sql database postgres mysql mongodb redis sqlite graphql wasm ' +
+    'nextjs nodejs react flutter vue svelte sveltekit angular tailwind laravel swiftui ' +
+    'git github api kubernetes architecture docker linux developer opensource nginx vite deno bun xampp ' +
+    'cli sdk ide vscode cursor copilot terraform xcode 编程 编码 编译 源码 开发 服务器 前端 后端'
+  ).split(' ')],
   business: [...chineseSubjects.business, 'startup', 'pricing', 'revenue', 'business', 'founder', 'marketing', 'sales', 'saas', 'funding', '创业', '商业', '定价', '营销', '收入', '获客', '用户增长'],
   productivity: [...chineseSubjects.productivity, 'productivity', 'automation', 'notion', 'obsidian', 'note', 'calendar', 'task', '笔记', '效率', '日历', '待办', '阅读器'],
   technology: [...chineseSubjects.technology, 'chip', 'hardware', 'iphone', 'android', 'apple', 'browser', 'windows', 'macos', 'privacy', '手机', '硬件', '隐私', '浏览器', '路由器', '自动驾驶', 'raspberrypi', 'nvidia', 'ssd', 'ddr4', 'ddr5', 'mpv', 'suv'],
@@ -196,7 +206,17 @@ const categoryTerms: Record<string, string[]> = {
 // The deployment compound names both a model and an engineering activity.
 const termWeights: Record<string, number> = {
   '涨价': 0.5, '降价': 0.5, '二手': 0.5, '上市': 0.5, opensource: 0.5, '大模型部署': 2,
+  cli: 0.5, sdk: 0.5, cursor: 0.5, copilot: 0.5,
 };
+
+// Ambiguous names remain searchable. Skip their development votes in obvious non-tool contexts.
+const unrelatedTerms = new Map<string, readonly string[]>([
+  ['java', ['indonesia', 'island', 'volcano', 'coffee', '印尼', '爪哇', '咖啡', '火山']],
+  ['swift', ['taylor', 'bird', 'birds', 'response', 'recovery', 'bank', 'banking', 'payments', '泰勒', '雨燕', '跨境支付']],
+  ['bun', ['bread', 'bakery', 'cinnamon', 'steamed', 'burger', 'dough', '面包', '包子']],
+  ['cursor', ['mouse', 'pointer', 'caret', '鼠标', '光标', '指针']],
+  ['copilot', ['airline', 'cockpit', 'aircraft', 'pilot', '驾驶舱', '飞行员']],
+]);
 
 // Source tags can be entire channel names. Only use recognizable subjects from
 // metadata; prose mentions must name a specific entity near the start of the article.
@@ -227,6 +247,7 @@ export function itemKeywords(item: SourceItem): string[] {
 export function categorizeKeywords(keywords: string[], tags: string[] = []): string {
   const headline = new Set(keywords);
   const unique = new Set([...keywords, ...tags]);
+  const aiHeadline = keywords.some(term => categoryTerms.ai.includes(term) || isVersionedModel(term));
   // A cold start is also a runtime or hardware issue. Count it as a business
   // signal only when the headline or its tags discuss reaching an audience.
   if (unique.has('冷启动') && ['用户', '获客', '用户增长', '运营'].some(word => unique.has(word))) unique.add('获客');
@@ -238,6 +259,10 @@ export function categorizeKeywords(keywords: string[], tags: string[] = []): str
     let headlineMatches = 0;
     for (const word of words) {
       if (!unique.has(word)) continue;
+      const unrelated = category === 'development' ? unrelatedTerms.get(word) : undefined;
+      if (unrelated?.some(term => headline.has(term))) continue;
+      // A command-line client or SDK can simply be another way to access a model.
+      if (category === 'development' && aiHeadline && (word === 'cli' || word === 'sdk')) continue;
       const weight = termWeights[word] ?? 1;
       matches += weight;
       if (headline.has(word)) headlineMatches += weight;

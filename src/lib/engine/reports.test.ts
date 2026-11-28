@@ -84,6 +84,80 @@ describe("heatmap and surging keywords", () => {
     expect(extractKeywords("免费工作流与 workflow")).toEqual(["工作流"]);
   });
 
+  it.each([
+    "PHP 8.5",
+    "Java 21",
+    "Swift 6",
+    "Kotlin multiplatform",
+    "Ruby 4",
+    "C++23",
+    "C#12",
+    "SQL queries on MySQL",
+    "MongoDB indexing",
+    "Redis Streams",
+    "SQLite FTS5",
+    "GraphQL resolvers",
+    "WebAssembly on Chrome",
+    "Flutter widgets",
+    "Vue.js 3",
+    "SvelteKit",
+    "AngularJS",
+    "Tailwind CSS",
+    "NGINX buffering",
+    "Vite plugins",
+    "Deno 2",
+    "Bun 1.3",
+    "A CLI for log files",
+    "Cross-language SDKs",
+    "Visual Studio Code",
+    "Cursor IDE",
+    "GitHub Copilot",
+    "Terraform providers",
+    "Xcode schemes",
+  ])("classifies the developer stack headline %s", title => {
+    expect(categorizeKeywords(extractKeywords(title))).toBe("development");
+  });
+
+  it.each([
+    ["An AI Copilot for LLM evaluations", "ai"],
+    ["Claude Code with a CLI", "ai"],
+    ["Copilot integrated into Windows", "technology"],
+    ["The mouse cursor disappears on macOS", "technology"],
+    ["A blinking mouse cursor", "general"],
+    ["Java island volcano reopens", "general"],
+    ["Taylor Swift in concert", "general"],
+    ["SWIFT payments", "general"],
+    ["A cinnamon bun", "general"],
+    ["A copilot in the aircraft cockpit", "general"],
+  ])("respects the surrounding topic in %s", (title, category) => {
+    expect(categorizeKeywords(extractKeywords(title))).toBe(category);
+  });
+
+  it("uses the Product Hunt tagline to identify ServNook's stack and count it as developer technology", () => {
+    const post = {
+      ...item("servnook", "producthunt", "ServNook"),
+      description: "XAMPP stopped at PHP 8.2. ServNook runs PHP 8.5 on Windows",
+    };
+    const topic = summarizeTopic(post.id, [post], now);
+    expect(topic).toMatchObject({ category: "development", keywords: ["servnook", "xampp", "php", "windows"] });
+    expect(buildReports([topic], now).heatmapData[0]?.category).toBe("development");
+  });
+
+  it("keeps clear headline evidence ahead of tagline terms and ignores incidental prose on other platforms", () => {
+    const hardware = {
+      ...item("hardware", "producthunt", "Raspberry Pi camera"),
+      description: "PHP SDK, Nginx, and Redis supported",
+    };
+    expect(summarizeTopic(hardware.id, [hardware], now).category).toBe("technology");
+    const article = { ...hardware, source: "hackernews" as const, title: "An unrelated headline" };
+    expect(summarizeTopic(article.id, [article], now).category).toBe("general");
+  });
+
+  it.each(["Available on Windows", "Powered by AI"])("avoids inferring an unrelated domain from the tagline %s", description => {
+    const post = { ...item("reader", "producthunt", "QuietReader"), description };
+    expect(summarizeTopic(post.id, [post], now).category).toBe("general");
+  });
+
   it("prefers the headline's domain to a broad forum tag when category scores tie", () => {
     const post = { ...item("tf-card", "v2ex", "为何新出的手机完全不支持 tf 卡了？"), tags: ["程序员"] };
     const topic = summarizeTopic(post.id, [post], now);
