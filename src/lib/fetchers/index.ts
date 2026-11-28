@@ -3,12 +3,19 @@ import type { SourceHealth, SourceId, SourceItem } from "../types";
 import { item, row, rows, type Row } from "./json-item";
 import { parseRanking } from "./rankings";
 import { webUrl } from "./normalize";
+import { parseOverseasListing } from "./overseas";
+import { getRedditAccessToken, getRedditCredentials, invalidateRedditAccessToken, redditOAuthUserAgent } from "./reddit-oauth";
 import { parseFeed } from "./rss";
 
 type Fetch = typeof fetch;
 type Batch = { items: SourceItem[]; warnings: string[] };
 type RequestContext = { fetcher: Fetch; signal: AbortSignal };
+type RedditCredentials = NonNullable<ReturnType<typeof getRedditCredentials>>;
+type OAuthRequest = { token: string; userAgent: string };
 const maxResponseBytes = 8 * 1024 * 1024;
+const redditAnonymousMs = 2_200;
+const redditOAuthMs = 4_500;
+const sourceTimeoutMs = 6_500;
 
 function message(error: unknown): string {
   if (!(error instanceof Error)) return "Request failed";
@@ -18,13 +25,15 @@ function message(error: unknown): string {
     ? `${error.message} (${code})` : error.message;
 }
 
-async function request(url: string, context: RequestContext, format: "json" | "xml") {
+async function request(url: string, context: RequestContext, format: "json" | "xml", oauth?: OAuthRequest) {
   const response = await context.fetcher(url, {
     cache: "no-store",
     signal: context.signal,
+    ...(oauth ? { redirect: "error" as const } : {}),
     headers: {
       Accept: format === "json" ? "application/json" : "application/atom+xml, application/rss+xml, application/xml, text/xml",
-      "User-Agent": "TrendGapRadar/1.0 (public feed reader)",
+      "User-Agent": oauth?.userAgent ?? "TrendGapRadar/1.0 (public feed reader)",
+      ...(oauth ? { Authorization: "Bearer " + oauth.token } : {}),
     },
   });
   if (!response.ok) {
@@ -59,13 +68,14 @@ async function readBody(response: Response): Promise<string> {
   }
 }
 
-async function json(url: string, context: RequestContext): Promise<unknown> {
-  return JSON.parse(await readBody(await request(url, context, "json")));
+async function json(url: string, context: RequestContext, oauth?: OAuthRequest): Promise<unknown> {
+  return JSON.parse(await readBody(await request(url, context, "json", oauth)));
 }
 
 async function feed(source: SourceId, url: string, context: RequestContext): Promise<SourceItem[]> {
   const response = await request(url, context, "xml");
-  const entries = parseFeed(await readBody(response), response.url || url, Date.now(), source === "ithome" ? 25 : 40);
+  const config = sources[source];
+  const entries = parseFeed(await readBody(response), response.url || url, Date.now(), "itemLimit" in config ? config.itemLimit : 40);
   return entries.map(({ feedRank, ...entry }) => ({
     ...entry, id: `${source}:${entry.id}`, source, region: sources[source].region, points: 0, comments: 0,
     ...(sources[source].type === "rss" ? { feedRank } : { interactionsUnavailable: true as const }),
@@ -89,7 +99,7 @@ async function hackernews(context: RequestContext): Promise<Batch> {
     const label = index === 0 ? "Top Stories" : "Ask HN";
     const run = async () => {
       const data = row(await json(url, context));
-      const items = rows(data.hits).flatMap((hit) => item("hackernews", {
+      const items = rows(data.hits).slice(0, index === 0 ? 40 : 25).flatMap((hit) => item("hackernews", {
         id: hit.objectID, title: hit.title,
         url: hit.url || (hit.objectID && `https://news.ycombinator.com/item?id=${hit.objectID}`),
         description: hit.story_text, points: hit.points, comments: hit.num_comments,
@@ -126,6 +136,21 @@ async function v2ex(context: RequestContext): Promise<Batch> {
   return { items: [...selected.values()], warnings: batch.warnings };
 }
 
+async function lobsters(context: RequestContext): Promise<Batch> {
+  const pages = await Promise.allSettled(sources.lobsters.endpoints.map(async url => {
+    const payload = rows(await json(url, context));
+    if (!payload.length) throw new Error("Empty listing");
+    return payload;
+  }));
+  const listings: Row[] = [];
+  const warnings: string[] = [];
+  pages.forEach((page, index) => {
+    if (page.status === "fulfilled") listings.push(...page.value);
+    else warnings.push(`Page ${index + 1}: ${message(page.reason)}`);
+  });
+  return { items: parseOverseasListing("lobsters", listings), warnings };
+}
+
 function redditPost(post: Row, name: string, id: unknown, url: unknown) {
   // Reddit JSON and Atom use t3_ fullnames; the archive usually sends the bare ID.
   const fullname = typeof id === "string" && id && !id.startsWith("t3_") ? `t3_${id}` : id;
@@ -133,6 +158,15 @@ function redditPost(post: Row, name: string, id: unknown, url: unknown) {
     id: fullname, title: post.title, url, description: post.selftext, publishedAt: post.created_utc,
     points: post.score, comments: post.num_comments, tags: [name, post.link_flair_text],
   });
+}
+
+function redditListing(payload: unknown, name: string, limit: number) {
+  const items = rows(row(row(payload).data).children).slice(0, limit).flatMap(child => {
+    const post = row(child.data);
+    return redditPost(post, name, post.name ?? post.id, post.permalink ?? post.url);
+  });
+  if (!items.length) throw new Error("Empty listing");
+  return items;
 }
 
 async function pullPush(name: string, context: RequestContext): Promise<SourceItem[]> {
@@ -161,12 +195,8 @@ async function subreddit(url: string, name: string, context: RequestContext): Pr
     ...context, signal: AbortSignal.any([context.signal, AbortSignal.timeout(ms)]),
   });
   try {
-    const listing = row(await json(`${url}.json?limit=20&raw_json=1`, within(800)));
-    const items = rows(row(listing.data).children).flatMap((child) => {
-      const post = row(child.data);
-      return redditPost(post, name, post.name ?? post.id, post.permalink ?? post.url);
-    });
-    if (!items.length) throw new Error("Empty listing");
+    const listing = await json(`${url}.json?limit=20&raw_json=1`, within(800));
+    const items = redditListing(listing, name, 20);
     return { items, warnings: [] };
   } catch (error) {
     attempts.push(`JSON: ${message(error)}`);
@@ -195,7 +225,56 @@ async function subreddit(url: string, name: string, context: RequestContext): Pr
   throw new Error(attempts.join(", "));
 }
 
-async function readSource(source: SourceId, context: RequestContext): Promise<Batch> {
+async function reddit(context: RequestContext, credentials?: RedditCredentials): Promise<Batch> {
+  if (!credentials) {
+    const batch = await collect(sources.reddit.endpoints.map((url, index) => ({
+      label: subreddits[index], run: subreddit(url, subreddits[index], context),
+    })));
+    if (batch.warnings.length) {
+      batch.warnings.push("可配置 REDDIT_CLIENT_ID 和 REDDIT_CLIENT_SECRET 使用 Reddit 官方 OAuth");
+    }
+    return batch;
+  }
+
+  let token: string | undefined;
+  let tokenWarning: string | undefined;
+  try {
+    token = await getRedditAccessToken(context.fetcher, credentials, context.signal);
+  } catch (error) {
+    const status = message(error).match(/HTTP \d{3}\b/u)?.[0];
+    tokenWarning = "OAuth token: " + (status ?? (context.signal.aborted ? "Request timed out" : "Request failed"));
+  }
+  const userAgent = redditOAuthUserAgent();
+  async function readCommunity(url: string, name: string) {
+    let warning = tokenWarning;
+    if (token) {
+      try {
+        context.signal.throwIfAborted();
+        const listing = await json(`https://oauth.reddit.com/r/${encodeURIComponent(name)}/hot?limit=25&raw_json=1`,
+          context, { token, userAgent });
+        return { items: redditListing(listing, name, 25), warnings: [] };
+      } catch (error) {
+        const reason = message(error);
+        const status = /^HTTP \d{3}$/u.test(reason) ? reason : undefined;
+        if (status === "HTTP 401") invalidateRedditAccessToken(context.fetcher, token);
+        warning = "OAuth: " + (status ?? (context.signal.aborted ? "Request timed out" : "Unexpected API response"));
+      }
+    }
+    try {
+      context.signal.throwIfAborted();
+      const signal = AbortSignal.any([context.signal, AbortSignal.timeout(redditAnonymousMs)]);
+      const batch = await subreddit(url, name, { ...context, signal });
+      return { ...batch, warnings: [...(warning ? [warning] : []), ...batch.warnings] };
+    } catch (error) {
+      throw new Error([warning, message(error)].filter(Boolean).join("; "));
+    }
+  }
+  return collect(sources.reddit.endpoints.map((url, index) => ({
+    label: subreddits[index], run: readCommunity(url, subreddits[index]),
+  })));
+}
+
+async function readSource(source: SourceId, context: RequestContext, credentials?: RedditCredentials): Promise<Batch> {
   const url = sources[source].endpoints[0];
   if (isBoardSource(source)) {
     const body = await readBody(await request(url, context, "json"));
@@ -203,12 +282,14 @@ async function readSource(source: SourceId, context: RequestContext): Promise<Ba
   }
   switch (source) {
     case "hackernews": return hackernews(context);
-    case "reddit": return collect(sources.reddit.endpoints.map((url, index) => ({
-      label: subreddits[index], run: subreddit(url, subreddits[index], context),
-    })));
+    case "reddit": return reddit(context, credentials);
+    case "arstechnica":
+    case "techcrunch":
     case "producthunt":
     case "ithome":
     case "sspai": return { items: await feed(source, url, context), warnings: [] };
+    case "lobsters": return lobsters(context);
+    case "huggingface": return { items: parseOverseasListing(source, await json(url, context)), warnings: [] };
     case "devto": {
       const items = rows(await json(url, context)).flatMap((article) => item(source, {
         id: article.id, title: article.title, url: article.url, description: article.description,
@@ -223,10 +304,12 @@ async function readSource(source: SourceId, context: RequestContext): Promise<Ba
 
 async function fetchSource(source: SourceId, fetcher: Fetch) {
   const start = performance.now();
-  const signal = AbortSignal.timeout(source === "reddit" ? 2200 : 5000);
+  const credentials = source === "reddit" ? getRedditCredentials() : undefined;
+  const timeout = source === "reddit" ? (credentials ? redditOAuthMs : redditAnonymousMs) : sourceTimeoutMs;
+  const signal = AbortSignal.timeout(timeout);
   let batch: Batch;
   try {
-    batch = await readSource(source, { fetcher, signal });
+    batch = await readSource(source, { fetcher, signal }, credentials);
   } catch (error) {
     batch = { items: [], warnings: [message(error)] };
   }

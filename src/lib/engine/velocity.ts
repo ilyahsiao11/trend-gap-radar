@@ -6,11 +6,20 @@ const hour = 3_600_000;
 // Reference hourly pace in weighted interactions (one per vote, two per reply).
 const referencePace = {
   hackernews: 12, reddit: 10, devto: 2.5, v2ex: 5, producthunt: 10, sspai: 5, ithome: 5,
+  lobsters: 4, huggingface: 0.7, arstechnica: 5, techcrunch: 5,
 };
 
+type RssSource = Extract<(typeof sources)[SourceId], { type: 'rss' }>['id'];
+type FeedProfile = { base: number; rankBonus: number; halfLifeHours: number };
 const editorialFeed = { base: 42, rankBonus: 20, halfLifeHours: 30 };
-// IT Home publishes many short news updates per hour, so age matters sooner.
-const newsFeed = { base: 32, rankBonus: 28, halfLifeHours: 18 };
+const rssProfiles: Partial<Record<keyof typeof referencePace, FeedProfile>> & Record<RssSource, FeedProfile> = {
+  producthunt: editorialFeed,
+  sspai: editorialFeed,
+  // News publishers' different cadences benefit from different freshness windows.
+  ithome: { base: 32, rankBonus: 28, halfLifeHours: 18 },
+  arstechnica: { base: 36, rankBonus: 22, halfLifeHours: 26 },
+  techcrunch: { base: 34, rankBonus: 24, halfLifeHours: 21 },
+};
 
 // Reference levels use each chart's own units. Placement is a stronger signal
 // on Douyin, where heat often changes very little across the first 25 entries.
@@ -90,12 +99,10 @@ function observe(item: SourceItem, now: number) {
 
   // Two hours of smoothing limit the influence of the first few votes.
   const pace = age === null ? 0 : interactions / ((age + 2) * referencePace[source]);
-  const rankedFeed = age !== null && sources[source].type === 'rss'
-    && item.points === 0 && item.comments === 0;
-  const feed = source === 'ithome' ? newsFeed : editorialFeed;
-  const baseline = rankedFeed ? feed.base + feed.rankBonus * placementWeight(item.feedRank, 8) : 4;
-  const halfLife = rankedFeed ? feed.halfLifeHours : 36;
-  const heatWeight = rankedFeed ? 0.75 * baseline : 7 + 10 * Math.log1p(interactions);
+  const feed = age !== null && item.points === 0 && item.comments === 0 ? rssProfiles[source] : undefined;
+  const baseline = feed ? feed.base + feed.rankBonus * placementWeight(item.feedRank, 8) : 4;
+  const halfLife = feed?.halfLifeHours ?? 36;
+  const heatWeight = feed ? 0.75 * baseline : 7 + 10 * Math.log1p(interactions);
   const heat = heatWeight * 2 ** (-(age ?? 36) / halfLife);
   function sample(hoursAgo: number) {
     if (age !== null && age < hoursAgo) return null;

@@ -1,4 +1,4 @@
-import type { BoardSource } from "../../config/sources";
+import { sources, type BoardSource } from "../../config/sources";
 import { httpUrl } from "../http-url";
 import type { SourceItem } from "../types";
 import { item, row, rows, type Row } from "./json-item";
@@ -101,6 +101,7 @@ export function parseRanking(source: BoardSource, body: string): SourceItem[] {
   const response = row(JSON.parse(body, source === "zhihu" || source === "juejin" ? preserveId : undefined));
   const code = response.status_code ?? response.code ?? response.err_no;
   if (code !== undefined && code !== 0 && code !== "0") throw new Error(`Platform error (${code})`);
+  const { itemLimit } = sources[source];
   let entries = response.data;
   if (source === "baidu") {
     if (response.success === false) throw new Error("Baidu board unavailable");
@@ -114,11 +115,11 @@ export function parseRanking(source: BoardSource, body: string): SourceItem[] {
       if (entry.isTop === true || entry.isTop === "true") continue;
       const [topic] = parseEntry(source, entry, ++position, undefined);
       if (topic && !items.has(topic.id)) items.set(topic.id, topic);
-      if (items.size === 25) break;
+      if (items.size === itemLimit) break;
     }
     return [...items.values()];
   }
   if (source === "douyin") entries = response.word_list;
   if (source === "bilibili") entries = row(response.data).list;
-  return rows(entries).slice(0, 25).flatMap((entry, index) => parseEntry(source, entry, index + 1, response.active_time));
+  return rows(entries).slice(0, itemLimit).flatMap((entry, index) => parseEntry(source, entry, index + 1, response.active_time));
 }

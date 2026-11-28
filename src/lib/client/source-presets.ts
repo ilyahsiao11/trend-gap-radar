@@ -24,9 +24,14 @@ export function sourceSelectionLabel(enabled: readonly SourceId[]): string {
 }
 
 export const sourcePreferenceKey = "trendgap.sources";
-const preferenceVersion = 3;
+const preferenceVersion = 4;
 const sixSources: SourceId[] = ["hackernews", "reddit", "producthunt", "devto", "v2ex", "sspai"];
 const tenSources: SourceId[] = [...sixSources, "douyin", "zhihu", "bilibili", "juejin"];
+const legacyCatalogs: Partial<Record<number, SourceId[]>> = {
+  1: sixSources,
+  2: tenSources,
+  3: [...tenSources, "baidu", "ithome"],
+};
 type SourceStorage = Pick<Storage, "getItem" | "setItem">;
 
 export function writeSourcePreference(enabled: readonly SourceId[], storage?: Pick<Storage, "setItem">) {
@@ -44,18 +49,26 @@ export function restoreSourceSelection(shared?: SourceId[], storage?: SourceStor
     if (!raw) return undefined;
     const value = JSON.parse(raw);
     const version = Array.isArray(value) ? 1 : value?.version;
-    if (version !== 1 && version !== 2 && version !== preferenceVersion) return undefined;
+    if (!Number.isInteger(version)) return undefined;
+    const catalog = legacyCatalogs[version];
+    if (!catalog && version !== preferenceVersion) return undefined;
     const ids: unknown = Array.isArray(value) ? value : value.enabled;
     if (!Array.isArray(ids) || !ids.every(id => typeof id === "string")) return undefined;
     const all = sourcesForPreset("all");
     let enabled = all.filter(id => ids.includes(id));
     if (ids.length && !enabled.length) return undefined;
-    if (version < preferenceVersion) {
+    if (catalog) {
       // Compare with the catalog available when the preference was saved.
       // The first six IDs in a ten-source catalog can be a deliberate subset.
-      const catalog = version === 2 ? tenSources : sixSources;
       if (matchesSourcePreset(enabled, catalog)) enabled = all;
-      else if (matchesSourcePreset(enabled, catalog.filter(id => sources[id].region === "cn"))) enabled = sourcesForPreset("cn");
+      else {
+        for (const region of ["cn", "overseas"] as const) {
+          if (matchesSourcePreset(enabled, catalog.filter(id => sources[id].region === region))) {
+            enabled = sourcesForPreset(region);
+            break;
+          }
+        }
+      }
       writeSourcePreference(enabled, target);
     }
     return enabled.length === all.length ? undefined : enabled;

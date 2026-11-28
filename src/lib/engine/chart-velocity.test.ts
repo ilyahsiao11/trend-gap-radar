@@ -36,8 +36,8 @@ describe('platform chart calibration', () => {
     expect(score('zhihu', { feedRank: 5, comments: 100_000 }).velocityScore).toBeLessThan(score('zhihu', fields).velocityScore);
   });
 
-  it('spreads Baidu’s 25 organic positions below a viral discussion without inferring historical growth', () => {
-    const board = Array.from({ length: 25 }, (_, i) => score('baidu', { feedRank: i + 1 }));
+  it('spreads Baidu’s 30 organic positions below a viral discussion without inferring historical growth', () => {
+    const board = Array.from({ length: 30 }, (_, i) => score('baidu', { feedRank: i + 1 }));
     const scores = board.map(entry => entry.velocityScore);
     expect(scores[0]).toBeGreaterThanOrEqual(55);
     expect(scores[0]).toBeLessThan(score('hackernews', { points: 500, comments: 150, publishedAt: hoursAgo(8) }).velocityScore);
@@ -49,6 +49,27 @@ describe('platform chart calibration', () => {
       expect(row.trendStatus).toBe('steady');
       expect(new Set(row.sparkline)).toEqual(new Set([row.velocityScore]));
     }
+  });
+
+  it('weights Lobsters and HF Papers against their own community baselines', () => {
+    const topic = { points: 14, comments: 2, publishedAt: hoursAgo(18) };
+    const hn = score('hackernews', topic);
+    const lobsters = score('lobsters', topic);
+    const papers = score('huggingface', topic);
+    expect(lobsters.velocityScore).toBeGreaterThan(hn.velocityScore);
+    expect(papers.velocityScore).toBeGreaterThan(lobsters.velocityScore);
+    expect(papers.velocityScore).toBeLessThan(70);
+    expect(papers.velocityScore).toBeGreaterThan(score('huggingface', { ...topic, publishedAt: hoursAgo(96) }).velocityScore);
+  });
+
+  it.each(['arstechnica', 'techcrunch'] as const)('models recent %s headlines from publication age and feed rank', source => {
+    const topic = { feedRank: 1, publishedAt: hoursAgo(18) };
+    const leader = score(source, topic);
+    expect(leader.velocityScore).toBeGreaterThan(30);
+    expect(leader.velocityScore).toBeLessThan(50);
+    expect(leader.velocityScore).toBeGreaterThan(score(source, { ...topic, feedRank: 20 }).velocityScore);
+    expect(leader.velocityScore).toBeGreaterThan(score(source, { ...topic, publishedAt: hoursAgo(40) }).velocityScore);
+    expect(leader.trendStatus).toBe('steady');
   });
 
   it('reads the age of Douyin’s chart independently of the publication age of Zhihu questions', () => {

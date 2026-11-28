@@ -1,6 +1,6 @@
 # TrendGap Radar
 
-给内容创作者的跨平台选题雷达。它从十二个平台的公开 API 和 RSS 抓取热门讨论，用本地双语规则识别热点、跨平台共振和内容缺口。整个分析链路消耗 **0 个模型 Token**，无需 API 密钥。
+给内容创作者的跨平台选题雷达。它从十六个平台抓取热门讨论与资讯，用本地双语规则识别热点、跨平台共振和内容缺口。整个分析链路消耗 **0 个模型 Token**。Reddit 可选用官方 OAuth，其他信源通过公开 API 或 RSS 接入。
 
 ## 从发现到发布
 
@@ -23,10 +23,12 @@
 
 | 地区 | 信源 |
 | --- | --- |
-| 海外 · 4 个 | Hacker News、Reddit、Product Hunt、Dev.to |
+| 海外 · 8 个 | Hacker News、Reddit、Product Hunt、Dev.to、Lobsters、HF Papers、Ars Technica、TechCrunch |
 | 中文 · 8 个 | V2EX、少数派、抖音热榜、知乎热榜、B 站热门、稀土掘金、百度热搜、IT之家 |
 
-十二源并发抓取。Reddit 的五个社区共用 2.2 秒预算，各自依次尝试热门 JSON、RSS、旧版 RSS 和 PullPush。其余 11 个信源各有 5 秒。侧栏每行的「只看」可聚焦该平台，再点「全部」恢复 12 源。也可按地区选择、逐个平台勾选，或查看抓取耗时与失败原因。浏览器记住信源选择，旧版全选会自动纳入新平台。V2EX 合并热门与最新讨论，最多保留 30 条。抖音、知乎、B 站和掘金各读取榜单前 25 条。百度热搜跳过置顶条目后取前 25 条，IT之家通过 RSS 收录最新 25 篇。
+十六源并发抓取。常规信源各有 6.5 秒预算。单源超时或返回空结果时，服务会复用当前实例内该源最近成功获取的条目，侧栏标注「已保留上次缓存」。侧栏可以查看抓取耗时和原因，按平台独选或按地区切换。移动端子集微标显示已启用的信源数。浏览器会保留自定义信源选择，旧版全选和海外预设会自动纳入新源。
+
+Hacker News 最多取 40 条首页热门和 25 条 Ask HN。Lobsters 合并公开热榜前两页后取 35 条，HF Papers、Ars Technica、TechCrunch 各取最多 30 条。V2EX 合并热门与最新讨论后取 30 条，B 站取 35 条，抖音、知乎、掘金、百度和 IT之家各取最多 30 条，百度跳过置顶条目。实际收录量随接口篇数、可用性和重复条目变化。
 
 引擎按链接、标题、双语实体与上下文聚类，每个话题最多展示 5 条关联讨论。流速结合各平台的互动量级、发布时间与跨平台覆盖度。抖音与知乎的热度指数单独计量，B 站与掘金按各自的赞评量级和榜位估算流速。百度热搜以实时榜位估分。IT之家、少数派与 Product Hunt 的 RSS 缺少互动计数时，按发布时间和 Feed 排位估算。缺少发布时间的榜单条目会在卡片和详情中标注「实时热榜」。
 
@@ -35,6 +37,18 @@
 | `/api/radar` | 返回话题、信源健康状态、热力图、飙升词和日报。正常快照缓存 15 分钟，`?refresh=1` 手动重抓。 |
 | `/api/rss` | 标准 RSS 2.0 订阅流，复用雷达快照。默认 `mode=gaps` 收录高分缺口和黄金选题。`mode=all` 从匹配话题中按流速取前 30 条。 |
 | `/api/health` | 仅读取实例内存，返回 `status`、`configuredSources`、`cache.warm`、`cache.fetchedAt`。首次抓取前缓存时间为 `null`。 |
+
+### Reddit 官方 OAuth
+
+先向 Reddit 申请应用访问授权。符合资格的应用可使用官方免费配额。将获批应用的两项凭据放在本地 `.env.local`，部署时放在 Vercel 项目环境变量中。User-Agent 可按 Reddit 的要求填写应用名、版本和联系账号。[Reddit 访问政策](https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy) · [Data API 配额与 User-Agent 格式](https://support.reddithelp.com/hc/en-us/articles/16160319875092-Reddit-Data-API-Wiki)
+
+```dotenv
+REDDIT_CLIENT_ID=
+REDDIT_CLIENT_SECRET=
+REDDIT_USER_AGENT="web:trend-gap-radar:1.0.0 (by /u/your-reddit-name)"
+```
+
+同时配置 ID 和密钥后，服务优先通过应用级 OAuth 抓取五个社区，每个社区最多 25 条，共用 4.5 秒预算。令牌保存在服务端内存，到期前更新。未配置时，五个社区共用 2.2 秒尝试热门 JSON、RSS、旧版 RSS 和 PullPush。授权请求快速失败时，也可在剩余预算内使用现有备用通道。
 
 ### 定向 RSS 订阅
 
@@ -49,7 +63,7 @@
 | 提到 Claude 的热点 | `/api/rss?mode=all&q=Claude` |
 | 中文社区中同时提到 Claude 和 Code 的教程话题 | `/api/rss?mode=all&gap=tutorial&region=cn&q=Claude+Code` |
 
-`source` 接受 12 个信源的 ID，用逗号分隔。主帖或关联讨论命中其中任一平台即可入选。未知 ID 会被忽略，全部无效时使用全源。`gap` 支持 `tutorial`、`alternative`、`pain_point`、`deep_dive`。`region` 支持 `overseas`、`cn`，主帖或关联讨论来自所选地区即可入选。`q` 在标题、摘要、缺口理由和关键词中做字面匹配，忽略大小写，空格分隔的词须全部命中。多个条件取交集，所有订阅共用同一份 15 分钟雷达缓存。
+`source` 接受 16 个信源的 ID，用逗号分隔。主帖或关联讨论命中其中任一平台即可入选。未知 ID 会被忽略，全部无效时使用全源。`gap` 支持 `tutorial`、`alternative`、`pain_point`、`deep_dive`。`region` 支持 `overseas`、`cn`，主帖或关联讨论来自所选地区即可入选。`q` 在标题、摘要、缺口理由和关键词中做字面匹配，忽略大小写，空格分隔的词须全部命中。多个条件取交集，所有订阅共用同一份 15 分钟雷达缓存。
 
 ## 快捷键
 

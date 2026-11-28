@@ -9,8 +9,8 @@ import { gapTypes } from "./gap-distribution";
 import { isSource, record, validCluster, validDigestTopic } from "./validation";
 
 export const snapshotKey = "trendgap.radar.snapshot";
-// Older snapshots predate Baidu and IT Home and lack their items and health.
-const version = 4;
+// Older snapshots lack the four new overseas sources and their diagnostics.
+const version = 5;
 // localStorage measures UTF-16 code units. Leave space for the user's saved briefs.
 const maxCharacters = 750_000;
 type SnapshotStorage = Pick<Storage, "getItem" | "setItem">;
@@ -26,7 +26,8 @@ function timestamp(value: unknown): value is string {
 function validHealth(value: unknown): value is SourceHealth {
   return record(value) && isSource(value.source) && typeof value.status === "string" && ["ok", "degraded", "error"].includes(value.status)
     && Number.isFinite(value.itemCount) && Number.isFinite(value.latencyMs)
-    && (value.error === undefined || typeof value.error === "string");
+    && (value.error === undefined || typeof value.error === "string")
+    && (value.cachedAt === undefined || timestamp(value.cachedAt));
 }
 
 function validCore(value: Record<string, unknown>): value is Record<string, unknown> & SnapshotCore {

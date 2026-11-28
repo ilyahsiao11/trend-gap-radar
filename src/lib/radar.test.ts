@@ -50,6 +50,50 @@ describe("radar service", () => {
     });
   });
 
+  it("retains only the timed-out source's last successful items and replaces them after recovery", async () => {
+    const v2ex: SourceItem = {
+      ...item, id: "v2ex:old", source: "v2ex", region: "cn", title: "一份服务调试笔记",
+      url: "https://www.v2ex.com/t/101",
+    };
+    const v2exHealth: SourceHealth = { source: "v2ex", status: "ok", itemCount: 1, latencyMs: 20 };
+    const timedOut: SourceHealth = {
+      ...v2exHealth, status: "error", itemCount: 0, latencyMs: 6500, error: "Request timed out",
+    };
+    const freshHn = { ...item, id: "hn:fresh", title: "Building a reliable scheduler", url: "https://example.org/scheduler" };
+    const freshV2ex = { ...v2ex, id: "v2ex:new", title: "独立工具正式发布", url: "https://www.v2ex.com/t/102" };
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce({ items: [item, v2ex], sourceHealth: [ok, v2exHealth] })
+      .mockResolvedValueOnce({ items: [freshHn], sourceHealth: [ok, timedOut] })
+      .mockResolvedValueOnce({ items: [freshHn, freshV2ex], sourceHealth: [ok, v2exHealth] });
+    const read = createRadarService(fetcher, createDigestArchive(directory), () => now);
+    const initial = (await read()).value;
+    now += 60_000;
+    const degraded = (await read(true)).value;
+    expect(degraded).toMatchObject({ dataMode: "partial", itemCount: 2, fetchedAt: new Date(now).toISOString() });
+    expect(degraded.topics.map(topic => topic.primaryItem.id)).toEqual(expect.arrayContaining([freshHn.id, v2ex.id]));
+    expect(degraded.topics.some(topic => topic.primaryItem.id === item.id)).toBe(false);
+    expect(degraded.sourceHealth).toEqual([ok, { ...timedOut, status: "degraded", itemCount: 1,
+      cachedAt: initial.fetchedAt, error: "Request timed out；已保留上次缓存" }]);
+    now += 60_000;
+    const recovered = (await read(true)).value;
+    expect(recovered).toMatchObject({ dataMode: "live", itemCount: 2, sourceHealth: [ok, v2exHealth] });
+    expect(recovered.topics.some(topic => topic.primaryItem.id === freshV2ex.id)).toBe(true);
+    expect(recovered.topics.some(topic => topic.primaryItem.id === v2ex.id)).toBe(false);
+  });
+
+  it("preserves the last observed snapshot in a total outage, including empty successful responses", async () => {
+    const empty: SourceHealth = { ...ok, status: "degraded", itemCount: 0, error: "Empty feed" };
+    const read = createRadarService(vi.fn().mockResolvedValueOnce({ items: [], sourceHealth: [empty] })
+      .mockResolvedValueOnce(partial).mockResolvedValueOnce({ items: [], sourceHealth: [empty, error] }),
+    createDigestArchive(directory), () => now);
+    expect((await read()).value).toMatchObject({ dataMode: "offline", itemCount: 0, sourceHealth: [empty] });
+    const warm = (await read(true)).value;
+    now += 60_000;
+    const degraded = (await read(true)).value;
+    expect(degraded).toMatchObject({ dataMode: "stale", fetchedAt: warm.fetchedAt, checkedAt: new Date(now).toISOString(),
+      topics: warm.topics, sourceHealth: [{ ...empty, itemCount: 1, cachedAt: warm.fetchedAt, error: "Empty feed；已保留上次缓存" }, error] });
+  });
+
   it("reopens a local archive after restart and orders observed Shanghai dates newest first", async () => {
     const fetcher = vi.fn().mockResolvedValue(partial);
     const restart = () => createRadarService(fetcher, createDigestArchive(directory), () => now);

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { sources } from "@/config/sources";
 import { buildReports } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
 import type { SourceItem } from "../types";
@@ -135,8 +136,13 @@ describe("local SWR snapshot", () => {
     { source: "zhihu", url: "https://www.zhihu.com/question/8", publishedAt: time, heatValue: 11_630_000 },
     { source: "baidu", url: "https://www.baidu.com/s?wd=AI", publishedAt: null },
     { source: "ithome", url: "https://www.ithome.com/0/900/001.htm", publishedAt: time },
+    { source: "lobsters", url: "https://lobste.rs/s/abc", publishedAt: time },
+    { source: "huggingface", url: "https://huggingface.co/papers/2410.00001", publishedAt: time },
+    { source: "arstechnica", url: "https://arstechnica.com/gadgets/2026/11/story/", publishedAt: time },
+    { source: "techcrunch", url: "https://techcrunch.com/2026/11/28/story/", publishedAt: time },
   ] as const)("restores $source ranks, timestamps and health with the prior archive intact", entry => {
-    const post: SourceItem = { ...source, ...entry, id: entry.source + ":8", region: "cn", points: 0, comments: 0, feedRank: 1 };
+    const post: SourceItem = { ...source, ...entry, id: entry.source + ":8", region: sources[entry.source].region,
+      points: 0, comments: 0, feedRank: 1 };
     const current = summarizeTopic("topic-" + entry.source, [post], now);
     const today = buildReports([current], now).dailyDigest;
     const input: ClientRadarSnapshot = { ...snapshot, topics: [current], dailyDigest: today,
@@ -144,16 +150,27 @@ describe("local SWR snapshot", () => {
     const target = storage();
     expect(parseRadarResponse(input)).toEqual(input);
     expect(writeRadarSnapshot(input, target)).toBe(true);
-    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(4);
+    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(5);
     expect(readRadarSnapshot(target)).toEqual(input);
+  });
+
+  it("preserves the time and diagnostic of a retained source cache", () => {
+    const health = { source: "v2ex", status: "degraded", itemCount: 30, latencyMs: 6500,
+      error: "Request timed out；已保留上次缓存", cachedAt: time } as const;
+    const input = { ...snapshot, sourceHealth: [health] };
+    const target = storage();
+    expect(writeRadarSnapshot(input, target)).toBe(true);
+    expect(readRadarSnapshot(target)?.sourceHealth).toEqual([health]);
   });
 
   it.each([
     ["version", 1],
     ["version", 2],
     ["version", 3],
+    ["version", 4],
     ["version", 90],
     ["data.sourceHealth.0.source", "unknown"],
+    ["data.sourceHealth.0.cachedAt", "invalid"],
     ["data.checkedAt", "invalid"],
     ["data.dataMode", ["live"]],
     ["data.topics.0.primaryItem.url", "javascript:alert(1)"],

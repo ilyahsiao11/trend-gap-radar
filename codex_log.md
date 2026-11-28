@@ -1070,3 +1070,25 @@
   - Independently ran `npm test` (**1,151/1,151 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
   - Dev-stack categorization (`PHP`, `Java`, `Swift`, `Vue`, `Redis`, `CLI`, etc.) & mobile hamburger source-subset badge (`1/12`, `8/12`, `0/12`, hidden at `12/12`) verified with 0px overflow & 0 console errors.
 - **Git Commit**: Committing Round 45 before dispatching Round 46.
+
+---
+
+## Round 46: Connectivity Hardening (Per-Source Stale Fallback + Reddit Free OAuth) & Volume Expansion (12 → 16 Sources: +Lobsters, +HF Papers, +Ars Technica, +TechCrunch)
+
+- **Dispatched At**: 2026-11-28 10:17 CST
+- **Queued Message ID**: `01a21ff1-f021-73f1-bb93-5a96957ffd03`
+- **Baseline Rollout Lines**: 15529
+- **Directive Summary** (dispatched in Chinese):
+  1. Add per-source stale fallback in `createRadarService` (preserving last-known-good items on transient timeouts with `degraded` status) and widen regular source timeout to 6,500ms.
+  2. Add official free Reddit OAuth support (`REDDIT_CLIENT_ID` + `REDDIT_CLIENT_SECRET` → `oauth.reddit.com`) with in-memory bearer token caching, preserving 2.2s fast-fail fallback when unconfigured.
+  3. Expand from 12 to **16 balanced sources (8 overseas + 8 CN)** by adding **Lobsters**, **Hugging Face Daily Papers**, **Ars Technica RSS**, and **TechCrunch RSS**, plus raising per-source limits toward 450+ raw items, with 12→16 preference & snapshot migration.
+  4. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and live 16-source Chrome light/dark/mobile/short-viewport checks.
+
+
+### Round 46 Verification & Visual Review
+- **Completed At**: 2026-11-28 10:27 CST (Rollout line 15932, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (50/50 files, **1,213/1,213 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Live data confirmed **16 sources (8 overseas + 8 CN)** aggregating up to **455 raw items → 450 topics** (`Lobsters 35`, `HF Papers 30`, `Ars Technica 20`, `TechCrunch 20`, plus expanded limits on HN/Bilibili/Douyin/Zhihu/Juejin/Baidu/ITHome).
+  - Visually inspected `/tmp/trendgap-round46-qa/desktop-short-light-sources-clear.png` and `desktop-dark-source-cache.png`: per-source stale fallback cleanly preserved 30 Douyin items during a timeout (`部分可用 · 请求超时，已保留上次缓存`), 16-source sidebar scrolls cleanly on 1440×600 and 390px mobile with 0px overflow & 0 console errors.
+- **Git Commit**: Committing Round 46 and restarting local preview server before dispatching Round 47 (OpenAI → DeepSeek failover LLM engine + full bilingual EN+ZH title & summary display).

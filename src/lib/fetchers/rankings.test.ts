@@ -43,15 +43,15 @@ describe("Chinese platform rankings", () => {
     }
   });
 
-  it("reads the Baidu realtime section, omits pinned entries before capping the top 25 and preserves board ranks", () => {
-    const entries = Array.from({ length: 30 }, (_, i) => ({
+  it("reads the Baidu realtime section, omits pinned entries before capping the top 30 and preserves board ranks", () => {
+    const entries = Array.from({ length: 35 }, (_, i) => ({
       word: `话题${i + 1}`, index: i + 1, hotTag: "3", url: `https://m.baidu.com/s?word=topic${i + 1}`,
     }));
     const body = board([{ isTop: true, word: "固定条目" }, ...entries]);
     body.data.cards.push({ content: [{ content: [{ word: "其他榜单" }] }] });
     const items = parseRanking("baidu", JSON.stringify(body));
-    expect(items.map(item => item.title)).toEqual(entries.slice(0, 25).map(entry => entry.word));
-    expect(items.at(-1)?.feedRank).toBe(25);
+    expect(items.map(item => item.title)).toEqual(entries.slice(0, 30).map(entry => entry.word));
+    expect(items.at(-1)?.feedRank).toBe(30);
     expect(items[0]).toMatchObject({ id: "baidu:话题1", feedRank: 1, url: entries[0].url, publishedAt: null,
       region: "cn", points: 0, comments: 0 });
     expect(items[0]).not.toHaveProperty("heatValue");
@@ -65,14 +65,14 @@ describe("Chinese platform rankings", () => {
     },
   );
 
-  it("fills the first 25 distinct valid Baidu topics and retains the earliest occurrence's position", () => {
+  it("fills the first 30 distinct valid Baidu topics and retains the earliest occurrence's position", () => {
     const later = Array.from({ length: 30 }, (_, i) => ({ word: `热搜${i + 2}`, index: i + 5 }));
     const entries = [{ word: "置顶", isTop: true }, { word: "热搜1", index: 1 }, { word: " " },
       { word: "热搜1", index: 3 }, null, ...later];
     const items = parseRanking("baidu", JSON.stringify(board(entries)));
-    expect(items).toHaveLength(25);
-    expect(items.map(item => item.feedRank)).toEqual([1, ...later.slice(0, 24).map(entry => entry.index)]);
-    expect(items.at(-1)?.title).toBe("热搜25");
+    expect(items).toHaveLength(30);
+    expect(items.map(item => item.feedRank)).toEqual([1, ...later.slice(0, 29).map(entry => entry.index)]);
+    expect(items.at(-1)?.title).toBe("热搜30");
   });
 
   it("skips empty or malformed Baidu words and retains a valid publisher-supplied HTTP link", () => {
@@ -96,12 +96,12 @@ describe("Chinese platform rankings", () => {
       publishedAt: "2024-01-01T00:00:00.000Z", points: 0, comments: 0, heatValue: 11_166_077 });
   });
 
-  it("preserves the original top-25 positions when individual malformed rows are skipped", () => {
+  it("preserves the original top-30 positions when individual malformed rows are skipped", () => {
     const word_list = [null, { word: "\ud800" }, ...Array.from({ length: 35 }, (_, i) => ({ word: "词" + i }))];
     const items = parseRanking("douyin", JSON.stringify({ active_time: "unknown", word_list }));
-    expect(items).toHaveLength(23);
+    expect(items).toHaveLength(28);
     expect(items[0]).toMatchObject({ feedRank: 3, publishedAt: null });
-    expect(items.at(-1)).toMatchObject({ title: "词22", feedRank: 25 });
+    expect(items.at(-1)).toMatchObject({ title: "词27", feedRank: 30 });
   });
 
   it("preserves Zhihu's unquoted 64-bit question ID and uses the public web permalink", () => {
@@ -143,6 +143,16 @@ describe("Chinese platform rankings", () => {
     const [item] = parseRanking("juejin", JSON.stringify(bodies.juejin));
     expect(item).toMatchObject({ id: "juejin:7712359514976731177", url: "https://juejin.cn/post/7712359514976731177",
       description: "摘要", points: 40, comments: 27, publishedAt: null });
+  });
+
+  it.each([
+    ["zhihu", 30, { data: Array(40).fill(question) }],
+    ["bilibili", 35, { data: { list: Array(40).fill(video) } }],
+    ["juejin", 30, { data: Array(40).fill(article) }],
+  ] as const)("applies the expanded %s cap of %d rows", (source, limit, body) => {
+    const items = parseRanking(source, JSON.stringify(body));
+    expect(items).toHaveLength(limit);
+    expect(items.at(-1)?.feedRank).toBe(limit);
   });
 
   it("keeps an unquoted Juejin ID lossless and uses a real publication time when provided", () => {

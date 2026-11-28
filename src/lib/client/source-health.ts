@@ -26,6 +26,10 @@ export function describeHealth(health?: SourceHealth) {
   }
   if (/RSS fallback/i.test(error)) reasons.push("已使用备用 RSS");
   if (/PullPush fallback/i.test(error)) reasons.push("已使用 PullPush 镜像");
+  if (health.cachedAt || error.includes("已保留上次缓存")) reasons.push("已保留上次缓存");
+  if (health.source === "reddit" && error.includes("REDDIT_CLIENT_ID") && error.includes("REDDIT_CLIENT_SECRET")) {
+    reasons.push("可配置 REDDIT_CLIENT_ID 和 REDDIT_CLIENT_SECRET 使用 Reddit 官方 OAuth");
+  }
   if (!reasons.length) reasons.push("信源未提供具体原因");
   const status = health.status === "degraded" ? "部分可用" : "抓取失败";
   return [status, ...reasons, stats].join(" · ");

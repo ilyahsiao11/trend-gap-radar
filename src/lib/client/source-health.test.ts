@@ -25,6 +25,18 @@ describe("source diagnostics", () => {
       .not.toContain("已使用");
   });
 
+  it("explains a timeout when the previous items were kept", () => {
+    expect(describeHealth({ ...healthy, status: "degraded", error: "Request timed out；已保留上次缓存" }))
+      .toBe("部分可用 · 请求超时 · 已保留上次缓存 · 818 ms · 30 条");
+  });
+
+  it("points Reddit users to the two optional OAuth settings when the anonymous request fails", () => {
+    const reddit: SourceHealth = { ...healthy, source: "reddit", status: "error", itemCount: 0,
+      error: "HTTP 403；可配置 REDDIT_CLIENT_ID 和 REDDIT_CLIENT_SECRET 使用 Reddit 官方 OAuth" };
+    expect(describeHealth(reddit))
+      .toBe("抓取失败 · 信源拒绝访问 · 可配置 REDDIT_CLIENT_ID 和 REDDIT_CLIENT_SECRET 使用 Reddit 官方 OAuth · 818 ms · 0 条");
+  });
+
   it.each([
     ["hot.json: HTTP 403", "信源拒绝访问"], ["HTTP 500", "信源服务异常"],
     ["fetch failed (ENOTFOUND)", "域名解析失败"], ["Invalid RSS/Atom feed", "返回内容无法解析"],
