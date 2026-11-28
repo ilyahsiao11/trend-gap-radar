@@ -16,6 +16,7 @@ const providers = [
 
 type Env = Readonly<Record<string, string | undefined>>;
 type Options = { fetcher?: typeof fetch; env?: Env; now?: () => number; timeoutMs?: number };
+type CompletionOptions = { maxTokens?: number };
 
 function completionUrl(base: string) {
   try {
@@ -40,7 +41,9 @@ export function llmHealth(env: Env = process.env) {
 export function createLlmClient({ fetcher, env = process.env, now = Date.now, timeoutMs = providerTimeoutMs }: Options = {}) {
   const coolingUntil = new Map<LlmProvider, number>();
 
-  return async function requestJson<T>(messages: readonly ChatMessage[], parse: (json: unknown) => T | null) {
+  return async function requestJson<T>(
+    messages: readonly ChatMessage[], parse: (json: unknown) => T | null, { maxTokens = maxOutputTokens }: CompletionOptions = {},
+  ) {
     for (const provider of providers) {
       const apiKey = env[provider.key]?.trim();
       if (!apiKey || (coolingUntil.get(provider.id) ?? 0) > now()) continue;
@@ -55,7 +58,7 @@ export function createLlmClient({ fetcher, env = process.env, now = Date.now, ti
           body: JSON.stringify({
             model: env[provider.model]?.trim() || provider.defaultModel,
             messages, response_format: { type: "json_object" }, stream: false,
-            ...(provider.id === "openai" ? { max_completion_tokens: maxOutputTokens } : { max_tokens: maxOutputTokens }),
+            ...(provider.id === "openai" ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
           }),
         });
         if (response.status === 401 || response.status === 402) {

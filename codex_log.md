@@ -1115,3 +1115,26 @@
     - Bilingual EN+ZH titles & summaries render with crystal-clear visual hierarchy across `精选`, `飙升榜`, `缺口日报`, and `详情抽屉`, paired with the persisted `双语对照` toggle in the left sidebar.
     - OpenAI → DeepSeek → MyMemory automatic failover with 10-min cooldown & persistent translation cache verified.
 - **Git Commit**: Committing Round 47, restarting local preview server (with live OpenAI & DeepSeek keys in gitignored `.env.local`), and dispatching Round 48.
+
+---
+
+## Round 48: Fix Scatter Plot Native Tooltip Overlap + On-Demand AI Deep-Dive Brief & Daily Digest Editor Intro
+
+- **Dispatched At**: 2026-11-28 10:42 CST
+- **Queued Message ID**: `01a22008-3bd3-7021-951c-12e980da5a7c`
+- **Baseline Rollout Lines**: 16411
+- **Directive Summary** (dispatched in Chinese):
+  1. Remove container `title="流速与缺口密度散点图"` from `<ScatterChart>` in `opportunity.tsx` (replacing with `aria-label`) and audit all chart components so native OS tooltips never obscure custom floating topic cards.
+  2. Add on-demand `AI 深度拆解` (`POST /api/ai/brief`) inside Detail Drawer powered by OpenAI → DeepSeek failover + persistent `.radar-data/ai-briefs.json` cache (3 Chinese headline options, differentiated angle, 4–5 step outline, fact-check list, 1-click copy / append to notes).
+  3. Add on-demand / cached daily editor summary (`POST /api/ai/digest-intro`, `.radar-data/ai-digests.json`) in `缺口日报`, automatically enriching `复制速报` & `复制 Markdown`.
+  4. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 48 Verification & Visual Review
+- **Completed At**: 2026-11-28 10:50 CST (Rollout line 16782, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (59/59 files, **1,331/1,331 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round48-qa/desktop-light-chart.png`, `mobile-light-brief.png`, and `mobile-dark-digest.png`:
+    - Scatter plot native browser `title` tooltip removed (`aria-label` preserved) — hovering any dot renders the custom topic card completely unobstructed; heatmap differential explanation moved cleanly below the table.
+    - Detail Drawer on-demand `AI 深度拆解` (`POST /api/ai/brief`) & Daily Digest `主编导语` (`POST /api/ai/digest-intro`) render cleanly on desktop & 390px mobile, backed by OpenAI → DeepSeek failover & disk cache, with 1-click Markdown copy / append to notes / briefing integration.
+- **Git Commit**: Committing Round 48 and restarting local preview server before dispatching Round 49.

@@ -138,6 +138,17 @@ describe("selected daily edition", () => {
     expect(digestExport(legacy, null).markdown.split("\n")[2])
       .toBe("日报概览 · 收录缺口 2 条 · 黄金选题 1 个 · 涉及平台 3 个");
   });
+
+  it("places an available editor intro in both Markdown and the plain-text brief", () => {
+    const intro = "今天关注索引跨区差异。\n优先实测 SQLite 的三个写入场景。";
+    const line = "今天关注索引跨区差异。 优先实测 SQLite 的三个写入场景。";
+    const { markdown } = digestExport(report, "tutorial", intro);
+    expect(markdown).toContain("## 主编导语\n\n" + line + "\n\n## 今日头号趋势");
+    expect(markdown).not.toContain("## 痛点吐槽");
+    expect(digestSocialBrief(report, "tutorial", intro)).toContain("\n主编导语\n" + line + "\n\n头号趋势");
+    expect(digestExport(report, null, " ").markdown).toEqual(report.markdown);
+    expect(digestSocialBrief(report, null, null)).not.toContain("主编导语");
+  });
 });
 
 describe("Markdown file download", () => {

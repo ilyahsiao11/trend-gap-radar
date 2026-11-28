@@ -87,9 +87,15 @@ function renderMark(props: ScatterShapeProps) {
   return <InteractiveMark {...props} />;
 }
 
-const ChartCanvas = memo(function ChartCanvas({ width, points }: { width: number; points: OpportunityPoint[] }) {
-  return <ScatterChart width={width} height={chartHeight} margin={{ top: 7, right: 16, left: 1, bottom: 0 }}
-          accessibilityLayer={false} title="流速与缺口密度散点图">
+function removeEmptySurfaceTitle(surface: SVGSVGElement | null) {
+  // Recharts always inserts an SVG title node, even when the chart has no title prop.
+  surface?.querySelector(":scope > title:empty")?.remove();
+}
+
+export function OpportunityPlot({ width, points }: { width: number; points: OpportunityPoint[] }) {
+  return <ScatterChart ref={removeEmptySurfaceTitle} width={width} height={chartHeight}
+          margin={{ top: 7, right: 16, left: 1, bottom: 0 }}
+          accessibilityLayer={false} role="group" aria-label="流速与缺口密度散点图">
           <CartesianGrid stroke="var(--line)" strokeDasharray="2 4" />
           <XAxis type="number" dataKey="x" domain={[0, 100]} ticks={ticks} interval={0} height={24} tick={tickStyle}
             tickLine={false} axisLine={{ stroke: "var(--muted)" }} />
@@ -102,7 +108,9 @@ const ChartCanvas = memo(function ChartCanvas({ width, points }: { width: number
           <ReferenceLine y={opportunityThresholds.gap} stroke="var(--muted)" strokeDasharray="4 4" pointerEvents="none" />
           <Scatter data={points} shape={renderMark} isAnimationActive={false} />
         </ScatterChart>;
-});
+}
+
+const ChartCanvas = memo(OpportunityPlot);
 
 export function OpportunityChart({ topics, selectedId, onOpen, goldenCount, goldenSelected, onToggleGolden }: OpportunityChartProps) {
   const titleId = useId();
@@ -144,7 +152,7 @@ export function OpportunityChart({ topics, selectedId, onOpen, goldenCount, gold
     <header className="opportunity-head">
       <h3 id={titleId}>选题机会</h3>
       <button type="button" className="opportunity-golden" aria-pressed={goldenSelected}
-        title={`筛选黄金选题（流速 ≥ ${opportunityThresholds.velocity} 且缺口分 ≥ ${opportunityThresholds.gap}）`}
+        aria-description={`筛选黄金选题（流速 ≥ ${opportunityThresholds.velocity} 且缺口分 ≥ ${opportunityThresholds.gap}）`}
         onClick={onToggleGolden}>{goldenCount} 个黄金选题</button>
     </header>
     <div className="opportunity-axis">缺口密度（分）</div>

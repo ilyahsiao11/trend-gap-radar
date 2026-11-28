@@ -12,6 +12,7 @@ import { topicTranslationItem } from "@/lib/translation-shared";
 import type { GapType } from "@/lib/types";
 import { categoryLabels, GapBadge, SourceDots, SourceTimestamp, Sparkline } from "./feed";
 import { BilingualText } from "./bilingual-text";
+import { AiBriefPanel } from "./ai-brief-panel";
 import { CopyTopic } from "./copy-topic";
 import { DiscussionLink } from "./discussion-link";
 import "./library.css";
@@ -150,10 +151,9 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
           <div><GapBadge type={topic.gapType} /><span>缺口分 {topic.gapScore}/100</span></div>
           <p>{topic.gapReason}</p>
         </section>}
-        {outline.length > 0 && <section className="idea-outline" aria-labelledby="idea-outline-title">
-          <h3 id="idea-outline-title">建议内容大纲</h3>
-          <ol>{outline.map(step => <li key={step}>{step}</li>)}</ol>
-        </section>}
+        <AiBriefPanel topic={topic} note={note} onNote={onNote}>
+          {outline.length > 0 && <ol>{outline.map(step => <li key={step}>{step}</li>)}</ol>}
+        </AiBriefPanel>
         <section className="idea-discussions">
           <h3>{archived ? "归档来源" : topic.resonance ? `关于 ${topic.resonance.entity} 的讨论` : "关联讨论"}<span>{archived ? "" : items.length}</span></h3>
           {archived ? <DiscussionLink url={topic.url}>{topic.title}</DiscussionLink>

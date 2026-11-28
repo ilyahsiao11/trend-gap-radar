@@ -30,6 +30,18 @@ function renderEdition(savedEntries: readonly LibraryEntry[], selectedGap: GapTy
   }));
 }
 
+it("offers explicit editor-intro generation between the overview and distribution", () => {
+  const html = renderEdition([]);
+  const overview = html.indexOf('class="digest-overview"');
+  const generation = html.indexOf('class="ai-writing-button ai-digest-generate"');
+  const distribution = html.indexOf('data-visualization-slot="distribution"');
+  expect(overview).toBeGreaterThanOrEqual(0);
+  expect(generation).toBeGreaterThan(overview);
+  expect(distribution).toBeGreaterThan(generation);
+  expect(html).toContain("生成今日主编导语");
+  expect(html).not.toContain('class="ai-writing-card ai-digest-card"');
+});
+
 describe("digest source names and entity resonance", () => {
   const now = Date.parse("2026-11-27T10:00:00Z");
   const primary: SourceItem = {

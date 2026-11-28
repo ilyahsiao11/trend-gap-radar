@@ -2,6 +2,7 @@ import { sources } from "../../config/sources";
 import { digestMarkdown, rankGaps, type DailyDigest, type DigestTopic } from "../engine/reports";
 import type { GapType } from "../types";
 import { gapTypes } from "./gap-distribution";
+import { aiMarkdownLine } from "./ai-writing";
 import { gapLabels, type IdeaTopic } from "./model";
 export { digestOverview } from "../engine/reports";
 
@@ -40,10 +41,13 @@ export function digestReadingSequence(report: DailyDigest, expandedGroups: reado
   return [...topics.values()];
 }
 
-export function digestExport(report: DailyDigest, selected: GapType | null) {
+export function digestExport(report: DailyDigest, selected: GapType | null, intro?: string | null) {
+  const markdown = digestMarkdown(report.date, report.topTrend, report.topGaps, selected ? [selected] : undefined);
+  const introLine = intro && aiMarkdownLine(intro);
   return {
     filename: `trendgap-digest-${report.date}.md`,
-    markdown: digestMarkdown(report.date, report.topTrend, report.topGaps, selected ? [selected] : undefined),
+    markdown: introLine ? markdown.replace("\n## 今日头号趋势", () =>
+      `\n## 主编导语\n\n${introLine}\n\n## 今日头号趋势`) : markdown,
   };
 }
 
@@ -69,11 +73,12 @@ function briefLine(value: string, limit: number) {
   return text;
 }
 
-export function digestSocialBrief(report: DailyDigest, selectedGap: GapType | null = null): string {
+export function digestSocialBrief(report: DailyDigest, selectedGap: GapType | null = null, intro?: string | null): string {
   const types = selectedGap ? [selectedGap] : gapTypes;
   const picks = rankGaps(types.flatMap(type => report.topGaps[type].map(topic => ({ ...topic, type }))));
   const lines = [
     `选题速报 · ${report.date}`,
+    ...(intro?.trim() ? ["", "主编导语", intro.replace(/\s+/gu, " ").trim(), ""] : []),
     `头号趋势 · ${report.topTrend ? briefLine(report.topTrend.title, 60) : "暂无"}`,
     "",
     selectedGap ? `精选缺口 · ${gapLabels[selectedGap]}` : "精选缺口",

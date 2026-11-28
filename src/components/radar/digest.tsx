@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Bookmark, BookmarkCheck, CalendarDays, Check, ChevronRight, Copy, Download, FileText, Newspaper, TrendingUp } from "lucide-react";
+import { Bookmark, BookmarkCheck, CalendarDays, Check, ChevronRight, Copy, Download, FileText, Newspaper, Sparkles, TrendingUp } from "lucide-react";
 import type { DailyDigest, DigestTopic } from "@/lib/engine/reports";
 import { copyText } from "@/lib/client/clipboard";
 import { countSavedDigestTopics, digestDetailTopic, digestExport, digestGroupAction, digestOverview, digestReadingSequence, digestSocialBrief } from "@/lib/client/digest";
@@ -19,6 +19,8 @@ import { GapBadge, ResonanceBadge, Score, TopicSources } from "./feed";
 import { CopyTopic } from "./copy-topic";
 import { GapDistribution } from "./charts/distribution";
 import { RssSubscription } from "./rss-subscription";
+import { aiProviderLabels, readAiDigestIntro, useAiWriting } from "./use-ai-writing";
+import "./ai-writing.css";
 import "./digest.css";
 
 const monthDay = new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric", timeZone: "Asia/Shanghai" });
@@ -81,17 +83,20 @@ function DigestCard({ entry, topic, lead = false, saved, onOpen, onSave, summary
 
 type CopyFormat = "brief" | "markdown";
 
-function DigestDay({ report, filtered, subscription, savedById, onOpen, onSave, onReset, selectedGap, onGapChange }: {
-  report: DailyDigest; filtered: boolean; subscription: ReactNode;
+function DigestDay({ report, filtered, latest, subscription, savedById, onOpen, onSave, onReset, selectedGap, onGapChange }: {
+  report: DailyDigest; filtered: boolean; latest: boolean; subscription: ReactNode;
   savedById: ReadonlyMap<string, LibraryEntry>;
 } & Pick<DigestProps, "onOpen" | "onSave" | "onReset" | "selectedGap" | "onGapChange">) {
   const [lastCopy, setLastCopy] = useState<{ format: CopyFormat; text: string; state: "copied" | "manual" } | null>(null);
   const copyAttempt = useRef(0);
   const [collapsed, setCollapsed] = useState<GapType[]>([]);
+  const introRequest = useAiWriting("/api/ai/digest-intro", new URLSearchParams({ date: report.date }).toString(), readAiDigestIntro);
+  const introState = introRequest.state;
+  const intro = introState.phase === "ready" ? introState.result.value : null;
   const visibleTypes = selectedGap ? [selectedGap] : gapTypes;
   const groupAction = digestGroupAction(visibleTypes, collapsed);
-  const { filename, markdown } = digestExport(report, selectedGap);
-  const brief = useMemo(() => digestSocialBrief(report, selectedGap), [report, selectedGap]);
+  const { filename, markdown } = digestExport(report, selectedGap, intro);
+  const brief = useMemo(() => digestSocialBrief(report, selectedGap, intro), [report, selectedGap, intro]);
   const overview = digestOverview(report);
   const feedback = lastCopy && lastCopy.text === (lastCopy.format === "brief" ? brief : markdown) ? lastCopy : null;
   const copied = feedback?.state === "copied" ? feedback.format : null;
@@ -154,6 +159,20 @@ function DigestDay({ report, filtered, subscription, savedById, onOpen, onSave, 
         <div><dt>黄金选题</dt><dd>{overview.golden}</dd></div>
         <div><dt>涉及平台</dt><dd>{overview.platforms}</dd></div>
       </dl>
+      <div className="ai-digest">
+        {introState.phase === "ready" ? <section className="ai-writing-card ai-digest-card" aria-labelledby="digest-intro-title">
+          <header className="ai-writing-head">
+            <h2 id="digest-intro-title">主编导语</h2>
+            <span className="ai-writing-source">{filtered || selectedGap ? "全站 · " : ""}{aiProviderLabels[introState.result.provider]}</span>
+          </header>
+          <p>{introState.result.value}</p>
+        </section> : <button type="button" className="ai-writing-button ai-digest-generate"
+          disabled={introState.phase === "pending"} onClick={() => void introRequest.generate({ date: report.date })}>
+          <Sparkles size={14} aria-hidden="true" />
+          {introState.phase === "pending" ? "正在生成导语…" : latest ? "生成今日主编导语" : "生成当日主编导语"}
+        </button>}
+        {introState.phase === "unavailable" && <p role="status" className="ai-writing-status">未配置或模型暂不可用，仍可浏览并复制原有日报。</p>}
+      </div>
       {feedback?.state === "manual" && <label className="digest-manual">
         {feedback.format === "brief" ? "请选择并复制速报" : "请选择并复制日报 Markdown"}
         <textarea readOnly value={feedback.text} rows={6} onFocus={event => event.target.select()} />
@@ -232,7 +251,7 @@ export function Digest({ digests, visibleTopics, fetchedAt, enabled, savedEntrie
         })}
       </nav>
       <DigestDay key={report.date} report={report} subscription={subscription} savedById={savedById}
-        filtered={filtered} onOpen={onOpen} onSave={onSave} onReset={onReset}
+        filtered={filtered} latest={report.date === days[0]?.date} onOpen={onOpen} onSave={onSave} onReset={onReset}
         selectedGap={selectedGap} onGapChange={onGapChange} />
     </div>
   );
