@@ -141,6 +141,28 @@ describe("library text search", () => {
     expect(filterLibrary([edited], "alternative", "drafting", "示例", guide.topic.id)).toEqual([]);
     expect(filterLibrary([edited], "tutorial", "planned", "示例", guide.topic.id)).toEqual([]);
   });
+
+  const english: LibraryEntry = {
+    ...guide, topic: { ...guide.topic, id: "network-storage", title: "Neural networks for storage", gapReason: "比较不同方案" },
+    note: "补充上线实测",
+  };
+  const lookupTranslation = (topic: LibraryEntry["topic"]) => topic.id === english.topic.id
+    ? { titleZh: "用于存储的神经网络", summaryZh: "报告比较不同硬盘的使用量" } : undefined;
+
+  it.each(["神经网络", "硬盘", "神经网络　硬盘", "Neural 硬盘 实测"])(
+    "finds %s using translated fields, original title and notes only while translations are exposed",
+    query => {
+      expect(filterLibrary([guide, english], "tutorial", "drafting", query, undefined, lookupTranslation)).toEqual([english]);
+      expect(filterLibrary([guide, english], "tutorial", "drafting", query, undefined, () => undefined)).toEqual([]);
+      expect(filterLibrary([guide, english], "tutorial", "drafting", query)).toEqual([]);
+    },
+  );
+
+  it("still respects saved-note and status filters when the translated text matches", () => {
+    expect(filterLibrary([{ ...english, note: "" }], "all", "withNotes", "硬盘", undefined, lookupTranslation)).toEqual([]);
+    expect(filterLibrary([english], "all", "published", "神经网络", undefined, lookupTranslation)).toEqual([]);
+    expect(filterLibrary([english], "all", "all", "Neural 实测")).toEqual([english]);
+  });
 });
 
 describe("library overview filters", () => {

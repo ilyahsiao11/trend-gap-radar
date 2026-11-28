@@ -35,4 +35,9 @@
 .feed-rank-summary, .feed-rank-summary > .bilingual-translation, .feed-rank-summary > .bilingual-original {
   -webkit-line-clamp: 1;
 }
+/* Keep search hits at the end of a translated summary visible. */
+.feed-summary > .bilingual-translation:has(mark), .feed-rank-summary > .bilingual-translation:has(mark) {
+  display: block;
+  -webkit-line-clamp: unset;
+}
 .idea-description:has(.bilingual-original) .bilingual-original { font-size: 13px; }

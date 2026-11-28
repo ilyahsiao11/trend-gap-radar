@@ -20,6 +20,7 @@ import { needsZhTranslation, topicTranslationItem, type Translation } from "@/li
 import { BilingualText } from "./bilingual-text";
 import { CopyTopic } from "./copy-topic";
 import { DiscussionLink } from "./discussion-link";
+import { useNearbyTopics } from "./use-nearby-topics";
 import "./feed.css";
 
 export { categoryLabels };
@@ -258,33 +259,10 @@ function useCursorPage(topics: TopicCluster[], cursor: CursorProps["cursor"], su
 }
 
 function useVisibleListTranslations(topics: TopicCluster[], limit: number) {
-  const list = useRef<HTMLDivElement>(null);
-  const [nearby, setNearby] = useState<ReadonlySet<string>>(() => new Set());
   const entries = useMemo(() => topics.slice(0, limit).map(topic => ({ topic, input: topicTranslationItem(topic) })), [topics, limit]);
+  const { list, nearby } = useNearbyTopics(entries.map(({ topic }) => topic.id));
   const items = useMemo(() => entries.filter(({ topic }) => nearby.has(topic.id)).map(({ input }) => input), [entries, nearby]);
   const translations = useBilingualTranslations(items);
-
-  useEffect(() => {
-    function remember(ids: readonly string[]) {
-      setNearby(current => ids.some(id => !current.has(id)) ? new Set([...current, ...ids]) : current);
-    }
-    if (typeof IntersectionObserver !== "function") {
-      remember(entries.map(({ topic }) => topic.id));
-      return;
-    }
-    const observer = new IntersectionObserver(changes => {
-      const ids = changes.flatMap(({ isIntersecting, target }) => {
-        const id = target.getAttribute("data-topic-id");
-        if (!isIntersecting || id === null) return [];
-        observer.unobserve(target);
-        return [id];
-      });
-      if (ids.length) remember(ids);
-    }, { rootMargin: "400px 0px" });
-    for (const element of list.current?.querySelectorAll("[data-topic-id]") ?? []) observer.observe(element);
-    return () => observer.disconnect();
-  }, [entries]);
-
   return { list, entries, translations };
 }
 
@@ -374,12 +352,18 @@ export function Ranking({ topics, deltas, savedStatuses, highlights, onOpen, cur
   </div>;
 }
 
-export function RightRail({ topTopics, savedStatuses, focusTopicId, keywords, keyword, onOpen, onRank, onKeyword, children }: {
+export function RightRail({ topTopics, savedStatuses, focusTopicId, keywords, keyword, highlights, onOpen, onRank, onKeyword, children }: {
   topTopics: readonly TopicCluster[]; savedStatuses: SavedStatuses; focusTopicId?: string; onOpen: TopicAction;
   keywords: SurgingKeyword[]; keyword: string; onKeyword: (term: string) => void; onRank: () => void;
-  children: ReactNode;
+  highlights?: HighlightTerms; children: ReactNode;
 }) {
   const focusRef = useRef<HTMLButtonElement>(null);
+  const headlines = topTopics.map(topic => {
+    const { id, title } = topicTranslationItem(topic);
+    return { id, title };
+  });
+  const translations = useBilingualTranslations(headlines);
+  const highlight = highlights && ((value: string) => <HighlightedText text={value} terms={highlights} />);
   useEffect(() => { focusRef.current?.focus(); }, [focusTopicId]);
 
   return <aside className="radar-rail" aria-label="热点、飙升词与关注词">
@@ -397,7 +381,8 @@ export function RightRail({ topTopics, savedStatuses, focusTopicId, keywords, ke
             data-rail-topic-id={topic.id} aria-haspopup="dialog" onClick={() => onOpen(topic)}>
             <span className="feed-top-index">{String(index + 1).padStart(2, "0")}</span>
             <span>
-              <span className="feed-top-title">{topic.title}</span>
+              <span className="feed-top-title"><BilingualText original={topic.title}
+                translation={translations[headlines[index].id]?.titleZh} highlight={highlight} /></span>
               {(multiPlatform || status) && <span className="feed-top-meta">
                 {multiPlatform && <span title={topic.sourceIds.map(id => sources[id].name).join("、")}>{topic.sourceIds.length} 平台</span>}
                 {status && <WritingStatusBadge status={status} />}

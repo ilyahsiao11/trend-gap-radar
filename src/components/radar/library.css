@@ -53,8 +53,9 @@
 .idea-gap-score { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .idea-record-actions { margin-inline-start: auto; gap: 4px; }
 .idea-record h2 { margin: .45rem 0; font-size: 1.09rem; font-weight: 650; line-height: 1.45; color: var(--text); }
-.idea-open { padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.idea-open { max-width: 100%; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .idea-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.idea-search-summary { margin-block: .45rem; }
 .idea-close, .idea-remove { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 5px; color: var(--muted); cursor: pointer; }
 .idea-status { border: 1px solid var(--line); border-radius: 5px; padding: .2rem .35rem; min-height: 28px; background: var(--soft); color: var(--text); font: inherit; }
 .idea-reason, .idea-description, .idea-angle p { color: var(--muted); line-height: 1.65; font-size: .875rem; overflow-wrap: anywhere; }

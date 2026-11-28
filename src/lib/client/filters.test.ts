@@ -3,6 +3,7 @@ import { insightSlices } from "./insights";
 import { detailNeighbors, moveTopicCursor } from "./shortcuts";
 import type { TopicDeltas } from "./deltas";
 import type { WritingStatus } from "./library";
+import type { TopicTranslationLookup } from "../translation-shared";
 import type { SourceId, SourceItem } from "../types";
 import { buildHeatmap, buildReports } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
@@ -82,6 +83,28 @@ describe("featured and ranking text search", () => {
     const projected = projectTopics([topic], ["hackernews"], now);
     expect(filterTopics(projected, "all", "dispatch 多进程", "")).toEqual([]);
     expect(filterTopics(projected, "all", "dispatch c++", "")).toEqual(projected);
+  });
+
+  const english = summarizeTopic("network-storage", [
+    item("hackernews", "Neural networks for storage", "Report on disk usage"),
+  ], now);
+  const lookupTranslation: TopicTranslationLookup = candidate => candidate.id === english.id
+    ? { titleZh: "用于存储的神经网络", summaryZh: "报告比较不同硬盘的使用量" } : undefined;
+
+  it.each(["神经网络", "硬盘", "神经网络　硬盘", "Neural 硬盘"])(
+    "matches %s across the original fields and cached translated title and summary",
+    query => {
+      expect(filterTopics([solo, english], "all", query, "", lookupTranslation)).toEqual([english]);
+      expect(filterTopics([solo, english], "all", query, "", () => undefined)).toEqual([]);
+      expect(filterTopics([solo, english], "all", query, "")).toEqual([]);
+    },
+  );
+
+  it("preserves original matching and independent region, keyword and multi-term constraints", () => {
+    expect(filterTopics([english], "overseas", "Neural", "", lookupTranslation)).toEqual([english]);
+    expect(filterTopics([english], "cn", "神经网络", "", lookupTranslation)).toEqual([]);
+    expect(filterTopics([english], "all", "神经网络", "硬盘", lookupTranslation)).toEqual([]);
+    expect(filterTopics([english, solo], "all", "神经网络 Docker", "", lookupTranslation)).toEqual([]);
   });
 });
 

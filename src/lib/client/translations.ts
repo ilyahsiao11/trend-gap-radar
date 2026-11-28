@@ -6,8 +6,9 @@ import {
 } from "react";
 import {
   limitTranslationText, needsZhTranslation, translationBatchSize, translationFields, validZhTranslation,
-  type Translation, type TranslationItem,
+  topicTranslationItem, type TopicTranslationLookup, type Translation, type TranslationItem,
 } from "../translation-shared";
+import type { IdeaTopic } from "./model";
 
 export const bilingualKey = "trendgap.bilingual";
 export const translationCacheKey = "trendgap.translations.v1";
@@ -56,18 +57,34 @@ const emptyResults = Object.freeze(Object.create(null)) as Readonly<Record<strin
 const emptySubscribe = () => () => {};
 const getEmptyCache = () => emptyCache;
 
+function cachedTranslation(item: TranslationItem, cache: ReadonlyMap<string, string>): Translation | undefined {
+  const translated: Translation = {};
+  for (const [field, localized] of translationFields) {
+    const text = item[field];
+    const value = text && cache.get(limitTranslationText(text, field));
+    if (value) translated[localized] = value;
+  }
+  return translated.titleZh || translated.summaryZh ? translated : undefined;
+}
+
 export function translationsFor(items: readonly TranslationItem[], cache: ReadonlyMap<string, string>) {
   const results: Record<string, Translation> = Object.create(null);
   for (const item of items) {
-    const translated: Translation = {};
-    for (const [field, localized] of translationFields) {
-      const text = item[field];
-      const value = text && cache.get(limitTranslationText(text, field));
-      if (value) translated[localized] = value;
-    }
-    if (translated.titleZh || translated.summaryZh) results[item.id] = translated;
+    const translated = cachedTranslation(item, cache);
+    if (translated) results[item.id] = translated;
   }
   return results;
+}
+
+const noCachedTranslation: TopicTranslationLookup = () => undefined;
+
+export function cachedTopicLookup(cache: ReadonlyMap<string, string>, enabled: boolean): TopicTranslationLookup {
+  if (!enabled || !cache.size) return noCachedTranslation;
+  const resolved = new WeakMap<IdeaTopic, Translation | undefined>();
+  return topic => {
+    if (!resolved.has(topic)) resolved.set(topic, cachedTranslation(topicTranslationItem(topic), cache));
+    return resolved.get(topic);
+  };
 }
 
 export function createClientTranslationStore(fetcher: typeof fetch = fetch) {
@@ -213,13 +230,24 @@ export function useBilingualPreference() {
   return { enabled: context?.enabled ?? true, setEnabled: context?.setEnabled };
 }
 
-export function useBilingualTranslations(items: readonly TranslationItem[]): Readonly<Record<string, Translation>> {
+function useBilingualCache(observe = true) {
   const { enabled, ready, store } = useContext(BilingualContext) ?? {};
-  const cache = useSyncExternalStore(store?.subscribe ?? emptySubscribe, store?.getCache ?? getEmptyCache, getEmptyCache);
+  const activeStore = observe && enabled && ready ? store : undefined;
+  const cache = useSyncExternalStore(activeStore?.subscribe ?? emptySubscribe, activeStore?.getCache ?? getEmptyCache, getEmptyCache);
+  return { enabled: !!activeStore, store: activeStore, cache };
+}
+
+export function useCachedTranslationLookup(active = true): TopicTranslationLookup {
+  const { enabled, cache } = useBilingualCache(active);
+  return useMemo(() => cachedTopicLookup(cache, enabled), [cache, enabled]);
+}
+
+export function useBilingualTranslations(items: readonly TranslationItem[]): Readonly<Record<string, Translation>> {
+  const { enabled, store, cache } = useBilingualCache();
   const signature = JSON.stringify(items);
   const requests = useMemo(() => JSON.parse(signature) as TranslationItem[], [signature]);
   useEffect(() => {
-    if (ready && enabled) store?.load(requests);
-  }, [requests, ready, enabled, store]);
-  return useMemo(() => enabled && ready ? translationsFor(requests, cache) : emptyResults, [requests, cache, enabled, ready]);
+    if (enabled) store?.load(requests);
+  }, [requests, enabled, store]);
+  return useMemo(() => enabled ? translationsFor(requests, cache) : emptyResults, [requests, cache, enabled]);
 }

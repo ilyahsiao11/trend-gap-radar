@@ -12,6 +12,7 @@ export interface Translation {
   summaryZh?: string;
 }
 
+export type TopicTranslationLookup = (topic: IdeaTopic) => Translation | undefined;
 export type TranslationProviderName = "openai" | "deepseek" | "free" | "cache" | "none";
 export const translationBatchLimit = 24;
 export const translationBatchSize = 20;

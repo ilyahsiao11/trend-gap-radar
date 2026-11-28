@@ -17,6 +17,7 @@ import { hidePublishedKey, readHidePublished, writeHidePublished } from "@/lib/c
 import { historyWithSources, sourcesFromHistory } from "@/lib/client/source-history";
 import { restoreSourceSelection, writeSourcePreference } from "@/lib/client/source-presets";
 import { tabLink } from "@/lib/client/tabs";
+import { useCachedTranslationLookup } from "@/lib/client/translations";
 import { parseUrlState, urlForState, type RadarUrlState } from "@/lib/client/url-state";
 import { highlightTerms } from "@/lib/client/highlight";
 import { filterWatchedTopics, watchwordMatches } from "@/lib/client/watchwords";
@@ -107,6 +108,7 @@ export function RadarWorkspace() {
   const listView = onFeed || view === "ranking";
   const mode = onFeed ? feedMode : rankMode;
   const query = onFeed ? feedQuery : rankQuery;
+  const lookupTranslation = useCachedTranslationLookup(listView && Boolean(query.trim()));
   useEffect(() => {
     function restore() {
       const state = parseUrlState(new URL(window.location.href));
@@ -169,7 +171,8 @@ export function RadarWorkspace() {
   }, [streamTopics, watch.words, watchSelection]);
   const highlights = useMemo(() => highlightTerms(query, keyword, watchSelection, watch.words), [query, keyword, watchSelection, watch.words]);
   const watchedTopics = useMemo(() => filterWatchedTopics(streamTopics, watchSelection, watchMatches), [streamTopics, watchSelection, watchMatches]);
-  const base = useMemo(() => mode === "all" && !query.trim() ? watchedTopics : filterTopics(watchedTopics, mode, query, ""), [watchedTopics, mode, query]);
+  const base = useMemo(() => mode === "all" && !query.trim()
+    ? watchedTopics : filterTopics(watchedTopics, mode, query, "", lookupTranslation), [watchedTopics, mode, query, lookupTranslation]);
   const chartSelection = useMemo(() => ({ keyword, category, gap }), [keyword, category, gap]);
   const hasNewTopics = useMemo(() => Array.from(deltas.values()).some(delta => delta.kind === "new"), [deltas]);
   const filter = onFeed ? feedFilter : view === "ranking" ? rankFilter : null;
@@ -469,7 +472,7 @@ export function RadarWorkspace() {
             <TrendingUp size={15}/>热点 Top 5 与飙升词<ChevronDown size={15}/>
           </button>
           <div id="radar-insights">
-            {!data && busy ? <Loading/> : <RightRail topTopics={topTopics} savedStatuses={savedStatuses} keywords={words} keyword={keyword}
+            {!data && busy ? <Loading/> : <RightRail topTopics={topTopics} savedStatuses={savedStatuses} keywords={words} keyword={keyword} highlights={highlights}
               onOpen={topic => openListTopic(topic, "rail")} focusTopicId={railCursor && !detail ? cursor.id : undefined}
               onKeyword={value=>{setKeyword(value);setRailOpen(false);}} onRank={()=>navigate("ranking")}>
               <WatchwordPanel radar={watch} matches={watchMatches} keywords={words} onNotice={text => setShortcutNotice({ text })} onSelect={value => {

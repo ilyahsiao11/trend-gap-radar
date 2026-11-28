@@ -5,16 +5,20 @@ import { ArrowDownWideNarrow, Bookmark, Check, ChevronDown, CircleAlert, Copy, D
 import { exportBackup, restoreBackup } from "@/lib/client/backup";
 import { copyText } from "@/lib/client/clipboard";
 import { downloadMarkdown, downloadTextFile } from "@/lib/client/download";
-import { highlightTerms, type HighlightTerms } from "@/lib/client/highlight";
+import { highlightTerms, splitHighlights, type HighlightTerms } from "@/lib/client/highlight";
 import { clearPublishedEntries } from "@/lib/client/library-cleanup";
 import { filterLibrary, libraryEntriesFrom, libraryReadingSequence, librarySourceOptions, nextLibraryFilter, type LibraryFilter } from "@/lib/client/library-search";
 import { changeEntry, libraryMarkdown, libraryOverview, libraryPrefix, libraryStatusCounts, parseEntry,
   readLibrary, sortLibrary, statusLabels, writeEntry, writingStatuses, type LibraryEntry, type LibrarySort,
   type WritingStatus } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
+import { useBilingualTranslations, useCachedTranslationLookup } from "@/lib/client/translations";
+import { topicTranslationItem } from "@/lib/translation-shared";
 import type { GapType, SourceId } from "@/lib/types";
+import { BilingualText } from "./bilingual-text";
 import { CopyTopic } from "./copy-topic";
 import { GapBadge, HighlightedText, Score, TopicSources } from "./feed";
+import { useNearbyTopics } from "./use-nearby-topics";
 import "./library.css";
 
 export type { LibraryEntry } from "@/lib/client/library";
@@ -190,6 +194,7 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
   const [sort, setSort] = useState<LibrarySort>("updated");
   const [editor, setEditor] = useState<{ id: string; index: number }>();
   const highlights = useMemo(() => highlightTerms(query, "", null, []), [query]);
+  const lookupTranslation = useCachedTranslationLookup();
   const [copyState, setCopyState] = useState<"ready" | "copied" | "error">("ready");
   const [importing, setImporting] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
@@ -199,10 +204,10 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
   // Forget a removed option, including when the whole control disappears.
   if (source && (sourceOptions.length < 2 || !sourceOptions.some(option => option.id === source))) setSource(null);
   const ordered = useMemo(() => sortLibrary(libraryEntriesFrom(entries, source), sort), [entries, source, sort]);
-  const eligible = filterLibrary(ordered, type, "all", query);
+  const eligible = filterLibrary(ordered, type, "all", query, undefined, lookupTranslation);
   const counts = libraryStatusCounts(eligible);
   const visible = filter === "all" ? eligible : filterLibrary(eligible, "all", filter);
-  const displayed = editor ? filterLibrary(ordered, type, filter, query, editor.id) : visible;
+  const displayed = editor ? filterLibrary(ordered, type, filter, query, editor.id, lookupTranslation) : visible;
   if (editor) {
     // Auto-saving a note changes its update time. Keep the field in place until blur.
     const index = displayed.findIndex(entry => entry.topic.id === editor.id);
@@ -211,6 +216,13 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
       displayed.splice(editor.index, 0, editing);
     }
   }
+
+  const { list, nearby } = useNearbyTopics(displayed.map(({ topic }) => topic.id));
+  useBilingualTranslations(displayed.filter(({ topic }) => nearby.has(topic.id)).map(({ topic }) => {
+    const { id, title } = topicTranslationItem(topic);
+    return { id, title };
+  }));
+  const highlight = (value: string) => <HighlightedText text={value} terms={highlights} />;
 
   useEffect(() => {
     if (copyState === "ready") return;
@@ -348,9 +360,12 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
       {feedback.error ? <CircleAlert size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
       {feedback.message}
     </p>}
-    {displayed.length ? <div className="idea-records">
+    {displayed.length ? <div className="idea-records" ref={list}>
       {displayed.map((entry, index) => {
         const { topic, note, savedAt, status: currentStatus } = entry;
+        const translation = lookupTranslation(topic);
+        const matchedSummary = translation?.summaryZh && splitHighlights(translation.summaryZh, highlights).some(part => part.matched)
+          ? topicTranslationItem(topic).summary : undefined;
         return <article className="idea-record" key={topic.id} data-topic-id={topic.id} onClick={event => {
           if (event.target instanceof Element && !event.target.closest("button, a, label, textarea, select")
             && !window.getSelection()?.toString()) openEntry(topic);
@@ -379,9 +394,12 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
             </div>
           </div>
           <h2><button type="button" data-reader-trigger className="idea-open" onClick={() => openEntry(topic)}>
-            <HighlightedText text={topic.title} terms={highlights} />
+            <BilingualText original={topic.title} translation={translation?.titleZh} highlight={highlight} />
           </button></h2>
-          {topic.gapReason && <p className="idea-reason"><HighlightedText text={topic.gapReason} terms={highlights} /></p>}
+          {matchedSummary && <p className="bilingual-summary idea-search-summary">
+            <BilingualText original={matchedSummary} translation={translation?.summaryZh} highlight={highlight} />
+          </p>}
+          {topic.gapReason && <p className="idea-reason">{highlight(topic.gapReason)}</p>}
           <label className="idea-notes">
             <span><PencilLine size={14} aria-hidden="true" />灵感备注</span>
             <span className="idea-note-field">

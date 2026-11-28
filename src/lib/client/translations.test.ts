@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  bilingualKey, createClientTranslationStore, readBilingualPreference, readTranslationCache, translationCacheKey, translationsFor,
+  bilingualKey, cachedTopicLookup, createClientTranslationStore, readBilingualPreference, readTranslationCache, translationCacheKey, translationsFor,
 } from "./translations";
+import type { ArchivedTopic } from "./model";
 
 function storage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -11,6 +12,19 @@ function storage(initial: Record<string, string> = {}) {
 afterEach(() => { vi.useRealTimers(); });
 
 describe("browser translations", () => {
+  it("gates the exact-text lookup on the current bilingual preference", () => {
+    const topic: ArchivedTopic = {
+      id: "archive-1", archived: true, date: "2026-11-28", url: "https://example.org/story", title: "Neural networks",
+      sourceIds: ["hackernews"], velocityScore: 65, heatIndex: 61, gapScore: 0, gapType: null, gapReason: "",
+    };
+    const stored = new Map([[topic.title, "神经网络"]]);
+    const lookup = cachedTopicLookup(stored, true);
+    expect(lookup(topic)).toEqual({ titleZh: "神经网络" });
+    expect(lookup({ ...topic, id: "archived-copy" })).toEqual({ titleZh: "神经网络" });
+    expect(lookup({ ...topic, title: "Distributed systems" })).toBeUndefined();
+    expect(cachedTopicLookup(stored, false)(topic)).toBeUndefined();
+  });
+
   it("defaults to bilingual and preserves an explicit original-only preference", () => {
     expect(readBilingualPreference(storage())).toBe(true);
     expect(readBilingualPreference(storage({ [bilingualKey]: "false" }))).toBe(false);

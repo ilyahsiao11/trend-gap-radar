@@ -1,5 +1,6 @@
 import { sources } from "../../config/sources";
 import type { GapType, SourceId } from "../types";
+import type { TopicTranslationLookup } from "../translation-shared";
 import type { LibraryEntry, WritingStatus } from "./library";
 import { matchesSearchTerms, searchTerms } from "./literal-match";
 
@@ -34,6 +35,7 @@ export function librarySourceOptions(entries: readonly LibraryEntry[]) {
 
 export function filterLibrary(
   entries: readonly LibraryEntry[], type: GapType | "all", filter: LibraryFilter, query = "", editingId?: string,
+  lookupTranslation?: TopicTranslationLookup,
 ) {
   const terms = searchTerms(query);
   return entries.filter(({ topic, note, status }) => {
@@ -42,6 +44,8 @@ export function filterLibrary(
     // Saving each keystroke must keep the editor mounted until the user leaves it.
     if (topic.id === editingId) return true;
     if (filter === "withNotes" && !hasLibraryNote(note)) return false;
-    return !terms.length || matchesSearchTerms([topic.title, topic.gapReason, note], terms);
+    if (!terms.length) return true;
+    const translation = lookupTranslation?.(topic);
+    return matchesSearchTerms([topic.title, topic.gapReason, note, translation?.titleZh ?? "", translation?.summaryZh ?? ""], terms);
   });
 }

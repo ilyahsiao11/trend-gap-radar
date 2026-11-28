@@ -165,6 +165,11 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   font-size: 13px; line-height: 1.47; overflow-wrap: anywhere; font-weight: 520;
 }
+.feed-top-title:has(.bilingual-original) { display: block; }
+.feed-top-title > .bilingual-translation, .feed-top-title > .bilingual-original {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.feed-top-title > .bilingual-original { -webkit-line-clamp: 1; }
 .feed-top-list button:hover .feed-top-title { text-decoration: underline; text-underline-offset: 2px; }
 .feed-top-meta {
   display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 4px;

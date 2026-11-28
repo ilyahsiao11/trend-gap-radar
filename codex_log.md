@@ -1138,3 +1138,25 @@
     - Scatter plot native browser `title` tooltip removed (`aria-label` preserved) — hovering any dot renders the custom topic card completely unobstructed; heatmap differential explanation moved cleanly below the table.
     - Detail Drawer on-demand `AI 深度拆解` (`POST /api/ai/brief`) & Daily Digest `主编导语` (`POST /api/ai/digest-intro`) render cleanly on desktop & 390px mobile, backed by OpenAI → DeepSeek failover & disk cache, with 1-click Markdown copy / append to notes / briefing integration.
 - **Git Commit**: Committing Round 48 and restarting local preview server before dispatching Round 49.
+
+---
+
+## Round 49: Complete Bilingual Parity (Right-Rail Top 5 + Topic Vault) & Search Across Chinese Translations
+
+- **Dispatched At**: 2026-11-28 10:52 CST
+- **Queued Message ID**: `01a22011-8f3b-7223-bd16-7914fe070b3e`
+- **Baseline Rollout Lines**: 16782
+- **Directive Summary** (dispatched in Chinese):
+  1. Extend bilingual EN+ZH titles to right-rail `当前热点 Top 5` and `选题库` saved cards (reusing cached translations, gracefully reverting to original when `双语对照` is off).
+  2. Support searching Chinese keywords against cached Chinese translations (`titleZh`/`summaryZh`) across `精选`, `飙升榜`, and `选题库` with `<mark>` highlighting when `双语对照` is enabled.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 49 Verification & Visual Review
+- **Completed At**: 2026-11-28 11:00 CST (Rollout line 17065, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (59/59 files, **1,354/1,354 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round49-qa/desktop-light-top5.png` and `mobile-light-library.png`:
+    - Right-rail `当前热点 Top 5` and `选题库` display bilingual EN+ZH titles with zero redundant API calls when cached, cleanly reverting when `双语对照` is toggled off.
+    - Chinese keyword search matches & highlights across cached Chinese translations (`titleZh` & `summaryZh`) in `精选`, `飙升榜`, and `选题库`.
+- **Git Commit**: Committing Round 49 and restarting local preview server before dispatching Milestone Round 50.

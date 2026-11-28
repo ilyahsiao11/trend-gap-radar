@@ -2,6 +2,7 @@ import type { SourceId, TopicCluster } from "../types";
 import { summarizeTopic } from "../engine/summary";
 import { buildDigest, digestTopic, mergeDailyDigests, rankGaps, renderDigest, type DailyDigest, type DigestTopic } from "../engine/reports";
 import { HIGH_GAP_SCORE } from "../engine/gaps";
+import type { TopicTranslationLookup } from "../translation-shared";
 import { isGoldenTopic } from "./opportunity";
 import { categoryLabels } from "./model";
 import { matchesSearchTerms, normalizeSearchText, searchTerms } from "./literal-match";
@@ -105,7 +106,9 @@ export function projectTopics(topics: TopicCluster[], sources: SourceId[], now: 
     .sort(compareDefaultRank);
 }
 
-export function filterTopics(topics: TopicCluster[], mode: QuickFilter, query: string, keyword: string) {
+export function filterTopics(
+  topics: TopicCluster[], mode: QuickFilter, query: string, keyword: string, lookupTranslation?: TopicTranslationLookup,
+) {
   const terms = searchTerms(query);
   const selectedTerm = normalizeSearchText(keyword);
   return topics.filter(topic => {
@@ -114,9 +117,11 @@ export function filterTopics(topics: TopicCluster[], mode: QuickFilter, query: s
     if ((mode === "overseas" || mode === "cn") && !items.some(item => item.region === mode)) return false;
     if (selectedTerm && !topic.keywords.includes(selectedTerm)) return false;
     if (!terms.length) return true;
+    const translation = lookupTranslation?.(topic);
     return matchesSearchTerms([
       topic.title, topic.gapReason, topic.category, categoryLabels[topic.category] ?? "", ...topic.keywords,
       ...items.flatMap(item => [item.title, item.description, ...item.tags]),
+      translation?.titleZh ?? "", translation?.summaryZh ?? "",
     ], terms);
   });
 }
