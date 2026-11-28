@@ -7,6 +7,7 @@ import { shortcutViews } from "@/lib/client/shortcuts";
 import { matchesSourcePreset, sourcesForPreset, toggleSoloSource } from "@/lib/client/source-presets";
 import { tabLink } from "@/lib/client/tabs";
 import { readTheme, THEME_KEY, type Theme } from "@/lib/client/theme";
+import { useBilingualPreference } from "@/lib/client/translations";
 import type { RadarSnapshot } from "@/lib/radar";
 import type { SourceId } from "@/lib/types";
 
@@ -50,6 +51,7 @@ export function Navigation(props: NavProps) {
   const { data, busy, cache, local, syncError, enabled, savedCount, view, onToggle, onView, onRefresh } = props;
   const sourceSelection = `${enabled.length}/${sourceList.length}`;
   const hasSourceSubset = enabled.length < sourceList.length;
+  const bilingual = useBilingualPreference();
   const [theme, setTheme] = useState<Theme>("system");
   const [open, setOpen] = useState(false);
   const [activeTip, setActiveTip] = useState("");
@@ -154,6 +156,10 @@ export function Navigation(props: NavProps) {
       })}
     </section>
     </div>
+    {bilingual.setEnabled && <button type="button" role="switch" className="bilingual-control"
+      aria-checked={bilingual.enabled} onClick={() => bilingual.setEnabled?.(!bilingual.enabled)}>
+      双语对照<span className="auto-track" aria-hidden="true" />
+    </button>}
     <div className="theme-footer"><div className="theme-switch" role="group" aria-label="外观">
       {modes.map(({id,label,Icon})=><button key={id} data-mode={id} aria-pressed={id===theme} title={label} onClick={()=>changeTheme(id)}><Icon size={14}/>{id==="system"?"系统":label}</button>)}
     </div>

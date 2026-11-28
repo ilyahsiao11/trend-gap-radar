@@ -11,7 +11,10 @@ import { sources } from "@/config/sources";
 import { gapTypes } from "@/lib/client/gap-distribution";
 import { statusLabels, type LibraryEntry } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
+import { useBilingualTranslations } from "@/lib/client/translations";
+import { needsZhTranslation, topicTranslationItem, type Translation } from "@/lib/translation-shared";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
+import { BilingualText } from "./bilingual-text";
 import { GapBadge, ResonanceBadge, Score, TopicSources } from "./feed";
 import { CopyTopic } from "./copy-topic";
 import { GapDistribution } from "./charts/distribution";
@@ -34,8 +37,9 @@ interface DigestProps {
   onGapChange: (type: GapType | null) => void;
 }
 
-function DigestCard({ entry, topic, lead = false, saved, onOpen, onSave }: {
+function DigestCard({ entry, topic, lead = false, saved, onOpen, onSave, summary, translation }: {
   entry: DigestTopic; topic: IdeaTopic; lead?: boolean; saved?: LibraryEntry;
+  summary?: string; translation?: Translation;
   onOpen: (topic: IdeaTopic) => void;
 } & Pick<DigestProps, "onSave">) {
   const resonance = entry.snapshot?.topic.resonance;
@@ -48,7 +52,10 @@ function DigestCard({ entry, topic, lead = false, saved, onOpen, onSave }: {
     }}>
     <button type="button" className={lead ? "digest-lead" : "digest-pick"} data-reader-trigger onClick={() => onOpen(topic)}>
       {lead && <span className="digest-lead-label"><TrendingUp size={16} aria-hidden="true" />当日头号趋势</span>}
-      <strong>{entry.title}</strong>
+      <strong><BilingualText original={entry.title} translation={translation?.titleZh} /></strong>
+      {summary && needsZhTranslation(summary) && <span className="bilingual-summary bilingual-summary-compact">
+        <BilingualText original={summary} translation={translation?.summaryZh} />
+      </span>}
       {!lead && <span className="digest-pitch">{entry.gapReason}</span>}
     </button>
     <footer className="digest-entry-footer">
@@ -101,7 +108,22 @@ function DigestDay({ report, filtered, subscription, savedById, onOpen, onSave, 
     }
   }
 
-  const top = report.topTrend;
+  function readingEntry(entry: DigestTopic, group?: GapType) {
+    const topic = digestDetailTopic(report, entry, group);
+    // A lead and a gap pick may have the same topic ID but come from different observations.
+    const input = { ...topicTranslationItem(topic), id: `digest:${group ?? "lead"}:${entry.id}` };
+    return { entry, topic, input };
+  }
+  const top = report.topTrend && readingEntry(report.topTrend);
+  const groups = visibleTypes.map(type => ({
+    type,
+    expanded: !collapsed.includes(type),
+    cards: report.topGaps[type].map(entry => readingEntry(entry, type)),
+  }));
+  const translations = useBilingualTranslations([
+    ...(top ? [top.input] : []),
+    ...groups.flatMap(group => group.expanded ? group.cards.map(card => card.input) : []),
+  ]);
   function openCard(topic: IdeaTopic) {
     const expandedGroups = visibleTypes.filter(type => !collapsed.includes(type));
     onOpen(topic, digestReadingSequence(report, expandedGroups, topic));
@@ -145,7 +167,8 @@ function DigestDay({ report, filtered, subscription, savedById, onOpen, onSave, 
           }} />
       </div>
       {top ? (
-        <DigestCard entry={top} topic={digestDetailTopic(report, top)} lead saved={savedById.get(top.id)}
+        <DigestCard entry={top.entry} topic={top.topic} lead saved={savedById.get(top.entry.id)}
+          summary={top.input.summary} translation={translations[top.input.id]}
           onOpen={openCard} onSave={onSave} />
       ) : <p className="digest-unavailable">当前信源下没有当日头号趋势。</p>}
       {!top && !overview.gaps && filtered && <button className="digest-reset" onClick={onReset}>重置筛选</button>}
@@ -156,20 +179,19 @@ function DigestDay({ report, filtered, subscription, savedById, onOpen, onSave, 
           onClick={() => setCollapsed(groupAction.nextCollapsed)}>{groupAction.label}</button>}
       </div>
       <div className="digest-groups">
-        {visibleTypes.map(type => {
-          const entries = report.topGaps[type];
-          const savedCount = countSavedDigestTopics(entries, savedById);
-          const expanded = !collapsed.includes(type);
+        {groups.map(({ type, expanded, cards }) => {
+          const savedCount = countSavedDigestTopics(report.topGaps[type], savedById);
           const panelId = `digest-group-${type}`;
           return <section key={type} className="digest-group" aria-label={gapLabels[type]}>
             <h3><button type="button" className="digest-group-toggle" aria-expanded={expanded} aria-controls={panelId}
               onClick={() => setCollapsed(current => current.includes(type) ? current.filter(gap => gap !== type) : [...current, type])}>
-              <GapBadge type={type} /><span className="digest-group-count">{entries.length} 条{savedCount > 0 && ` · ${savedCount} 条已收藏`}</span>
+              <GapBadge type={type} /><span className="digest-group-count">{cards.length} 条{savedCount > 0 && ` · ${savedCount} 条已收藏`}</span>
               <ChevronRight size={14} aria-hidden="true" />
             </button></h3>
             <div id={panelId} hidden={!expanded}>
-              {entries.length ? entries.map(entry => (
-                <DigestCard key={entry.id} entry={entry} topic={digestDetailTopic(report, entry, type)} saved={savedById.get(entry.id)}
+              {cards.length ? cards.map(({ entry, topic, input }) => (
+                <DigestCard key={entry.id} entry={entry} topic={topic} saved={savedById.get(entry.id)}
+                  summary={input.summary} translation={translations[input.id]}
                   onOpen={openCard} onSave={onSave} />
               )) : <p className="digest-group-empty">当日暂无此类选题。</p>}
             </div>

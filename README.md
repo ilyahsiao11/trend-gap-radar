@@ -1,6 +1,6 @@
 # TrendGap Radar
 
-给内容创作者的跨平台选题雷达。它从十六个平台抓取热门讨论与资讯，用本地双语规则识别热点、跨平台共振和内容缺口。整个分析链路消耗 **0 个模型 Token**。Reddit 可选用官方 OAuth，其他信源通过公开 API 或 RSS 接入。
+给内容创作者的跨平台选题雷达。它从十六个平台抓取热门讨论与资讯，用本地双语规则识别热点、跨平台共振和内容缺口。聚类和评分消耗 **0 个模型 Token**，英文帖子可通过可选模型或免费翻译服务生成中文对照。Reddit 可选用官方 OAuth。
 
 ## 从发现到发布
 
@@ -13,6 +13,7 @@
 
 - **关注词雷达**保存在当前浏览器，最多 12 个词。点击关注词查看命中话题，或开启「仅看命中关注词」。精选标题和摘要会高亮匹配词。
 - **客户端 SWR 快照**让复访者先读上次成功同步的内容，再在后台更新。默认关闭的自动刷新开关可按 15 分钟间隔同步，页面重新可见且更新到期时立即补刷。
+- **双语对照**默认开启。精选、飙升榜、缺口日报和详情抽屉先显示英文原文，中文译文就绪后补上。侧栏的「双语对照」开关可切至仅原文，偏好保存在当前浏览器。
 - **增量追踪**在首访建立基线。复访取得新快照时，首次出现的话题标「新」，流速较上次升高至少 5 分标「↑ +N」。点击「新上榜」可集中查看新增话题。
 - **创作状态**在四页同步。精选和飙升榜可记住「隐藏已发布」偏好。选题库存于浏览器的 `localStorage`，可用 JSON 备份恢复收藏、状态、备注和关注词。导入按话题 ID 和词项合并，保留较新的状态并补齐空白备注。空库可直接浏览黄金选题或导入备份。
 - **分享当前视图**可在精选或飙升榜的筛选摘要中点「复制链接」。例如 `/?source=douyin` 只看抖音热榜，`/?tab=ranking&source=bilibili` 打开 B 站飙升榜，`/?filter=golden&q=ai` 打开含 AI 的黄金选题，`/?watch=Codex` 按指定关注词筛选，`/?tab=digest&gap=tutorial` 打开教程日报。「仅看命中关注词」和「隐藏已发布」使用接收者本地的词库和收藏。选题库链接也支持 `q` 和 `gap`。
@@ -37,6 +38,25 @@ Hacker News 最多取 40 条首页热门和 25 条 Ask HN。Lobsters 合并公�
 | `/api/radar` | 返回话题、信源健康状态、热力图、飙升词和日报。正常快照缓存 15 分钟，`?refresh=1` 手动重抓。 |
 | `/api/rss` | 标准 RSS 2.0 订阅流，复用雷达快照。默认 `mode=gaps` 收录高分缺口和黄金选题。`mode=all` 从匹配话题中按流速取前 30 条。 |
 | `/api/health` | 仅读取实例内存，返回 `status`、`configuredSources`、`cache.warm`、`cache.fetchedAt`。首次抓取前缓存时间为 `null`。 |
+
+`/api/health` 的 `ai` 字段只报告 OpenAI 和 DeepSeek 密钥是否已配置。站内 `POST /api/translate` 接收最多 24 条带标识的标题或简述，返回已翻译的字段及本次使用的通道。
+
+### 双语翻译配置
+
+在本地 `.env.local` 或 Vercel 项目环境变量中设置服务端密钥，可只配置其中一个通道。
+
+```dotenv
+OPENAI_API_KEY=
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=gpt-4o-mini
+DEEPSEEK_API_KEY=
+DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
+DEEPSEEK_MODEL=deepseek-chat
+```
+
+两项 `BASE_URL` 与 `MODEL` 均可省略，默认值见上。服务优先请求 OpenAI，遇限流、鉴权、额度耗尽、超时或无效响应时切到 DeepSeek。鉴权失败或额度耗尽的通道暂停请求 10 分钟。两者均未配置或不可用时，用 MyMemory 免费额度继续翻译。免费额度耗尽或服务不可用时，页面仍显示原文，已经缓存的译文继续可用。[OpenAI JSON 模式](https://developers.openai.com/api/docs/guides/structured-outputs#json-mode) · [DeepSeek JSON 模式](https://api-docs.deepseek.com/guides/json_mode/)
+
+只有与已抓取雷达内容精确匹配的文本才会使用已配置的模型。译文按规范化原文缓存于内存与 `.radar-data/translations.json`，自托管可通过 `RADAR_ARCHIVE_DIR` 指定数据目录。Vercel 使用实例临时目录，实例更换后可继续使用浏览器已有译文。
 
 ### Reddit 官方 OAuth
 

@@ -1092,3 +1092,26 @@
   - Live data confirmed **16 sources (8 overseas + 8 CN)** aggregating up to **455 raw items → 450 topics** (`Lobsters 35`, `HF Papers 30`, `Ars Technica 20`, `TechCrunch 20`, plus expanded limits on HN/Bilibili/Douyin/Zhihu/Juejin/Baidu/ITHome).
   - Visually inspected `/tmp/trendgap-round46-qa/desktop-short-light-sources-clear.png` and `desktop-dark-source-cache.png`: per-source stale fallback cleanly preserved 30 Douyin items during a timeout (`部分可用 · 请求超时，已保留上次缓存`), 16-source sidebar scrolls cleanly on 1440×600 and 390px mobile with 0px overflow & 0 console errors.
 - **Git Commit**: Committing Round 46 and restarting local preview server before dispatching Round 47 (OpenAI → DeepSeek failover LLM engine + full bilingual EN+ZH title & summary display).
+
+---
+
+## Round 47: OpenAI → DeepSeek Automatic Failover LLM Engine & Full-Site Bilingual EN+ZH Display (Title + Summary)
+
+- **Dispatched At**: 2026-11-28 10:29 CST
+- **Queued Message ID**: `01a21ffc-89f1-70f3-b748-5738245b0583`
+- **Baseline Rollout Lines**: 15932
+- **Directive Summary** (dispatched in Chinese):
+  1. Build server-side dual-LLM automatic failover module (`src/lib/llm.ts`): OpenAI primary (`OPENAI_API_KEY`, default `gpt-4o-mini`) → automatic failover to DeepSeek (`DEEPSEEK_API_KEY`, default `deepseek-chat`) on 429/402/insufficient_quota/401/5xx/timeout with 10m cooldown on exhausted primary; expose redacted boolean status in `/api/health`.
+  2. Build cached batch translation engine (`src/lib/translate.ts` + `POST /api/translate`): skips Chinese/URLs, persists translations in memory + `.radar-data/translations.json` (or `tmpdir()` on Vercel), batches up to 20 items per LLM call, and gracefully falls back to free MyMemory API when no LLM key is configured.
+  3. Render bilingual EN+ZH titles & summaries across `精选`, `飙升榜`, `缺口日报`, and `详情抽屉` with a persisted `双语对照` toggle (default ON, zero hydration warnings, progressive non-blocking fetch).
+  4. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 47 Verification & Visual Review
+- **Completed At**: 2026-11-28 10:40 CST (Rollout line 16411, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (53/53 files, **1,280/1,280 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build, loading `.env.local` securely on server side only).
+  - Visually inspected `/tmp/trendgap-round47-qa/desktop-light-feed.png` and `mobile-light-detail.png`:
+    - Bilingual EN+ZH titles & summaries render with crystal-clear visual hierarchy across `精选`, `飙升榜`, `缺口日报`, and `详情抽屉`, paired with the persisted `双语对照` toggle in the left sidebar.
+    - OpenAI → DeepSeek → MyMemory automatic failover with 10-min cooldown & persistent translation cache verified.
+- **Git Commit**: Committing Round 47, restarting local preview server (with live OpenAI & DeepSeek keys in gitignored `.env.local`), and dispatching Round 48.

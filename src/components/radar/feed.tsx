@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import {
   ArrowDown, ArrowDownRight, ArrowRight, ArrowUp, ArrowUpDown, ArrowUpRight, BookOpen, Bookmark, Check,
   ChevronDown, Flame, GitCompareArrows, Layers, Lightbulb,
@@ -15,6 +15,9 @@ import { saveButtonLabel, statusLabels, type SavedStatuses, type WritingStatus }
 import { categoryLabels, discussionLabel, discussionUrl, gapLabels, isArchived, itemDescription, trendLabels, type IdeaTopic } from "@/lib/client/model";
 import { splitHighlights, type HighlightTerms } from "@/lib/client/highlight";
 import { formatMagnitude, interactionCount, topicInteractions } from "@/lib/client/interactions";
+import { useBilingualTranslations } from "@/lib/client/translations";
+import { needsZhTranslation, topicTranslationItem, type Translation } from "@/lib/translation-shared";
+import { BilingualText } from "./bilingual-text";
 import { CopyTopic } from "./copy-topic";
 import { DiscussionLink } from "./discussion-link";
 import "./feed.css";
@@ -179,15 +182,18 @@ function CardInteractions({ topic }: { topic: TopicCluster }) {
   </>;
 }
 
-function TopicCard({ topic, delta, status, highlights, onOpen, onSave, cursorRef }: {
+function TopicCard({ topic, delta, status, highlights, onOpen, onSave, cursorRef, description, translation }: {
   topic: TopicCluster; status?: WritingStatus; highlights: HighlightTerms; onOpen: TopicAction; onSave: TopicAction;
   delta?: TopicDelta;
   cursorRef?: RefObject<HTMLButtonElement | null>;
+  description?: string;
+  translation?: Translation;
 }) {
   const primary = topic.primaryItem;
   const saveLabel = saveButtonLabel(status);
   const saveAction = status ? `已收藏 · ${statusLabels[status]}，从选题库移除` : "收藏到选题库";
-  const summary = compactSummary(primary);
+  const summary = translation?.summaryZh && description ? description : compactSummary(primary);
+  const highlight = (value: string) => <HighlightedText text={value} terms={highlights} />;
   function openFromSurface(event: MouseEvent<HTMLElement>) {
     if ((event.target as Element).closest("button, a, details") || window.getSelection()?.toString()) return;
     onOpen(topic);
@@ -201,8 +207,9 @@ function TopicCard({ topic, delta, status, highlights, onOpen, onSave, cursorRef
       <span className="feed-domain">{categoryLabels[topic.category] ?? topic.category}</span>
     </div>
     <h2 className="feed-title"><button className="feed-open-topic" ref={cursorRef} type="button" aria-current={cursorRef ? true : undefined}
-      onClick={() => onOpen(topic)}><HighlightedText text={topic.title} terms={highlights} /></button></h2>
-    {summary && <p className="feed-summary"><HighlightedText text={summary} terms={highlights} /></p>}
+      onClick={() => onOpen(topic)}><BilingualText original={topic.title} translation={translation?.titleZh} highlight={highlight} /></button></h2>
+    {summary && <p className="feed-summary"><BilingualText original={summary}
+      translation={translation?.summaryZh} highlight={highlight} /></p>}
     {topic.gapType && <div className="feed-opportunity" data-priority={topic.gapScore >= 80 ? "high" : undefined}>
       <div className="feed-opportunity-head"><Lightbulb size={14} aria-hidden="true" />
         <strong>选题切入点</strong><GapBadge type={topic.gapType} />
@@ -250,13 +257,46 @@ function useCursorPage(topics: TopicCluster[], cursor: CursorProps["cursor"], su
   return { limit, cursorRef, showMore: () => setLimit(size => size + pageSize) };
 }
 
+function useVisibleListTranslations(topics: TopicCluster[], limit: number) {
+  const list = useRef<HTMLDivElement>(null);
+  const [nearby, setNearby] = useState<ReadonlySet<string>>(() => new Set());
+  const entries = useMemo(() => topics.slice(0, limit).map(topic => ({ topic, input: topicTranslationItem(topic) })), [topics, limit]);
+  const items = useMemo(() => entries.filter(({ topic }) => nearby.has(topic.id)).map(({ input }) => input), [entries, nearby]);
+  const translations = useBilingualTranslations(items);
+
+  useEffect(() => {
+    function remember(ids: readonly string[]) {
+      setNearby(current => ids.some(id => !current.has(id)) ? new Set([...current, ...ids]) : current);
+    }
+    if (typeof IntersectionObserver !== "function") {
+      remember(entries.map(({ topic }) => topic.id));
+      return;
+    }
+    const observer = new IntersectionObserver(changes => {
+      const ids = changes.flatMap(({ isIntersecting, target }) => {
+        const id = target.getAttribute("data-topic-id");
+        if (!isIntersecting || id === null) return [];
+        observer.unobserve(target);
+        return [id];
+      });
+      if (ids.length) remember(ids);
+    }, { rootMargin: "400px 0px" });
+    for (const element of list.current?.querySelectorAll("[data-topic-id]") ?? []) observer.observe(element);
+    return () => observer.disconnect();
+  }, [entries]);
+
+  return { list, entries, translations };
+}
+
 export function Feed({ topics, deltas, savedStatuses, highlights, onOpen, onSave, cursor, suspendCursorFocus = false }: TopicList & CursorProps & {
   deltas: TopicDeltas; savedStatuses: SavedStatuses; highlights: HighlightTerms; onSave: TopicAction;
 }) {
   const { limit, cursorRef, showMore } = useCursorPage(topics, cursor, suspendCursorFocus);
-  return <div className="feed-stream">
-    {topics.slice(0, limit).map(topic => <TopicCard key={topic.id} topic={topic} delta={deltas.get(topic.id)} status={savedStatuses.get(topic.id)}
-      highlights={highlights} onOpen={onOpen} onSave={onSave} cursorRef={topic.id === cursor?.id ? cursorRef : undefined} />)}
+  const { list, entries, translations } = useVisibleListTranslations(topics, limit);
+  return <div className="feed-stream" ref={list}>
+    {entries.map(({ topic, input }) => <TopicCard key={topic.id} topic={topic} delta={deltas.get(topic.id)} status={savedStatuses.get(topic.id)}
+      highlights={highlights} onOpen={onOpen} onSave={onSave} cursorRef={topic.id === cursor?.id ? cursorRef : undefined}
+      description={input.summary} translation={translations[input.id]} />)}
     <More remaining={topics.length - limit} onClick={showMore} />
   </div>;
 }
@@ -282,7 +322,8 @@ export function Ranking({ topics, deltas, savedStatuses, highlights, onOpen, cur
   deltas: TopicDeltas; savedStatuses: SavedStatuses; highlights: HighlightTerms;
 }) {
   const { limit, cursorRef, showMore } = useCursorPage(topics, cursor, suspendCursorFocus);
-  return <div className="feed-ranking">
+  const { list, entries, translations } = useVisibleListTranslations(topics, limit);
+  return <div className="feed-ranking" ref={list}>
     <div role="table" aria-label="飙升榜">
       <div className="feed-rank-columns feed-rank-head" role="row">
         <span role="columnheader" className="feed-rank-heading-label">排名</span>
@@ -292,11 +333,14 @@ export function Ranking({ topics, deltas, savedStatuses, highlights, onOpen, cur
         <SortHeading column="heat" sort={sort} onSort={onSort} />
         <SortHeading column="velocity" sort={sort} onSort={onSort} />
       </div>
-      {topics.slice(0, limit).map((topic, index) => {
+      {entries.map(({ topic, input }, index) => {
         const TrendIcon = topic.trendStatus === "cooling" ? ArrowDownRight : topic.trendStatus === "steady" ? Minus : ArrowUpRight;
         const current = topic.id === cursor?.id;
         const delta = deltas.get(topic.id);
         const status = savedStatuses.get(topic.id);
+        const translation = translations[input.id];
+        const summary = input.summary;
+        const highlight = (value: string) => <HighlightedText text={value} terms={highlights} />;
         return <div key={topic.id} role="row" className="feed-rank-columns feed-rank-row"
           data-topic-id={topic.id} data-cursor={current || undefined} onClick={event => {
             event.currentTarget.querySelector("button")?.focus({ preventScroll: true });
@@ -305,9 +349,12 @@ export function Ranking({ topics, deltas, savedStatuses, highlights, onOpen, cur
           <span role="cell" className="feed-rank-num">{index + 1}</span>
           <span role="cell" className="feed-rank-title">
             <button type="button" className="feed-rank-open" ref={current ? cursorRef : undefined} aria-current={current || undefined}>
-              {delta?.kind === "new" && <NewBadge />}<HighlightedText text={topic.title} terms={highlights} />
-              {status && <> <WritingStatusBadge status={status} /></>}
+              <BilingualText original={topic.title} translation={translation?.titleZh} highlight={highlight}
+                before={delta?.kind === "new" && <NewBadge />} after={status && <> <WritingStatusBadge status={status} /></>} />
             </button>
+            {summary && needsZhTranslation(summary) && <span className="bilingual-summary bilingual-summary-compact feed-rank-summary">
+              <BilingualText original={summary} translation={translation?.summaryZh} highlight={highlight} />
+            </span>}
             {(topic.gapType || topic.resonance) && <span className="feed-rank-badges">
               {topic.gapType && <GapBadge type={topic.gapType} />}
               {topic.resonance && <ResonanceBadge entity={topic.resonance.entity} />}

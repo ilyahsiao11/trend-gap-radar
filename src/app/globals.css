@@ -70,7 +70,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .auto-refresh:hover { background: var(--soft); color: var(--text); }
 .auto-track { display: flex; align-items: center; width: 19px; height: 11px; padding: 1px; border: 1px solid currentColor; border-radius: 9px; }
 .auto-track::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.auto-refresh[aria-checked="true"] .auto-track { justify-content: flex-end; color: var(--accent); background: var(--accent-soft); }
+:is(.auto-refresh, .bilingual-control)[aria-checked="true"] .auto-track { justify-content: flex-end; color: var(--accent); background: var(--accent-soft); }
 .cache-state { display: inline-flex; align-items: center; gap: 6px; }
 .cache-state::before { content:""; width: 5px; height: 5px; background: currentColor; border-radius: 50%; }
 .icon-control { justify-content:center; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--muted); }
@@ -113,6 +113,8 @@ body:has(dialog[open]) { overflow: hidden; }
 .source-row input:checked ~ .check-box { background:color-mix(in srgb, var(--source-color) 60%, var(--text)); color:var(--card); border-color:transparent; }
 .source-row[data-enabled="false"] .source-name { color:var(--muted); }
 .theme-footer { flex:none; display:flex; align-items:center; gap:6px; margin-top:4px; padding:16px 1px 0; border-top:1px solid var(--line); }
+.bilingual-control { flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:27px; margin-block-start:5px; padding:3px 6px; border-radius:4px; color:var(--muted); background:transparent; font-size:12px; }
+.bilingual-control:hover { background:var(--soft); color:var(--text); }
 .theme-switch { flex:1; padding:3px; border:1px solid var(--line); background:var(--bg); border-radius:7px; }
 .help-trigger { display:grid; place-items:center; width:28px; height:30px; background:transparent; border:0; border-radius:5px; color:var(--muted); }
 .help-trigger:hover { color:var(--text); background:var(--soft); }

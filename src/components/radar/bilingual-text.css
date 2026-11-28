@@ -1,0 +1,38 @@
+.bilingual-translation, .bilingual-original {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bilingual-translation { color: var(--text); }
+.bilingual-original {
+  margin-block-start: .23em;
+  color: var(--muted);
+  font-size: .78em;
+  font-weight: 450;
+  letter-spacing: normal;
+  line-height: 1.48;
+}
+.feed-summary:has(.bilingual-original) { display: block; }
+.bilingual-summary {
+  display: block;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.bilingual-summary .bilingual-original { font-size: 12px; }
+.feed-summary > .bilingual-translation, .feed-summary > .bilingual-original,
+.bilingual-summary-compact, .bilingual-summary-compact > .bilingual-translation, .bilingual-summary-compact > .bilingual-original {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.bilingual-summary-compact:has(.bilingual-original) { display: block; }
+.feed-rank-summary { font-size: 12px; }
+.feed-rank-summary, .feed-rank-summary > .bilingual-translation, .feed-rank-summary > .bilingual-original {
+  -webkit-line-clamp: 1;
+}
+.idea-description:has(.bilingual-original) .bilingual-original { font-size: 13px; }

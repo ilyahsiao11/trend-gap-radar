@@ -7,8 +7,11 @@ import { statusLabels, writingStatuses, type WritingStatus } from "@/lib/client/
 import { discussionLabel, discussionUrl, gapLabels, isArchived, itemDescription, originalPostUrl, trendLabels, type IdeaTopic } from "@/lib/client/model";
 import { contentOutline } from "@/lib/client/outline";
 import { formatMagnitude, interactionCount, topicInteractions } from "@/lib/client/interactions";
+import { useBilingualTranslations } from "@/lib/client/translations";
+import { topicTranslationItem } from "@/lib/translation-shared";
 import type { GapType } from "@/lib/types";
 import { categoryLabels, GapBadge, SourceDots, SourceTimestamp, Sparkline } from "./feed";
+import { BilingualText } from "./bilingual-text";
 import { CopyTopic } from "./copy-topic";
 import { DiscussionLink } from "./discussion-link";
 import "./library.css";
@@ -68,7 +71,10 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
 
   const archived = isArchived(topic);
   const originalUrl = originalPostUrl(topic);
-  const description = archived ? "" : itemDescription(topic.primaryItem);
+  const input = topicTranslationItem(topic);
+  const translation = useBilingualTranslations([input])[input.id];
+  const description = translation?.summaryZh && input.summary
+    ? input.summary : archived ? "" : itemDescription(topic.primaryItem);
   const items = archived ? [] : [topic.primaryItem, ...topic.relatedItems];
   const { points, comments, heat } = topicInteractions(items);
   const saved = status !== undefined;
@@ -110,14 +116,14 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
         <div className="idea-byline"><SourceDots ids={topic.sourceIds} /><span>{topic.sourceIds.map(id => sources[id].name).join("、")}</span>
           {archived ? <time dateTime={topic.date}>{topic.date} 归档</time> : <SourceTimestamp item={topic.primaryItem} />}
         </div>
-        <h2 id="idea-detail-title" ref={title} tabIndex={-1}>{topic.title}</h2>
+        <h2 id="idea-detail-title" ref={title} tabIndex={-1}><BilingualText original={topic.title} translation={translation?.titleZh} /></h2>
         {((category && onCategory) || (type && onGap) || keywordChoices.length > 0) &&
           <div className="detail-chart-links" role="group" aria-label="筛选相关话题">
             {category && onCategory && <button onClick={() => onCategory(category)}>筛选领域 · {categoryLabels[category] ?? category}</button>}
             {type && onGap && <button onClick={() => onGap(type)}>筛选缺口 · {gapLabels[type]}</button>}
             {onKeyword && keywordChoices.map(term => <button key={term} onClick={() => onKeyword(term)}>#{term}</button>)}
           </div>}
-        {description && <p className="idea-description">{description}</p>}
+        {description && <p className="idea-description"><BilingualText original={description} translation={translation?.summaryZh} /></p>}
         <section className="idea-breakdown" aria-label="增速拆解">
           <h3>增速拆解</h3>
           <dl className="idea-metrics">
