@@ -1338,3 +1338,25 @@
     - `editorial-value.ts` scores 0–100 across 4 transparent dimensions (velocity 30 + gap 35 + cross-platform/info-gap 20 + signal quality 15) and caps `lowSignal` topics strictly within `watch` (<= 57), sinking velocity-100 giveaway/gossip posts to the bottom under `按创作价值`.
     - Detail Drawer renders a crisp 2x2「创作价值评估」breakdown card (`87 / 100 · 高优先`) on both desktop and 390px mobile with 0px horizontal overflow; `?sort=value` syncs and restores cleanly.
 - **Git Commit**: Committing Round 57 before dispatching Round 58 (8/15).
+
+---
+
+## Round 58 (15-Round Content & Semantic Sprint — 8/15): Low-Signal Quality Classifier 2.0 & Transparent Reason Badges
+
+- **Dispatched At**: 2026-11-30 02:11 CST
+- **Queued Message ID**: `01a22881-b7da-79b1-90bb-ac36077b040f`
+- **Baseline Rollout Lines**: 19519
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Upgrade `quality.ts` with clickbait & promo/affiliate patterns and structured `lowSignalReason` (`gossip` / `giveaway` / `clickbait` / `promo` / `fluff`) while maintaining strict false-positive protection for tech/AI/dev/finance/science/public-safety posts and backward compatibility with legacy snapshots.
+  2. Display subtle muted `低质 · <原因>` badges on flagged feed cards when `过滤低质` is OFF, and show exact matched category inside Detail Drawer's「创作价值评估 → 信号质量」cell.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome 4-group visual QA (`/tmp/trendgap-round58-qa/`).
+
+
+### Round 58 Verification & Visual Review (Sprint 8/15)
+- **Completed At**: 2026-11-30 02:19 CST (Rollout line 19901, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (68/68 files, **1,698/1,698 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round58-qa/desktop-light-badges.png` and `mobile-dark-detail.png`:
+    - `quality.ts` cleanly distinguishes all 5 categories (`娱乐八卦`, `抽奖营销`, `标题党`, `广告引流`, `灌水闲聊`) while protecting tech/AI/finance/science/public-safety posts (e.g. `震惊！Rust 异步内存泄漏排查实录` and `AI 提示词工程免费教程` remain untouched).
+    - Clickable muted `低质 · <原因>` pills appear when `过滤低质` is OFF, and Detail Drawer's「信号质量」cell explicitly names the matched rule.
+- **Git Commit**: Committing Round 58 before dispatching Round 59 (9/15).

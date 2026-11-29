@@ -234,6 +234,47 @@ it("shows the editorial value only when a score is supplied for the card, includ
     .toEqual(["价值 84", "价值 0"]);
 });
 
+describe("low-signal reasons in featured cards", () => {
+  function newTopic(title: string) {
+    return summarizeTopic("topic", [{
+      id: "post", title, source: "devto", region: "overseas", publishedAt: null,
+      url: "https://example.org/post", points: 0, comments: 0, description: "", tags: [],
+    }], 0);
+  }
+
+  function render(topic: TopicCluster, onHideLowSignal?: () => void) {
+    return renderToStaticMarkup(createElement(Feed, {
+      topics: [topic], deltas: new Map(), savedStatuses: new Map(), cursor: null,
+      highlights: highlightTerms("", "", null, []), onOpen: vi.fn(), onSave: vi.fn(), onHideLowSignal,
+    }));
+  }
+
+  it.each([
+    ["gossip", "娱乐八卦"], ["giveaway", "抽奖营销"], ["clickbait", "标题党"],
+    ["promo", "广告引流"], ["fluff", "灌水闲聊"],
+  ] as const)("shows %s with an accessible filtering action", (reason, label) => {
+    const topic: TopicCluster = { ...newTopic("本周帖子"), lowSignal: true, lowSignalReason: reason };
+    const html = render(topic, vi.fn());
+    expect(html).toContain(`class="feed-low-signal" type="button" data-reason="${reason}"`);
+    expect(html).toContain(`aria-label="低质 · ${label}，开启「过滤低质」"`);
+    expect(html).toContain('title="开启「过滤低质」，隐藏所有低质话题"');
+    expect(html).toContain(`>低质 · ${label}</button>`);
+  });
+
+  it("does not show the action for protected content or when the workspace has enabled filtering", () => {
+    expect(render(newTopic("震惊！Rust 异步内存泄漏排查实录"), vi.fn())).not.toContain('class="feed-low-signal"');
+    const flagged: TopicCluster = { ...newTopic("本周帖子"), lowSignal: true, lowSignalReason: "fluff" };
+    expect(render(flagged)).not.toContain('class="feed-low-signal"');
+  });
+
+  it("recovers a reason when a legacy flagged card still has evidence and labels unclassified flags generically", () => {
+    const flagged: TopicCluster = { ...newTopic("转发抽奖，抽一台新手机"), lowSignal: true, lowSignalReason: undefined };
+    const unknown: TopicCluster = { ...newTopic("本周帖子"), lowSignal: true, lowSignalReason: undefined };
+    expect(render(flagged, vi.fn())).toContain(">低质 · 抽奖营销</button>");
+    expect(render(unknown, vi.fn())).toContain(">低质</button>");
+  });
+});
+
 it("labels entity resonance on ranking rows independently of gap type or platform count", () => {
   const post: SourceItem = {
     id: "codex", title: "Codex", source: "devto", region: "overseas", publishedAt: null,

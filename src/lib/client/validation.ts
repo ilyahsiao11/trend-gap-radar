@@ -1,5 +1,6 @@
 import { sources } from "@/config/sources";
 import type { DigestEditorial, DigestTopic } from "../engine/reports";
+import { lowSignalReasonLabels } from "../engine/quality";
 import { httpUrl } from "../http-url";
 import type { SourceId, TopicCluster } from "../types";
 import { gapLabels, isArchived, type IdeaTopic } from "./model";
@@ -40,6 +41,8 @@ export function validTopic(topic: unknown): topic is IdeaTopic {
 
   if ("archived" in topic) return topic.archived === true && safeUrl(topic.url) && typeof topic.date === "string";
   if (topic.lowSignal !== undefined && topic.lowSignal !== true) return false;
+  if (topic.lowSignalReason !== undefined && (topic.lowSignal !== true || typeof topic.lowSignalReason !== "string"
+    || !Object.hasOwn(lowSignalReasonLabels, topic.lowSignalReason))) return false;
   const resonance = topic.resonance;
   if (resonance !== undefined && !(record(resonance) && typeof resonance.entity === "string"
     && Array.isArray(resonance.sourceGroups) && resonance.sourceGroups.every(group =>

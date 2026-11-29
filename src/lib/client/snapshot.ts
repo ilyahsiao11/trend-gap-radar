@@ -10,8 +10,7 @@ import { gapTypes } from "./gap-distribution";
 import { isSource, record, validCluster, validDigestEditorial, validDigestTopic } from "./validation";
 
 export const snapshotKey = "trendgap.radar.snapshot";
-const version = 6;
-const beforeQualityVersion = 5;
+const version = 7;
 // localStorage measures UTF-16 code units. Leave space for the user's saved briefs.
 const maxCharacters = 750_000;
 type SnapshotStorage = Pick<Storage, "getItem" | "setItem">;
@@ -80,13 +79,13 @@ export function readRadarSnapshot(storage?: SnapshotStorage): ClientRadarSnapsho
     const raw = (storage ?? window.localStorage).getItem(snapshotKey);
     if (!raw || raw.length > maxCharacters) return null;
     const value: unknown = JSON.parse(raw);
-    if (!record(value) || (value.version !== version && value.version !== beforeQualityVersion) || !record(value.data) || !validCore(value.data)
+    if (!record(value) || (value.version !== version && value.version !== 6 && value.version !== 5) || !record(value.data) || !validCore(value.data)
       || !cacheable(value.data) || !Array.isArray(value.days) || !value.days.length || !value.days.every(validDay)) return null;
     const days = value.days.map(day => restoreDigest(renderDigest(day.date, day.topTrend, day.topGaps, day.editorial)));
     const data = value.data;
     const topics = data.topics.map(topic => {
       const restored = restoreDevelopmentCategory(refreshStoredGap(topic));
-      return value.version === beforeQualityVersion ? restoreTopicQuality(restored) : restored;
+      return value.version === version ? restored : restoreTopicQuality(restored);
     });
     const recategorized = topics.some((topic, index) => topic.category !== data.topics[index].category);
     return { ...data, topics, surgingKeywords: recategorized ? buildKeywords(topics) : snapshotKeywords(data),

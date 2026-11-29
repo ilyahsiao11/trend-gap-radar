@@ -1,9 +1,9 @@
 import { sources } from "../../config/sources";
 import { formatMagnitude, topicInteractions } from "../client/interactions";
 import { gapLabels, isArchived, type IdeaTopic } from "../client/model";
-import type { SourceId } from "../types";
+import type { LowSignalReason, SourceId } from "../types";
 import { classifyInfoGap, type InfoGapKind } from "./info-gap";
-import { isLowSignalItem } from "./quality";
+import { classifyLowSignalItem, getLowSignalReason, lowSignalReasonLabels } from "./quality";
 
 export type EditorialRating = "high" | "medium" | "watch";
 
@@ -107,8 +107,11 @@ function reachDimension(topic: IdeaTopic, sourceCount: number, velocity: number,
   return dimension("reach", platformBonus + regionBonus + semanticBonus, basis.join("，") + "。");
 }
 
-function qualityDimension(topic: IdeaTopic, lowSignal: boolean) {
-  if (lowSignal) return dimension("quality", 0, "已标记为低质，触发总分扣减与评级上限。");
+function qualityDimension(topic: IdeaTopic, lowSignal: boolean, reason: LowSignalReason | undefined) {
+  if (lowSignal) {
+    const finding = reason ? `命中「${lowSignalReasonLabels[reason]}」低质规则` : "历史记录标记为低质";
+    return dimension("quality", 0, `${finding}，信号质量分归零，评级最高为「观察参考」。`);
+  }
   const specialist = topic.sourceIds.find(source => specialistSources.has(source));
   const basis = isArchived(topic) ? "归档标题通过低质初筛" : "通过低质规则检查";
   return specialist
@@ -117,14 +120,14 @@ function qualityDimension(topic: IdeaTopic, lowSignal: boolean) {
 }
 
 export function evaluateEditorialValue(topic: IdeaTopic): EditorialValue {
-  const lowSignal = isArchived(topic)
-    ? isLowSignalItem({ title: topic.title, description: "", tags: [] })
-    : topic.lowSignal === true;
+  const archived = isArchived(topic);
+  const reason = archived ? classifyLowSignalItem({ title: topic.title, description: "", tags: [] }) : getLowSignalReason(topic);
+  const lowSignal = reason !== undefined || (!archived && topic.lowSignal === true);
   const velocity = normalizedScore(topic.velocityScore);
   const gap = normalizedScore(topic.gapScore);
   const dimensions = [
     momentumDimension(topic, velocity), gapDimension(topic, gap),
-    reachDimension(topic, new Set(topic.sourceIds).size, velocity, gap, lowSignal), qualityDimension(topic, lowSignal),
+    reachDimension(topic, new Set(topic.sourceIds).size, velocity, gap, lowSignal), qualityDimension(topic, lowSignal, reason),
   ];
   const penalty = lowSignal ? lowSignalPenalty : 0;
   const subtotal = dimensions.reduce((sum, value) => sum + value.score, 0) - penalty;

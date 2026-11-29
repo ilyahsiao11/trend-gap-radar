@@ -4,6 +4,7 @@ export type SourceId = "hackernews" | "reddit" | "producthunt" | "devto" | "v2ex
   | "lobsters" | "huggingface" | "arstechnica" | "techcrunch";
 export type GapType = "tutorial" | "alternative" | "pain_point" | "deep_dive";
 export type TrendStatus = "surging" | "rising" | "steady" | "cooling";
+export type LowSignalReason = "gossip" | "giveaway" | "clickbait" | "promo" | "fluff";
 
 export interface SourceItem {
   id: string;
@@ -42,6 +43,7 @@ export interface TopicCluster {
   /** Platforms carrying the shared entity, grouped by independent event. */
   resonance?: { entity: string; sourceGroups: SourceId[][]; kind?: "semantic"; semanticReason?: string };
   lowSignal?: true;
+  lowSignalReason?: LowSignalReason;
   category: string;
   keywords: string[];
   velocityScore: number;

@@ -42,6 +42,24 @@ describe("editorial value in the drawer", () => {
     expect(html).toContain('data-rating="watch"');
     expect(html).toContain("· 观察参考");
     expect(html).toMatch(/低质内容扣 \d+ 分/u);
+    expect(html).toContain("命中「抽奖营销」低质规则，信号质量分归零，评级最高为「观察参考」。");
+  });
+
+  it.each([
+    ["震惊！99%的人都不知道", "标题党"],
+    ["扫码进群领资料", "广告引流"],
+    ["明星恋情曝光，狗仔晒红毯生图", "娱乐八卦"],
+    ["每日打卡，来留个脚印", "灌水闲聊"],
+  ])("derives the quality reason from an archived headline %s", (title, reason) => {
+    const html = renderDrawer(undefined, { ...topic, title });
+    expect(html).toContain(`命中「${reason}」低质规则`);
+    expect(html).toContain('data-rating="watch"');
+  });
+
+  it("keeps the quality dimension for a substantive technical headline with clickbait punctuation", () => {
+    const html = renderDrawer(undefined, { ...topic, title: "震惊！Rust 异步内存泄漏排查实录" });
+    expect(html).toContain("归档标题通过低质初筛");
+    expect(html).not.toContain("低质内容扣");
   });
 });
 

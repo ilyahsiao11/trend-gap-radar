@@ -30,21 +30,42 @@ function storage() {
 }
 
 describe("local SWR snapshot", () => {
-  it("backfills low signal markers from v5 and preserves them in v6", () => {
+  it.each([5, 6])("backfills low signal reasons from v%i and preserves them in v7", oldVersion => {
     const gossip = summarizeTopic("gossip", [{ ...source, title: "明星恋情曝光，狗仔晒红毯生图", description: "" }], now);
-    const { lowSignal: _, ...legacy } = gossip;
+    const { lowSignal: _, lowSignalReason: _reason, ...oldTopic } = gossip;
+    const legacy = oldVersion === 5 ? oldTopic : { ...oldTopic, lowSignal: true as const };
     const target = storage();
     expect(writeRadarSnapshot({ ...snapshot, topics: [legacy] }, target)).toBe(true);
     const raw = JSON.parse(target.getItem(snapshotKey)!);
-    raw.version = 5;
+    raw.version = oldVersion;
     target.setItem(snapshotKey, JSON.stringify(raw));
-    expect(parseRadarResponse({ ...snapshot, topics: [legacy] })?.topics[0].lowSignal).toBe(true);
+    const quality = { lowSignal: true, lowSignalReason: "gossip" };
+    expect(parseRadarResponse({ ...snapshot, topics: [legacy] })?.topics[0]).toMatchObject(quality);
     const restored = readRadarSnapshot(target)!;
-    expect(restored.topics[0].lowSignal).toBe(true);
+    expect(restored.topics[0]).toMatchObject(quality);
     expect(writeRadarSnapshot(restored, target)).toBe(true);
-    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(6);
-    expect(readRadarSnapshot(target)?.topics[0].lowSignal).toBe(true);
+    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(7);
+    expect(readRadarSnapshot(target)?.topics[0]).toMatchObject(quality);
     expect(parseRadarResponse({ ...snapshot, topics: [{ ...legacy, lowSignal: "true" }] })).toBeNull();
+  });
+
+  it("classifies new low signal categories in a v6 offline snapshot", () => {
+    const legacy = { ...topic, primaryItem: { ...source, title: "扫码进群领资料", description: "", tags: [] }, title: "扫码进群领资料" };
+    const target = storage();
+    expect(writeRadarSnapshot({ ...snapshot, topics: [legacy] }, target)).toBe(true);
+    const raw = JSON.parse(target.getItem(snapshotKey)!);
+    raw.version = 6;
+    target.setItem(snapshotKey, JSON.stringify(raw));
+    expect(readRadarSnapshot(target)?.topics[0]).toMatchObject({ lowSignal: true, lowSignalReason: "promo" });
+  });
+
+  it.each([null, [], "unknown", "constructor", "__proto__"])("rejects an invalid low signal reason %j", reason => {
+    const invalid = { ...topic, lowSignal: true, lowSignalReason: reason };
+    expect(parseRadarResponse({ ...snapshot, topics: [invalid] })).toBeNull();
+  });
+
+  it("rejects a reason without its low signal marker", () => {
+    expect(parseRadarResponse({ ...snapshot, topics: [{ ...topic, lowSignalReason: "fluff" }] })).toBeNull();
   });
 
   it("round-trips semantic evidence without persisting the instance's pending flag", () => {
@@ -181,7 +202,7 @@ describe("local SWR snapshot", () => {
     const target = storage();
     expect(parseRadarResponse(input)).toEqual(input);
     expect(writeRadarSnapshot(input, target)).toBe(true);
-    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(6);
+    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(7);
     expect(readRadarSnapshot(target)).toEqual(input);
   });
 

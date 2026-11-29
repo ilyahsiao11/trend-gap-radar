@@ -7,6 +7,7 @@ import {
   MessageSquare, Minus, ThumbsUp, TrendingUp, TriangleAlert,
 } from "lucide-react";
 import { isBoardSource, sources } from "@/config/sources";
+import { getLowSignalReason, lowSignalReasonLabels } from "@/lib/engine/quality";
 import type { SurgingKeyword } from "@/lib/engine/reports";
 import type { GapType, SourceId, SourceItem, TopicCluster } from "@/lib/types";
 import type { TopicDelta, TopicDeltas } from "@/lib/client/deltas";
@@ -200,11 +201,12 @@ function CardInteractions({ topic }: { topic: TopicCluster }) {
   </>;
 }
 
-function TopicCard({ topic, delta, status, highlights, focused, editorialValue, onOpen, onSave, cursorRef, description, translation }: {
+function TopicCard({ topic, delta, status, highlights, focused, editorialValue, onOpen, onSave, onHideLowSignal, cursorRef, description, translation }: {
   topic: TopicCluster; status?: WritingStatus; highlights: HighlightTerms; onOpen: TopicAction; onSave: TopicAction;
   delta?: TopicDelta;
   focused: boolean;
   editorialValue?: number;
+  onHideLowSignal?: () => void;
   cursorRef?: RefObject<HTMLButtonElement | null>;
   description?: string;
   translation?: Translation;
@@ -214,6 +216,8 @@ function TopicCard({ topic, delta, status, highlights, focused, editorialValue, 
   const saveAction = status ? `已收藏 · ${statusLabels[status]}，从选题库移除` : "收藏到选题库";
   const summary = translation?.summaryZh && description ? description : compactSummary(primary);
   const highlight = (value: string) => <HighlightedText text={value} terms={highlights} />;
+  const lowSignalReason = topic.lowSignal && onHideLowSignal ? getLowSignalReason(topic) : undefined;
+  const lowSignalLabel = lowSignalReason ? `低质 · ${lowSignalReasonLabels[lowSignalReason]}` : "低质";
   function openFromSurface(event: MouseEvent<HTMLElement>) {
     if ((event.target as Element).closest("button, a, details") || window.getSelection()?.toString()) return;
     onOpen(topic);
@@ -228,6 +232,9 @@ function TopicCard({ topic, delta, status, highlights, focused, editorialValue, 
         <span className="feed-domain">{categoryLabels[topic.category] ?? topic.category}</span>
         {editorialValue !== undefined && <span className="feed-value" title="规则评分，主攻赛道加分仅用于排序">价值 {editorialValue}</span>}
         {focused && <span className="feed-focus" title="符合主攻赛道">主攻</span>}
+        {topic.lowSignal && onHideLowSignal && <button className="feed-low-signal" type="button" data-reason={lowSignalReason}
+          title="开启「过滤低质」，隐藏所有低质话题" aria-label={`${lowSignalLabel}，开启「过滤低质」`}
+          onClick={onHideLowSignal}>{lowSignalLabel}</button>}
       </div>
     </div>
     <h2 className="feed-title"><button className="feed-open-topic" ref={cursorRef} type="button" aria-current={cursorRef ? true : undefined}
@@ -289,11 +296,12 @@ function useVisibleListTranslations(topics: TopicCluster[], limit: number) {
   return { list, entries, translations };
 }
 
-export function Feed({ topics, deltas, savedStatuses, highlights, focusTopicIds, editorialValues, onOpen, onSave, cursor,
+export function Feed({ topics, deltas, savedStatuses, highlights, focusTopicIds, editorialValues, onHideLowSignal, onOpen, onSave, cursor,
   suspendCursorFocus = false }: TopicList & CursorProps & {
   deltas: TopicDeltas; savedStatuses: SavedStatuses; highlights: HighlightTerms; onSave: TopicAction;
   focusTopicIds?: ReadonlySet<string>;
   editorialValues?: ReadonlyMap<string, number>;
+  onHideLowSignal?: () => void;
 }) {
   const { limit, cursorRef, showMore } = useCursorPage(topics, cursor, suspendCursorFocus);
   const { list, entries, translations } = useVisibleListTranslations(topics, limit);
@@ -301,7 +309,7 @@ export function Feed({ topics, deltas, savedStatuses, highlights, focusTopicIds,
     {entries.map(({ topic, input }) => <TopicCard key={topic.id} topic={topic} delta={deltas.get(topic.id)} status={savedStatuses.get(topic.id)}
       highlights={highlights} onOpen={onOpen} onSave={onSave} cursorRef={topic.id === cursor?.id ? cursorRef : undefined}
       focused={Boolean(!topic.lowSignal && focusTopicIds?.has(topic.id))} editorialValue={editorialValues?.get(topic.id)}
-      description={input.summary} translation={translations[input.id]} />)}
+      onHideLowSignal={onHideLowSignal} description={input.summary} translation={translations[input.id]} />)}
     <More remaining={topics.length - limit} onClick={showMore} />
   </div>;
 }

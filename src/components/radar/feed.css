@@ -75,10 +75,12 @@
 .feed-primary-source { gap: 5px; color: var(--text); font-weight: 600; }
 .feed-primary-source i { height: 7px; width: 7px; border-radius: 2px; flex: none; }
 .feed-meta-sep { color: var(--muted); }
-.feed-tags { display: inline-flex; align-items: center; gap: 5px; margin-inline-start: auto; }
-.feed-domain, .feed-focus, .feed-value { border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; line-height: 18px; font-size: 11px; }
+.feed-tags { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; min-width: 0; gap: 5px; margin-inline-start: auto; }
+.feed-domain, .feed-focus, .feed-value, .feed-low-signal { border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; line-height: 18px; font-size: 11px; }
 .feed-focus { background: var(--accent-soft); border-color: transparent; color: color-mix(in srgb, var(--accent) 65%, var(--text)); white-space: nowrap; }
 .feed-value { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.feed-low-signal { min-height: 24px; background: var(--soft); color: var(--muted); white-space: nowrap; }
+.feed-low-signal:hover { border-color: color-mix(in srgb, var(--line) 65%, var(--muted)); color: var(--text); }
 .feed-title {
   margin: 11px 0 5px;
   font-size: clamp(17px, 1.44vw, 22px);

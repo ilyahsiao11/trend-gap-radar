@@ -96,6 +96,10 @@ export function RadarWorkspace() {
     setHideLowSignal(enabled);
     writeHideLowSignal(enabled);
   }
+  function hideLowSignalFromCard() {
+    changeHideLowSignal(true);
+    document.getElementById("stream-quality-toggle")?.focus();
+  }
   const watch = useWatchwords();
   const mute = useMutewords();
   const [wordTab, setWordTab] = useState<"watch" | "mute">("watch");
@@ -540,7 +544,8 @@ export function RadarWorkspace() {
                 navigate("digest");
               }}>查看最近日报</a>}</section> :
             onFeed ? <Feed topics={orderedTopics} deltas={deltas} cursor={cursor} suspendCursorFocus={!!detail || railCursor} highlights={highlights}
-              focusTopicIds={focusTopicIds} editorialValues={editorialValues} savedStatuses={savedStatuses} onOpen={openListTopic} onSave={save}/> :
+              focusTopicIds={focusTopicIds} editorialValues={editorialValues} savedStatuses={savedStatuses} onOpen={openListTopic} onSave={save}
+              onHideLowSignal={hideLowSignal ? undefined : hideLowSignalFromCard}/> :
               <Ranking topics={orderedTopics} deltas={deltas} cursor={cursor} suspendCursorFocus={!!detail} highlights={highlights} savedStatuses={savedStatuses} sort={rankSort} onSort={changeRankSort} onOpen={openListTopic}/>}
         </div>
         {onFeed && <div className="right-column" data-expanded={railOpen}>

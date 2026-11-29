@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sources } from "../../config/sources";
 import { gapLabels, type ArchivedTopic, type IdeaTopic } from "../client/model";
-import type { GapType, SourceId, SourceItem, TopicCluster } from "../types";
+import type { GapType, LowSignalReason, SourceId, SourceItem, TopicCluster } from "../types";
 import { editorialRating, editorialRatingLabels, evaluateEditorialValue, type EditorialDimension } from "./editorial-value";
 
 function item(source: SourceId, counts: Partial<SourceItem> = {}): SourceItem {
@@ -114,8 +114,33 @@ describe("editorial value", () => {
     expect(result).toMatchObject({ rating: "watch", penalty: 25 });
     expect(result.score).toBeLessThan(58);
     expect(scoreDimension(noise, "quality").score).toBe(0);
+    expect(scoreDimension(noise, "quality").reason).toContain("历史记录标记为低质");
     expect(scoreDimension(noise, "reach").reason).not.toContain("海内外共振");
     expect(evaluateEditorialValue(topic({ lowSignal: true, velocityScore: 0, gapScore: 0, gapType: null })).score).toBe(0);
+  });
+
+  it.each([
+    ["gossip", "娱乐八卦", "明星恋情曝光，狗仔晒红毯生图"],
+    ["giveaway", "抽奖营销", "转发抽奖，抽一台新手机"],
+    ["clickbait", "标题党", "震惊！99%的人都不知道"],
+    ["promo", "广告引流", "扫码进群领资料"],
+    ["fluff", "灌水闲聊", "每日打卡，来留个脚印"],
+  ] satisfies [LowSignalReason, string, string][])("explains the stored or derived %s category", (reason, label, title) => {
+    const base = topic({ title, primaryItem: item("hackernews", { title }), velocityScore: 100, gapScore: 100 });
+    for (const entry of [base, { ...base, lowSignal: true as const }, { ...base, lowSignal: true as const, lowSignalReason: reason }]) {
+      const result = evaluateEditorialValue(entry);
+      expect(result).toMatchObject({ rating: "watch", penalty: 25 });
+      expect(result.score).toBeLessThan(58);
+      expect(scoreDimension(entry, "quality")).toMatchObject({
+        score: 0, reason: `命中「${label}」低质规则，信号质量分归零，评级最高为「观察参考」。`,
+      });
+    }
+  });
+
+  it.each(["震惊！Rust 异步内存泄漏排查实录", "AI 提示词工程免费教程"])("retains quality credit for %s", title => {
+    const entry = topic({ title, primaryItem: item("hackernews", { title }) });
+    expect(evaluateEditorialValue(entry).penalty).toBe(0);
+    expect(scoreDimension(entry, "quality").score).toBe(15);
   });
 
   it("degrades gracefully for an archived headline with no recorded interactions", () => {

@@ -67,7 +67,7 @@ export function Toolbar({ searchRef, chartFilters, enabled, total, shareState, w
       )}</span>
       {hidePublished !== undefined && <button type="button" className="featured-pill" aria-pressed={hidePublished}
         onClick={() => onHidePublished(!hidePublished)}>隐藏已发布</button>}
-      <button type="button" className="featured-pill" aria-pressed={hideLowSignal}
+      <button id="stream-quality-toggle" type="button" className="featured-pill" aria-pressed={hideLowSignal}
         onClick={() => onHideLowSignal(!hideLowSignal)}>过滤低质</button>
       {feed && <button type="button" className="featured-pill" aria-pressed={infoGap}
         onClick={() => onInfoGap(!infoGap)}>信息差</button>}

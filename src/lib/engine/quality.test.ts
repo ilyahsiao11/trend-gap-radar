@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SourceItem } from "../types";
-import { isLowSignalItem, isLowSignalTopic, restoreTopicQuality } from "./quality";
+import type { LowSignalReason, SourceItem } from "../types";
+import { classifyLowSignalItem, getLowSignalReason, isLowSignalItem, isLowSignalTopic, lowSignalReasonLabels, restoreTopicQuality } from "./quality";
 import { summarizeTopic } from "./summary";
 
 const now = Date.parse("2026-11-30T00:00:00Z");
@@ -11,6 +11,43 @@ function post(title: string, description = "", tags: string[] = []): SourceItem 
 }
 
 describe("low-signal content", () => {
+  it.each([
+    ["狗仔蹲守拍到新恋情，热搜爆", "gossip"],
+    ["Celebrity gossip: a new dating rumor", "gossip"],
+    ["震惊！粉丝互撕后，某偶像官宣分手", "gossip"],
+    ["震惊！转发抽奖，抽一台 iPhone 17", "giveaway"],
+    ["限时福利，三连＋关注领取抽奖资格", "giveaway"],
+    ["Retweet to enter our holiday giveaway", "giveaway"],
+    ["震惊！这是今年最离谱的一件事", "clickbait"],
+    ["不转不是自己人，速转！", "clickbait"],
+    ["９９％的人都不知道这个秘密", "clickbait"],
+    ["结局看哭了，看到最后一定会转给别人", "clickbait"],
+    ["一夜暴富的秘诀终于有人说出来了", "clickbait"],
+    ["震惊！用 AI 一夜暴富", "clickbait"],
+    ["One weird trick to get rich overnight with AI", "clickbait"],
+    ["You won't believe what happened next", "clickbait"],
+    ["You won’t believe what happened next", "clickbait"],
+    ["Doctors hate this one weird trick", "clickbait"],
+    ["One weird trick to change your life overnight", "clickbait"],
+    ["领券立减 50 元，今天下单更划算", "promo"],
+    ["震惊！扫码进群领资料，名额有限", "promo"],
+    ["扫码加群，立即领取独家资料包", "promo"],
+    ["薅羊毛攻略！闭眼入", "promo"],
+    ["限时免费领最新版资料包", "promo"],
+    ["Use this promo code for 70% off", "promo"],
+    ["Exclusive affiliate deal for this weekend", "promo"],
+    ["今天又摸鱼了，水一贴", "fluff"],
+    ["求安慰，随便说两句", "fluff"],
+    ["Just chatting: what's everybody up to?", "fluff"],
+    ["Daily check-in #25", "fluff"],
+  ] satisfies [string, LowSignalReason][])("explains %s as %s", (title, reason) => {
+    expect(classifyLowSignalItem(post(title))).toBe(reason);
+  });
+
+  it("uses the compact reason labels consistently", () => {
+    expect(lowSignalReasonLabels).toEqual({ gossip: "娱乐八卦", giveaway: "抽奖营销", clickbait: "标题党", promo: "广告引流", fluff: "灌水闲聊" });
+  });
+
   it.each([
     "狗仔蹲守拍到新恋情，迅速热搜爆",
     "网红互撕又来了，粉丝掐架",
@@ -30,8 +67,9 @@ describe("low-signal content", () => {
   });
 
   it("uses summary and tag evidence without treating any entertainment tag as sufficient on its own", () => {
-    expect(isLowSignalItem(post("进来看看！", "转发抽奖，送出新品两份"))).toBe(true);
-    expect(isLowSignalItem(post("无滤镜生图来了", "", ["娱乐八卦"]))).toBe(true);
+    expect(classifyLowSignalItem(post("进来看看！", "转发抽奖，送出新品两份"))).toBe("giveaway");
+    expect(classifyLowSignalItem(post("震惊！", "进群领资料，内部优惠"))).toBe("promo");
+    expect(classifyLowSignalItem(post("无滤镜生图来了", "", ["娱乐八卦"]))).toBe("gossip");
     expect(isLowSignalItem(post("一角灯光照亮舞台", "", ["综艺"]))).toBe(false);
     expect(isLowSignalItem(post("淡水粉丝怎么做才入味？"))).toBe(false);
   });
@@ -62,14 +100,49 @@ describe("low-signal content", () => {
     ["红毯期间讨论核聚变技术的突破", ""],
     ["来看看这场热搜爆了", "论文研究对综艺播放数据做了对照实验。"],
     ["Use my promo code? A security analysis of referral scams", ""],
+    ["震惊！Rust 异步内存泄漏排查实录", ""],
+    ["看哭了，几次尝试后终于排查清楚 TypeScript 内存分配问题", ""],
+    ["AI 提示词工程免费教程", ""],
+    ["AI 提示词工程免费教程，扫码进群领资料", ""],
+    ["【推广】扫码进群领资料", "GitHub 仓库已开源，附 Rust 调度器的回归测试与源码。"],
+    ["下一代 GPU 如何降低推理延迟", "限时免费领会员，详情见页尾。"],
+    ["进来看看！", "Rust 异步内存泄漏排查教程。扫码进群领资料。"],
+    ["你不会相信？99%的人都不知道这个开源协议的许可证陷阱", ""],
+    ["You won't believe this memory benchmark on Linux", ""],
+    ["AMD 新显卡的散热设计为什么改变了？", "底部有 affiliate deals。"],
+    ["一夜暴富只是假象： A 股期权的尾部风险", ""],
+    ["Promo code 返现套利的财报影响与合规成本", ""],
+    ["看哭了！南方洪涝后的应急响应与避险建议", ""],
+    ["震惊！某地校园安全通报，原有疏散路线被封锁", ""],
+    ["99%的人都不知道，新一轮药品召回覆盖哪些批号", ""],
+    ["震惊！如何解读刚公布的校车安全条例", ""],
+    ["看哭了！住房公积金政策调整后的实际受益人群", ""],
+    ["不转不是好公民？独立调查核实这份灾情通报", ""],
+    ["Doctors hate this headline: what the controlled trial actually shows", ""],
+    ["One weird trick? Why consumer protection law changed", ""],
+    ["研究团队称这项结果让自己震惊", ""],
+    ["这张免费公开课可以旁听吗？", ""],
   ])("keeps specialist and substantive discussions even with a noise cue: %s", (title, description) => {
-    expect(isLowSignalItem(post(title, description))).toBe(false);
+    expect(classifyLowSignalItem(post(title, description))).toBeUndefined();
+  });
+
+  it.each([
+    ["限时免费领 Python 学习资料！扫码进群", "promo"],
+    ["限时免费领 Rust 基准测试资料，扫码进群", "promo"],
+    ["领券立减，扫码进群领取 Rust 资料", "promo"],
+    ["扫码进群领资料！AI 提示词工程教程包", "promo"],
+    ["Affiliate deal for a new Android phone", "promo"],
+    ["转发抽奖！抽一台显卡，欢迎到直播间", "giveaway"],
+  ] satisfies [string, LowSignalReason][])("does not exempt a prize or lead with product keywords: %s", (title, reason) => {
+    expect(classifyLowSignalItem(post(title))).toBe(reason);
   });
 
   it("keeps a cluster with a substantive source when another source only relays gossip", () => {
     const primary = post("某明星离婚迅速登上热搜");
     const evidence = { ...post("离婚案法律分析：夫妻共同财产怎样举证？"), source: "hackernews" as const };
-    expect(isLowSignalTopic({ primaryItem: primary, relatedItems: [post("粉丝掐架上热搜")] })).toBe(true);
+    const noise = { primaryItem: primary, relatedItems: [post("限时免费领同款资料")] };
+    expect(isLowSignalTopic(noise)).toBe(true);
+    expect(getLowSignalReason(noise)).toBe("gossip");
     expect(isLowSignalTopic({ primaryItem: primary, relatedItems: [evidence] })).toBe(false);
     expect(summarizeTopic("post", [primary, evidence], now).lowSignal).toBeUndefined();
   });
@@ -77,10 +150,15 @@ describe("low-signal content", () => {
   it("marks new low-signal clusters and restores the marker on older snapshots", () => {
     const topic = summarizeTopic("post", [post("福利抽奖，三连+关注")], now);
     expect(topic.lowSignal).toBe(true);
-    const { lowSignal: _, ...legacy } = topic;
+    expect(topic.lowSignalReason).toBe("giveaway");
+    const { lowSignalReason: _, ...legacy } = topic;
+    const { lowSignal: __, ...unclassified } = legacy;
     expect(restoreTopicQuality(legacy)).toEqual(topic);
+    expect(restoreTopicQuality(unclassified)).toEqual(topic);
+    expect(getLowSignalReason(legacy)).toBe("giveaway");
     expect(restoreTopicQuality(topic)).toBe(topic);
     const repaired = restoreTopicQuality({ ...topic, primaryItem: post("每日打卡：学习 Python 性能实测") });
     expect(repaired.lowSignal).toBeUndefined();
+    expect(repaired.lowSignalReason).toBeUndefined();
   });
 });
