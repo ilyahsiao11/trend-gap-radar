@@ -39,6 +39,7 @@ export function validTopic(topic: unknown): topic is IdeaTopic {
     || !(topic.gapType === null || (typeof topic.gapType === "string" && Object.hasOwn(gapLabels, topic.gapType)))) return false;
 
   if ("archived" in topic) return topic.archived === true && safeUrl(topic.url) && typeof topic.date === "string";
+  if (topic.lowSignal !== undefined && topic.lowSignal !== true) return false;
   const resonance = topic.resonance;
   if (resonance !== undefined && !(record(resonance) && typeof resonance.entity === "string"
     && Array.isArray(resonance.sourceGroups) && resonance.sourceGroups.every(group =>

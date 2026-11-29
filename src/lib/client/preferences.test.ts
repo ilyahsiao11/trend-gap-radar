@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoRefreshKey, hidePublishedKey, readHidePublished, writeHidePublished } from "./preferences";
+import { autoRefreshKey, hideLowSignalKey, hidePublishedKey, readHideLowSignal, readHidePublished, writeHideLowSignal, writeHidePublished } from "./preferences";
 
 describe("hide published preference", () => {
   it("defaults to off for missing and malformed values", () => {
@@ -26,5 +26,25 @@ describe("hide published preference", () => {
   it("tolerates privacy-mode read errors and write quota errors", () => {
     expect(readHidePublished({ getItem() { throw new Error("SecurityError"); } })).toBe(false);
     expect(() => writeHidePublished(true, { setItem() { throw new Error("QuotaExceededError"); } })).not.toThrow();
+  });
+});
+
+describe("low signal filter preference", () => {
+  it("starts off, remembers both choices and stores them independently of publication filters", () => {
+    const entries = new Map([[hidePublishedKey, "1"]]);
+    const storage = { getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => { entries.set(key, value); } };
+    expect(readHideLowSignal(storage)).toBe(false);
+    writeHideLowSignal(true, storage);
+    expect(entries.get(hideLowSignalKey)).toBe("1");
+    expect(readHideLowSignal(storage)).toBe(true);
+    writeHideLowSignal(false, storage);
+    expect(readHideLowSignal(storage)).toBe(false);
+    expect(readHidePublished(storage)).toBe(true);
+  });
+
+  it("tolerates unavailable storage", () => {
+    expect(readHideLowSignal({ getItem() { throw new Error("denied"); } })).toBe(false);
+    expect(() => writeHideLowSignal(true, { setItem() { throw new Error("denied"); } })).not.toThrow();
   });
 });

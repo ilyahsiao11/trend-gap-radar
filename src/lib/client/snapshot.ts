@@ -3,14 +3,15 @@ import type { DailyDigest } from "../engine/reports";
 import { buildKeywords, renderDigest, restoreDigest } from "../engine/reports";
 import { refreshStoredGap } from "../engine/gaps";
 import { extractKeywords } from "../engine/keywords";
+import { restoreTopicQuality } from "../engine/quality";
 import { restoreDevelopmentCategory } from "../engine/summary";
 import type { SourceHealth } from "../types";
 import { gapTypes } from "./gap-distribution";
 import { isSource, record, validCluster, validDigestTopic } from "./validation";
 
 export const snapshotKey = "trendgap.radar.snapshot";
-// Older snapshots lack the four new overseas sources and their diagnostics.
-const version = 5;
+const version = 6;
+const beforeQualityVersion = 5;
 // localStorage measures UTF-16 code units. Leave space for the user's saved briefs.
 const maxCharacters = 750_000;
 type SnapshotStorage = Pick<Storage, "getItem" | "setItem">;
@@ -64,7 +65,7 @@ export function parseRadarResponse(value: unknown): ClientRadarSnapshot | null {
     || !Array.isArray(value.dailyDigests) || !value.dailyDigests.every(fullDay)) return null;
   // Pick only client-facing data, including every topic used by source and watchword filters.
   const { topics, sourceHealth, fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests, semanticPending } = value;
-  return { topics, sourceHealth, surgingKeywords: snapshotKeywords(value), fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests,
+  return { topics: topics.map(restoreTopicQuality), sourceHealth, surgingKeywords: snapshotKeywords(value), fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests,
     ...(semanticPending ? { semanticPending } : {}) };
 }
 
@@ -77,11 +78,14 @@ export function readRadarSnapshot(storage?: SnapshotStorage): ClientRadarSnapsho
     const raw = (storage ?? window.localStorage).getItem(snapshotKey);
     if (!raw || raw.length > maxCharacters) return null;
     const value: unknown = JSON.parse(raw);
-    if (!record(value) || value.version !== version || !record(value.data) || !validCore(value.data)
+    if (!record(value) || (value.version !== version && value.version !== beforeQualityVersion) || !record(value.data) || !validCore(value.data)
       || !cacheable(value.data) || !Array.isArray(value.days) || !value.days.length || !value.days.every(validDay)) return null;
     const days = value.days.map(day => restoreDigest(renderDigest(day.date, day.topTrend, day.topGaps)));
     const data = value.data;
-    const topics = data.topics.map(topic => restoreDevelopmentCategory(refreshStoredGap(topic)));
+    const topics = data.topics.map(topic => {
+      const restored = restoreDevelopmentCategory(refreshStoredGap(topic));
+      return value.version === beforeQualityVersion ? restoreTopicQuality(restored) : restored;
+    });
     const recategorized = topics.some((topic, index) => topic.category !== data.topics[index].category);
     return { ...data, topics, surgingKeywords: recategorized ? buildKeywords(topics) : snapshotKeywords(data),
       dailyDigest: days[0], dailyDigests: days };

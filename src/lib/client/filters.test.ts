@@ -8,7 +8,7 @@ import type { SourceId, SourceItem } from "../types";
 import { buildHeatmap, buildReports } from "../engine/reports";
 import { summarizeTopic } from "../engine/summary";
 import {
-  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterPublishedTopics, filterTopics, nextRankingSort, projectDigest,
+  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterPublishedTopics, filterTopicNoise, filterTopics, nextRankingSort, projectDigest,
   projectTopics, sortFeaturedTopics, sortRankingTopics, topFiveTopics, visibleKeywords,
 } from "./filters";
 
@@ -26,6 +26,19 @@ const shared = summarizeTopic("postgres", [primary, related], now);
 const solo = summarizeTopic("docker", [item("devto", "Docker containers")], now);
 
 describe("source and feed filters", () => {
+  it("applies both noise controls before deriving the ranking and Top 5 and counts an overlap once", () => {
+    const giveaway = { ...solo, id: "giveaway", lowSignal: true as const, velocityScore: 98 };
+    const gossip = { ...solo, id: "gossip", lowSignal: true as const, velocityScore: 99 };
+    const optional = { ...solo, id: "mute-only", velocityScore: 97 };
+    const stories = [giveaway, gossip, optional, shared];
+    const hidden = filterTopicNoise(stories, true, new Set([gossip.id, optional.id, "missing"]));
+    expect(hidden).toEqual({ topics: [shared], mutedCount: 2, lowSignalCount: 1 });
+    expect(topFiveTopics(hidden.topics)).toEqual([shared]);
+    expect(sortRankingTopics(hidden.topics)).toEqual([shared]);
+    expect(filterTopicNoise(stories, false, new Set([optional.id])).topics).toEqual([giveaway, gossip, shared]);
+    expect(filterTopicNoise(stories, false, new Set()).topics).toBe(stories);
+  });
+
   it("preserves stable IDs, replaces a disabled primary and recomputes all visible signals", () => {
     const visible = projectTopics([shared, solo], ["v2ex"], now);
     expect(visible).toEqual([summarizeTopic(shared.id, [related], now)]);

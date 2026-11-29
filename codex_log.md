@@ -1205,3 +1205,25 @@
   - Visually inspected `/tmp/trendgap-round51-qa/desktop-light-feed-expanded.png` and `mobile-dark-detail.png`:
     - Non-blocking background semantic refinement (OpenAI → DeepSeek, 10s budget, 15m fingerprint cache) cleanly merged zero-lexical-overlap bilingual discussions (`终端里的编程助手一聊久，占用就一路涨到 3.8 GB` + `Claude Code memory leak in long sessions`) with clear `语义共振` explanation in feed cards & detail drawer.
 - **Git Commit**: Committing Round 51 before dispatching Round 52 (2/15).
+
+---
+
+## Round 52 (15-Round Content & Semantic Sprint — 2/15): Low-Signal Content Filter & Custom Mute Words (`屏蔽词`)
+
+- **Dispatched At**: 2026-11-30 01:20 CST
+- **Queued Message ID**: `01a22852-d96d-7a10-9027-39988613a2bd`
+- **Baseline Rollout Lines**: 17755
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Add zero-Token content quality classifier (`src/lib/engine/quality.ts`) flagging low-signal gossip/giveaway/fluff posts (`lowSignal: true`) with strict protection against false-flagging tech/AI/dev/finance/science/public-interest topics, paired with a persisted `过滤低质` toggle in `精选` & `飙升榜`.
+  2. Add custom `屏蔽词` (Mute Words, up to 12, `localStorage` persisted, two-step safe clear) as a compact tab inside the right-rail Watchlist card, hiding matching topics across `精选`, `飙升榜`, and `Top 5` (including cached Chinese translations when bilingual is ON) with `已屏蔽 N 条` summary indicator.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 52 Verification & Visual Review (Sprint 2/15)
+- **Completed At**: 2026-11-30 01:28 CST (Rollout line 18049, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (62/62 files, **1,453/1,453 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round52-qa/desktop-light-quality-filter.png` and `mobile-dark-mute-panel.png`:
+    - `过滤低质` toggle cleanly filters gossip/giveaway/fluff posts while protecting tech/AI/finance/science/public-safety topics.
+    - Right-rail `关注词 | 屏蔽词` dual-tab panel hides muted keywords across `精选`, `飙升榜`, and `Top 5` (including cached Chinese translations when bilingual is ON) with `已屏蔽 N 条 ↗` quick jump.
+- **Git Commit**: Committing Round 52 before dispatching Round 53 (3/15).

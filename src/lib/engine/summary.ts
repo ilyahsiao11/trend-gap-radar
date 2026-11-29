@@ -1,6 +1,7 @@
 import type { SourceItem, TopicCluster } from "../types";
 import { classifyGap } from "./gaps";
 import { categorizeKeywords, contextKeywords, extractKeywords } from "./keywords";
+import { restoreTopicQuality } from "./quality";
 import { calculateVelocity } from "./velocity";
 
 export function summarizeTopicKeywords(members: SourceItem[],
@@ -20,14 +21,14 @@ export function summarizeTopicKeywords(members: SourceItem[],
 // The server and browser use the same scoring rules for a set of visible discussions.
 export function summarizeTopic(id: string, members: SourceItem[], now: number, titleTerms?: string[], primaryGapOnly = false): TopicCluster {
   const [primaryItem, ...relatedItems] = members;
-  return {
+  return restoreTopicQuality({
     id, title: primaryItem.title, primaryItem, relatedItems,
     sourceIds: [...new Set(members.map(item => item.source))],
     ...summarizeTopicKeywords(members, titleTerms),
     ...calculateVelocity(members, now),
     // Related discussions of one product can have different editorial intent.
     ...classifyGap(members, primaryGapOnly),
-  };
+  });
 }
 
 // Cached topics retain the source text needed to apply the expanded development vocabulary.

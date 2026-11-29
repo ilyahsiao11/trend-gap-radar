@@ -7,17 +7,20 @@ import { filterWatchedTopics, watchwordMatches, type WatchFilter } from "@/lib/c
 import { summarizeTopic } from "@/lib/engine/summary";
 import { BilingualText } from "./bilingual-text";
 import { HighlightedText } from "./feed";
-import { WatchwordCleanup, WatchwordPanel } from "./watchwords";
+import { WatchwordCleanup, WatchwordPanel, type WordPanelTab } from "./watchwords";
 
 const word = "C++ & AI";
 
-function renderPanel(selection: WatchFilter, words: string[] = [word], matches = new Map([[word, new Set(["topic"])]])) {
+function renderPanel(selection: WatchFilter, words: string[] = [word], matches = new Map([[word, new Set(["topic"])]]),
+  tabs?: { activeTab: WordPanelTab; muteWords: string[] }) {
   return renderToStaticMarkup(createElement(WatchwordPanel, {
     radar: {
       selection, words, sessionOnly: false, setSelection: vi.fn(),
       add: vi.fn(), remove: vi.fn(), applyRestore: vi.fn(), clear: vi.fn(),
     },
     matches, keywords: [], onSelect: vi.fn(), onNotice: vi.fn(),
+    ...(tabs && { activeTab: tabs.activeTab, onTabChange: vi.fn(),
+      mute: { words: tabs.muteWords, sessionOnly: false, add: vi.fn(), remove: vi.fn(), clear: vi.fn() } }),
   }));
 }
 
@@ -43,6 +46,27 @@ it("replaces suggestions with the saved word's match count and the watch-only fi
   expect(html).not.toContain('aria-label="推荐关注词"');
   expect(html).toContain('aria-label="C++ &amp; AI，命中 1 个话题"');
   expect(html).toContain("仅看命中关注词");
+});
+
+it("uses one panel with accessible tabs and only renders the current tab's controls", () => {
+  const watch = renderPanel({ word }, [word], undefined, { activeTab: "watch", muteWords: ["绯闻"] });
+  expect(watch).toContain('role="tablist" aria-label="词表管理"');
+  expect(watch).toContain('id="word-tab-watch" aria-controls="watchword-panel-view" aria-selected="true"');
+  expect(watch).toContain('id="word-tab-mute" aria-controls="muteword-panel" aria-selected="false"');
+  expect(watch).toContain('aria-label="复制此词 RSS"');
+  expect(watch).not.toContain('aria-label="新屏蔽词"');
+  const mute = renderPanel({ word }, [word], undefined, { activeTab: "mute", muteWords: ["绯闻"] });
+  expect(mute).toContain('id="word-tab-mute" aria-controls="muteword-panel" aria-selected="true"');
+  expect(mute).toContain('aria-label="新屏蔽词"');
+  expect(mute).toContain('aria-label="删除屏蔽词 绯闻"');
+  expect(mute).not.toMatch(/复制此词 RSS|仅看命中关注词/u);
+});
+
+it.each([0, 2, 3, 12])("offers explicit two-step mute-word cleanup with %i words", count => {
+  const html = renderPanel(null, [word], undefined,
+    { activeTab: "mute", muteWords: Array.from({ length: count }, (_, index) => "mute " + index) });
+  expect(html.includes('aria-label="清空屏蔽词"')).toBe(count >= 3);
+  expect(html).not.toContain("确认清空");
 });
 
 it.each([true, false])("shows the live translated watchword count and matching highlights when bilingual mode is %s", enabled => {

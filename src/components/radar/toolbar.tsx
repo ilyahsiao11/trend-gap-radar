@@ -6,7 +6,7 @@ import type { FeaturedFilter, FeaturedSort, QuickFilter } from "@/lib/client/fil
 import { sourceSelectionLabel } from "@/lib/client/source-presets";
 import type { RadarUrlState } from "@/lib/client/url-state";
 import type { SourceId } from "@/lib/types";
-import { FilterSummary, type SearchWatchwords } from "./filter-summary";
+import { FilterSummary, type NoiseSummary, type SearchWatchwords } from "./filter-summary";
 
 const quickLabels: Record<QuickFilter, string> = { all: "全部", gap: "仅看内容缺口", overseas: "海外社区", cn: "中文社区" };
 const featuredLabels: Record<FeaturedFilter, string> = { golden: "黄金选题", resonance: "跨平台共振", new: "新上榜" };
@@ -23,7 +23,11 @@ interface ToolbarProps {
   hasNewTopics: boolean;
   feedSorting?: { value: FeaturedSort; change: (sort: FeaturedSort) => void };
   hidePublished?: boolean;
+  hideLowSignal: boolean;
+  lowSignalCount: number;
+  muted?: NoiseSummary["muted"];
   onHidePublished: (enabled: boolean) => void;
+  onHideLowSignal: (enabled: boolean) => void;
   onFilter: (filter: FeaturedFilter | null) => void;
   onMode: (value: QuickFilter) => void;
   onQuery: (value: string) => void;
@@ -31,7 +35,7 @@ interface ToolbarProps {
 }
 
 export function Toolbar({ searchRef, chartFilters, enabled, total, shareState, watch, counts, hasNewTopics,
-  feedSorting, hidePublished, onHidePublished, onFilter, onMode, onQuery, onClear }: ToolbarProps) {
+  feedSorting, hidePublished, hideLowSignal, lowSignalCount, muted, onHidePublished, onHideLowSignal, onFilter, onMode, onQuery, onClear }: ToolbarProps) {
   const { mode, featured, q: query } = shareState;
   const active = [mode === "all" ? "" : quickLabels[mode], featured && featuredLabels[featured],
     hidePublished && "隐藏已发布", query.trim() && "搜索「" + query.trim() + "」", sourceSelectionLabel(enabled),
@@ -52,6 +56,8 @@ export function Toolbar({ searchRef, chartFilters, enabled, total, shareState, w
       )}</span>
       {hidePublished !== undefined && <button type="button" className="featured-pill" aria-pressed={hidePublished}
         onClick={() => onHidePublished(!hidePublished)}>隐藏已发布</button>}
+      <button type="button" className="featured-pill" aria-pressed={hideLowSignal}
+        onClick={() => onHideLowSignal(!hideLowSignal)}>过滤低质</button>
     </div>
     <div className="stream-controls">
       <label className="search-field"><Search size={15}/><input ref={searchRef} type="search" aria-label="搜索话题"
@@ -65,6 +71,7 @@ export function Toolbar({ searchRef, chartFilters, enabled, total, shareState, w
         <ChevronDown size={12} aria-hidden="true" />
       </label>}
     </div></div>
-    <FilterSummary labels={active} chips={chartFilters} total={total} shareState={shareState} watch={watch} onClear={onClear}/>
+    <FilterSummary labels={active} chips={chartFilters} total={total} shareState={shareState} watch={watch} onClear={onClear}
+      noise={{ lowSignal: hideLowSignal ? { count: lowSignalCount, clear: () => onHideLowSignal(false) } : undefined, muted }}/>
   </div>;
 }

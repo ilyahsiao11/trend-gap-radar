@@ -30,6 +30,23 @@ function storage() {
 }
 
 describe("local SWR snapshot", () => {
+  it("backfills low signal markers from v5 and preserves them in v6", () => {
+    const gossip = summarizeTopic("gossip", [{ ...source, title: "明星恋情曝光，狗仔晒红毯生图", description: "" }], now);
+    const { lowSignal: _, ...legacy } = gossip;
+    const target = storage();
+    expect(writeRadarSnapshot({ ...snapshot, topics: [legacy] }, target)).toBe(true);
+    const raw = JSON.parse(target.getItem(snapshotKey)!);
+    raw.version = 5;
+    target.setItem(snapshotKey, JSON.stringify(raw));
+    expect(parseRadarResponse({ ...snapshot, topics: [legacy] })?.topics[0].lowSignal).toBe(true);
+    const restored = readRadarSnapshot(target)!;
+    expect(restored.topics[0].lowSignal).toBe(true);
+    expect(writeRadarSnapshot(restored, target)).toBe(true);
+    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(6);
+    expect(readRadarSnapshot(target)?.topics[0].lowSignal).toBe(true);
+    expect(parseRadarResponse({ ...snapshot, topics: [{ ...legacy, lowSignal: "true" }] })).toBeNull();
+  });
+
   it("round-trips semantic evidence without persisting the instance's pending flag", () => {
     const merged = { ...topic, resonance: { kind: "semantic" as const, entity: "Postgres 备份",
       semanticReason: "两帖都在讨论同一备份流程。", sourceGroups: [["devto" as const], ["v2ex" as const]] } };
@@ -164,7 +181,7 @@ describe("local SWR snapshot", () => {
     const target = storage();
     expect(parseRadarResponse(input)).toEqual(input);
     expect(writeRadarSnapshot(input, target)).toBe(true);
-    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(5);
+    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(6);
     expect(readRadarSnapshot(target)).toEqual(input);
   });
 

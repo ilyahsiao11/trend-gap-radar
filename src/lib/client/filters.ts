@@ -35,6 +35,19 @@ export function filterPublishedTopics(topics: TopicCluster[], savedStatuses: Sav
   return hidePublished ? topics.filter(topic => savedStatuses.get(topic.id) !== "published") : topics;
 }
 
+export function filterTopicNoise(topics: TopicCluster[], hideLowSignal: boolean, muted: ReadonlySet<string>) {
+  let mutedCount = 0;
+  let lowSignalCount = 0;
+  if (!hideLowSignal && !muted.size) return { topics, mutedCount, lowSignalCount };
+  const visible = topics.filter(topic => {
+    // A topic hidden by both controls counts once, under the explicit mute.
+    if (muted.has(topic.id)) { mutedCount++; return false; }
+    if (hideLowSignal && topic.lowSignal) { lowSignalCount++; return false; }
+    return true;
+  });
+  return { topics: mutedCount || lowSignalCount ? visible : topics, mutedCount, lowSignalCount };
+}
+
 export function featuredCounts(topics: TopicCluster[], deltas?: TopicDeltas): Record<FeaturedFilter, number> {
   const counts = { golden: 0, resonance: 0, new: 0 };
   for (const topic of topics) {

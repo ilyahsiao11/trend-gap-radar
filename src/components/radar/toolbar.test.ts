@@ -14,11 +14,22 @@ function renderToolbar(state: RadarUrlState, overrides: Partial<ComponentProps<t
     shareState: state, counts: { golden: 12, resonance: 4, new: 3 }, hasNewTopics: true,
     enabled: sourcesForPreset("all"), total: 37, searchRef: { current: null }, chartFilters: [],
     watch: { words: [], add: vi.fn() }, onClear: vi.fn(), onQuery: vi.fn(), onMode: vi.fn(),
-    onFilter: vi.fn(), onHidePublished: vi.fn(), ...overrides,
+    onFilter: vi.fn(), onHidePublished: vi.fn(), hideLowSignal: false, lowSignalCount: 0, onHideLowSignal: vi.fn(), ...overrides,
   }));
 }
 
 describe("shared topic toolbar", () => {
+  it.each(["feed", "ranking"] as const)("shows the low signal setting, counters and mute manager in %s", view => {
+    const state = { ...ranking, view };
+    expect(renderToolbar(state)).toContain('aria-pressed="false">过滤低质</button>');
+    const html = renderToolbar(state, { hideLowSignal: true, lowSignalCount: 2, muted: { count: 3, manage: vi.fn() } });
+    expect(html).toContain('aria-pressed="true">过滤低质</button>');
+    expect(html).toContain('title="关闭低质过滤">已过滤低质 2 条');
+    expect(html).toContain('title="管理屏蔽词">已屏蔽 3 条');
+    expect(html).not.toContain("复制当前筛选链接");
+    expect(html).not.toContain("清除筛选");
+  });
+
   it("shows both live counts beside the four ranking shortcuts, leaving the headers in charge of sorting", () => {
     const html = renderToolbar(ranking);
     for (const label of ["全部", "仅看内容缺口", "海外社区", "中文社区"]) {

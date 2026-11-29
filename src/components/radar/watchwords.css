@@ -1,6 +1,14 @@
 .watchword-panel { min-width: 0; }
-.watchword-heading { flex-wrap: wrap; }
+.watchword-heading { flex-wrap: wrap; gap: 5px; }
+.watchword-heading h2 { white-space: nowrap; }
+.watchword-tabs { display: inline-flex; flex: none; gap: 2px; margin-inline-start: auto; }
+.watchword-tabs button {
+  min-height: 30px; padding: 2px 5px; border-radius: 4px; color: var(--muted); font-size: 12px; white-space: nowrap;
+}
+.watchword-tabs button:hover { color: var(--text); }
+.watchword-tabs button[aria-selected="true"] { background: var(--soft); color: var(--text); font-weight: 600; }
 .watchword-capacity { margin-inline-start: auto; }
+.watchword-tabs + .watchword-capacity { margin-inline-start: 0; white-space: nowrap; }
 .watchword-copy-rss { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; min-height: 28px; padding-inline: 5px; border-radius: 4px; color: var(--muted); font-size: 12px; }
 .watchword-copy-rss:hover { color: var(--text); background: var(--soft); }
 .watchword-heading .rss-manual { min-width: 0; padding-bottom: 8px; }
@@ -28,7 +36,8 @@
 .watchword-list li { display: inline-flex; max-width: 100%; border: 1px solid var(--line); border-radius: 5px; }
 .watchword-list li[data-active="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .watchword-filter { display: flex; min-width: 0; align-items: center; gap: 6px; padding: 3px 5px 3px 7px; font-size: 12px; }
-.watchword-filter span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.watchword-filter span, .muteword-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.muteword-label { min-width: 0; align-self: center; padding: 3px 5px 3px 7px; font-size: 12px; }
 .watchword-remove { display: grid; place-items: center; min-width: 24px; min-height: 25px; color: var(--muted); }
 .watchword-remove:hover, .watchword-form button:enabled:hover { background: var(--soft); color: var(--text); }
 .watchword-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; margin: 10px 0 13px; }
@@ -39,3 +48,5 @@
 .watchword-cleanup button:hover { color: var(--text); background: var(--soft); }
 .watchword-cleanup .watchword-confirm { border: 1px solid var(--line); color: var(--error); }
 .watchword-feedback { margin: -3px 0 10px; color: var(--muted); font-size: 12px; }
+#muteword-panel { padding-block-end: 12px; }
+#muteword-panel .watchword-actions, #muteword-panel .watchword-feedback:last-child { margin-block-end: 0; }

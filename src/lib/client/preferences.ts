@@ -23,3 +23,7 @@ export const {
 export const {
   key: hidePublishedKey, read: readHidePublished, write: writeHidePublished,
 } = storedToggle("trendgap.hide-published.v1");
+
+export const {
+  key: hideLowSignalKey, read: readHideLowSignal, write: writeHideLowSignal,
+} = storedToggle("trendgap.hide-low-signal.v1");

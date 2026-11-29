@@ -4,7 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { CalendarDays, ChevronDown, CircleAlert, Search, TrendingUp } from "lucide-react";
 import { sources } from "@/config/sources";
 import {
-  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterPublishedTopics, filterTopics, nextFeaturedFilter, projectTopics, sortFeaturedTopics, sortRankingTopics,
+  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterPublishedTopics, filterTopicNoise, filterTopics, nextFeaturedFilter, projectTopics, sortFeaturedTopics, sortRankingTopics,
   topFiveTopics, visibleKeywords, type FeaturedFilter, type FeaturedSort, type QuickFilter, type RankingSort,
 } from "@/lib/client/filters";
 import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
@@ -13,7 +13,8 @@ import { isGoldenTopic } from "@/lib/client/opportunity";
 import { detailNeighbors, detailReturnId, moveTopicCursor, openOriginalPost, workspaceShortcut } from "@/lib/client/shortcuts";
 import { copyText } from "@/lib/client/clipboard";
 import { savedStatusesById, topicBriefMarkdown } from "@/lib/client/library";
-import { hidePublishedKey, readHidePublished, writeHidePublished } from "@/lib/client/preferences";
+import { mutedTopicIds } from "@/lib/client/mutewords";
+import { hideLowSignalKey, hidePublishedKey, readHideLowSignal, readHidePublished, writeHideLowSignal, writeHidePublished } from "@/lib/client/preferences";
 import { historyWithSources, sourcesFromHistory } from "@/lib/client/source-history";
 import { restoreSourceSelection, writeSourcePreference } from "@/lib/client/source-presets";
 import { tabLink } from "@/lib/client/tabs";
@@ -33,11 +34,12 @@ import { Library, useLibrary } from "./library";
 import { Navigation, views, type View } from "./navigation";
 import { ShortcutHelp } from "./shortcut-help";
 import { useRadar } from "./use-radar";
-import { useWatchwords, WatchwordPanel } from "./watchwords";
+import { useMutewords, useWatchwords, WatchwordPanel } from "./watchwords";
 
 const sourceIds = Object.values(sources).map(source => source.id);
 const dateLabel = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Shanghai" });
 const emptyTopics: TopicCluster[] = [];
+const emptyMuted = new Set<string>();
 type CursorOrigin = "list" | "rail";
 type DrawerReading = { topic: IdeaTopic; sequence?: readonly IdeaTopic[] };
 
@@ -72,9 +74,12 @@ export function RadarWorkspace() {
   const savedStatuses = useMemo(() => savedStatusesById(library.entries), [library.entries]);
   const hasPublished = library.entries.some(entry => entry.status === "published");
   const [hidePublished, setHidePublished] = useState(false);
+  const [hideLowSignal, setHideLowSignal] = useState(false);
   useEffect(() => {
+    setHideLowSignal(readHideLowSignal());
     const syncPreference = (event: StorageEvent) => {
       if (event.key === hidePublishedKey || event.key === null) setHidePublished(readHidePublished());
+      if (event.key === hideLowSignalKey || event.key === null) setHideLowSignal(readHideLowSignal());
     };
     window.addEventListener("storage", syncPreference);
     return () => window.removeEventListener("storage", syncPreference);
@@ -83,7 +88,14 @@ export function RadarWorkspace() {
     setHidePublished(enabled);
     writeHidePublished(enabled);
   }
+  function changeHideLowSignal(enabled: boolean) {
+    setHideLowSignal(enabled);
+    writeHideLowSignal(enabled);
+  }
   const watch = useWatchwords();
+  const mute = useMutewords();
+  const [wordTab, setWordTab] = useState<"watch" | "mute">("watch");
+  const [focusMute, setFocusMute] = useState(false);
   const { setSelection: setWatchSelection } = watch;
   const [sourceSelection, setSourceSelection] = useState<SourceId[]>();
   const enabled = sourceSelection ?? sourceIds;
@@ -111,7 +123,8 @@ export function RadarWorkspace() {
   const query = onFeed ? feedQuery : rankQuery;
   const watchSelection = onFeed ? watch.selection : null;
   const lookupTranslation = useCachedTranslationLookup(
-    (listView && Boolean(query.trim())) || (onFeed && (watch.words.length > 0 || watchSelection !== null)),
+    (listView && (Boolean(query.trim()) || mute.words.length > 0))
+      || (onFeed && (watch.words.length > 0 || watchSelection !== null)),
   );
   useEffect(() => {
     function restore() {
@@ -159,7 +172,11 @@ export function RadarWorkspace() {
   }, [navigate, setWatchSelection]);
   const topics = useMemo(()=>projectTopics(data?.topics ?? emptyTopics, enabled, data ? Date.parse(data.fetchedAt) : 0),[data,enabled]);
   const hidingPublished = listView && hasPublished && hidePublished;
-  const streamTopics = useMemo(() => filterPublishedTopics(topics, savedStatuses, hidingPublished), [topics, savedStatuses, hidingPublished]);
+  const unpublished = useMemo(() => filterPublishedTopics(topics, savedStatuses, hidingPublished), [topics, savedStatuses, hidingPublished]);
+  const muted = useMemo(() => listView && mute.words.length ? mutedTopicIds(unpublished, mute.words, lookupTranslation) : emptyMuted,
+    [listView, unpublished, mute.words, lookupTranslation]);
+  const { topics: streamTopics, mutedCount, lowSignalCount } = useMemo(() => filterTopicNoise(unpublished, listView && hideLowSignal, muted),
+    [unpublished, listView, hideLowSignal, muted]);
   const feedFilter = feedChoice === "prefer-golden"
     ? (streamTopics.some(isGoldenTopic) ? "golden" : null) : feedChoice;
   useEffect(() => {
@@ -270,6 +287,17 @@ export function RadarWorkspace() {
       pendingSearch.current = false;
     }
   },[view]);
+  function manageMuted() {
+    setWordTab("mute");
+    setRailOpen(true);
+    setFocusMute(true);
+    if (!onFeed) navigate("feed");
+  }
+  useEffect(() => {
+    if (!focusMute || !onFeed || !railOpen || wordTab !== "mute") return;
+    document.querySelector<HTMLInputElement>("#muteword-panel input")?.focus();
+    setFocusMute(false);
+  }, [focusMute, onFeed, railOpen, wordTab]);
   function resetLibraryFilters() {
     setLibraryGap(null);
     setLibraryQuery("");
@@ -278,6 +306,7 @@ export function RadarWorkspace() {
   }
   function reset() {
     if (hidingPublished) changeHidePublished(false);
+    if (listView && hideLowSignal) changeHideLowSignal(false);
     if (view !== "ranking") {
       setFeedFilter(null); setFeedMode("all"); setFeedQuery("");
       watch.setSelection(null);
@@ -335,6 +364,10 @@ export function RadarWorkspace() {
     ...(gap ? [{label: gapLabels[gap], clear: () => setGap(null)}] : []),
   ];
   const filtered = hidingPublished || mode!=="all" || Boolean(filter || query.trim()) || chartFilters.length > 0 || enabled.length!==sourceIds.length;
+  const noiseHidden = mutedCount > 0 || lowSignalCount > 0;
+  const emptyAction = filtered ? { label: "重置筛选", run: reset }
+    : lowSignalCount ? { label: "关闭低质过滤", run: () => changeHideLowSignal(false) }
+    : mutedCount ? { label: "管理屏蔽词", run: manageMuted } : { label: "重新抓取", run: refresh };
   const notice = error || (view === "library" ? "" : status);
   const selectedEntry = detail ? library.entries.find(entry=>entry.topic.id===detail.id) : undefined;
   function forStorage(topic: IdeaTopic) {
@@ -349,6 +382,7 @@ export function RadarWorkspace() {
   }
   function addSearchWatchword(query: string) {
     const { error, sessionOnly } = watch.add(query);
+    if (!error) setWordTab("watch");
     setShortcutNotice({ text: error ?? (sessionOnly ? "已添加到关注词雷达，仅保存在当前页面" : "已添加到关注词雷达") });
   }
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
@@ -447,6 +481,8 @@ export function RadarWorkspace() {
           {listView && <Toolbar searchRef={searchRef} chartFilters={chartFilters} enabled={enabled} total={shown.length} shareState={shareState}
             watch={{ words: watch.words, add: addSearchWatchword }}
             hidePublished={hasPublished ? hidePublished : undefined} onHidePublished={changeHidePublished}
+            hideLowSignal={hideLowSignal} lowSignalCount={lowSignalCount} onHideLowSignal={changeHideLowSignal}
+            muted={mutedCount ? { count: mutedCount, manage: manageMuted } : undefined}
             counts={counts} hasNewTopics={hasNewTopics} onFilter={chooseFeaturedFilter}
             feedSorting={onFeed ? { value: feedSort, change: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
@@ -461,8 +497,8 @@ export function RadarWorkspace() {
             onReset={resetLibraryFilters} onOpen={openCollectionTopic} onSave={save} onNote={note} onStatus={library.setStatus}/> :
             !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled} savedEntries={library.entries} onSave={save}
               visibleTopics={topics} fetchedAt={data?.fetchedAt} selectedGap={digestGap} onGapChange={setDigestGap} onOpen={openCollectionTopic} onReset={reset}/> :
-            shown.length===0 ? <section className="empty-stream"><Search size={26}/><h2>{filtered ? "没有符合筛选条件的话题" : "暂无可用话题"}</h2><button onClick={filtered ? reset : refresh}>{filtered ? "重置筛选" : "重新抓取"}</button>
-              {!filtered && days.length > 0 && <a className="archive-link" href={tabLink("digest")} onClick={event => {
+            shown.length===0 ? <section className="empty-stream"><Search size={26}/><h2>{filtered || noiseHidden ? "没有符合筛选条件的话题" : "暂无可用话题"}</h2><button onClick={emptyAction.run}>{emptyAction.label}</button>
+              {!filtered && !noiseHidden && days.length > 0 && <a className="archive-link" href={tabLink("digest")} onClick={event => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
                 navigate("digest");
@@ -478,7 +514,8 @@ export function RadarWorkspace() {
             {!data && busy ? <Loading/> : <RightRail topTopics={topTopics} savedStatuses={savedStatuses} keywords={words} keyword={keyword} highlights={highlights}
               onOpen={topic => openListTopic(topic, "rail")} focusTopicId={railCursor && !detail ? cursor.id : undefined}
               onKeyword={value=>{setKeyword(value);setRailOpen(false);}} onRank={()=>navigate("ranking")}>
-              <WatchwordPanel radar={watch} matches={watchMatches} keywords={words} onNotice={text => setShortcutNotice({ text })} onSelect={value => {
+              <WatchwordPanel radar={watch} mute={mute} activeTab={wordTab} onTabChange={setWordTab}
+                matches={watchMatches} keywords={words} onNotice={text => setShortcutNotice({ text })} onSelect={value => {
                 watch.setSelection(value);
                 if (!value || value === "any") setRailOpen(false);
               }}/>

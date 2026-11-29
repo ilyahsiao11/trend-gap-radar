@@ -165,6 +165,8 @@ body:has(dialog[open]) { overflow: hidden; }
 .filter-summary button { gap:3px; color:var(--text); }
 .filter-summary-terms, .filter-summary-actions { display:flex; align-items:center; flex-wrap:wrap; min-width:0; max-width:100%; gap:4px 7px; }
 .filter-summary-terms .remove-chart-filter { max-width:100%; text-align:start; }
+.filter-summary-terms .filter-noise { border:1px solid var(--line); border-radius:4px; padding:2px 5px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.filter-summary-terms .filter-noise:hover, .filter-summary-terms .filter-noise:focus-visible { background:var(--soft); }
 .filter-summary-count, .filter-summary-actions button { white-space:nowrap; }
 .filter-summary-actions { margin-inline-start:auto; justify-content:flex-end; column-gap:12px; }
 .filter-summary-actions button { flex:none; min-height:26px; color:var(--muted); }
