@@ -100,4 +100,16 @@ describe("shared topic toolbar", () => {
     expect(html).toContain('aria-label="精选排序"');
     expect(html).toContain('<option value="gap" selected="">按缺口分</option>');
   });
+
+  it("provides a shareable summary when editorial value is the only active selection", () => {
+    const feed = { ...ranking, view: "feed" as const };
+    const combined = renderToolbar(feed, { feedSorting: { value: "combined", change: vi.fn() } });
+    expect(combined).toContain('<option value="value">按创作价值</option>');
+    expect(combined).not.toContain('class="filter-summary"');
+    const value = renderToolbar({ ...feed, sort: "value" }, { feedSorting: { value: "value", change: vi.fn() } });
+    expect(value).toContain('<option value="value" selected="">按创作价值</option>');
+    expect(value).toContain("按创作价值</span>");
+    expect(value).toContain("复制当前筛选链接");
+    expect(value).toContain("清除筛选");
+  });
 });

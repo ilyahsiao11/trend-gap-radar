@@ -2,6 +2,7 @@ import type { SourceId, TopicCluster } from "../types";
 import { summarizeTopic } from "../engine/summary";
 import { buildDigest, digestTopic, mergeDailyDigests, rankGaps, renderDigest, restoreDigest, type DailyDigest, type DigestTopic } from "../engine/reports";
 import { HIGH_GAP_SCORE } from "../engine/gaps";
+import { evaluateEditorialValue } from "../engine/editorial-value";
 import { isInfoGapTopic } from "../engine/info-gap";
 import type { TopicTranslationLookup } from "../translation-shared";
 import { isGoldenTopic } from "./opportunity";
@@ -13,7 +14,7 @@ import type { SavedStatuses } from "./library";
 export { buildKeywords as visibleKeywords } from "../engine/reports";
 export type QuickFilter = "all" | "gap" | "overseas" | "cn";
 export type FeaturedFilter = "golden" | "resonance" | "new";
-export type FeaturedSort = "combined" | "velocity" | "gap" | "latest";
+export type FeaturedSort = "combined" | "value" | "velocity" | "gap" | "latest";
 export type RankingSortKey = "platforms" | "heat" | "velocity";
 export type RankingSort = { key: RankingSortKey; direction: "asc" | "desc" };
 export const defaultRankingSort: RankingSort = { key: "velocity", direction: "desc" };
@@ -75,10 +76,20 @@ const sortValue = {
   latest: publishedTime,
 };
 
-export function sortFeaturedTopics(topics: TopicCluster[], sort: FeaturedSort, boost?: (topic: TopicCluster) => number) {
+export function sortFeaturedTopics(topics: TopicCluster[], sort: FeaturedSort, boost?: (topic: TopicCluster) => number,
+  editorialValues?: ReadonlyMap<string, number>,
+) {
+  const adjustment = (topic: TopicCluster) => topic.lowSignal ? 0 : (boost?.(topic) ?? 0);
+  if (sort === "value") {
+    const ranked = topics.map(topic => {
+      const score = editorialValues?.get(topic.id) ?? evaluateEditorialValue(topic).score;
+      return { topic, score, adjusted: score + adjustment(topic) };
+    });
+    return ranked.sort((a, b) => b.adjusted - a.adjusted || b.score - a.score || compareDefaultRank(a.topic, b.topic))
+      .map(({ topic }) => topic);
+  }
   const value = sortValue[sort];
   if (sort === "combined" && boost) {
-    const adjustment = (topic: TopicCluster) => topic.lowSignal ? 0 : boost(topic);
     return [...topics].sort((a, b) => value(b) - value(a) + (adjustment(b) - adjustment(a)) || compareDefaultRank(a, b));
   }
   return [...topics].sort((a, b) => value(b) - value(a) || compareDefaultRank(a, b));

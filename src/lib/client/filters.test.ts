@@ -5,6 +5,7 @@ import type { TopicDeltas } from "./deltas";
 import type { WritingStatus } from "./library";
 import type { TopicTranslationLookup } from "../translation-shared";
 import type { SourceId, SourceItem, TopicCluster } from "../types";
+import { evaluateEditorialValue } from "../engine/editorial-value";
 import { buildHeatmap, buildReports } from "../engine/reports";
 import { pickInfoGapHighlights } from "../engine/info-gap";
 import { summarizeTopic } from "../engine/summary";
@@ -356,6 +357,31 @@ describe("featured sorting", () => {
     const unknown = { ...gap, id: "unknown", primaryItem: { ...primary, publishedAt: "invalid" } };
     expect(sortFeaturedTopics([unknown, fast, gap], "latest").map(t => t.id)).toEqual(["fast", "gap", "unknown"]);
     expect(sortFeaturedTopics([unknown, gap], "gap").map(t => t.id)).toEqual(["gap", "unknown"]);
+  });
+
+  it("ranks an actionable cross-region topic above faster topics and demotes high-velocity noise", () => {
+    const regional = { ...gap, gapType: "tutorial" as const };
+    const noise = { ...fast, id: "giveaway", velocityScore: 100, lowSignal: true as const };
+    const topics = [noise, fast, regional];
+
+    expect(sortFeaturedTopics(topics, "velocity")).toEqual(topics);
+    expect(sortFeaturedTopics(topics, "value")).toEqual([regional, fast, noise]);
+    expect(evaluateEditorialValue(noise).rating).toBe("watch");
+  });
+
+  it("adds focus only to eligible ranking scores and breaks value ties consistently", () => {
+    const focused = { ...balanced, id: "focused", category: "ai" as const };
+    const close = { ...focused, id: "close", category: "science" as const };
+    const twin = { ...close, id: "alpha" };
+    const noise = { ...focused, id: "noise", lowSignal: true as const };
+    const topics = [noise, close, focused, twin];
+    const scores = new Map([[focused.id, 65], [close.id, 73], [twin.id, 73], [noise.id, 57]]);
+    const boost = (topic: TopicCluster) => topic.category === "ai" ? verticalFocusBoost : 0;
+
+    expect(sortFeaturedTopics(topics, "value", undefined, scores)).toEqual([twin, close, focused, noise]);
+    expect(sortFeaturedTopics(topics, "value", boost, scores)).toEqual([focused, twin, close, noise]);
+    expect(scores.get(focused.id)).toBe(65);
+    expect(topics).toEqual([noise, close, focused, twin]);
   });
 
   it("promotes relevant topics by 18 points without hiding other topics or displacing overwhelming signals", () => {

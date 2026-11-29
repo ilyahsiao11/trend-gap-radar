@@ -11,7 +11,7 @@ import { FilterSummary, type NoiseSummary, type SearchWatchwords } from "./filte
 
 const quickLabels: Record<QuickFilter, string> = { all: "全部", gap: "仅看内容缺口", overseas: "海外社区", cn: "中文社区" };
 const featuredLabels: Record<FeaturedFilter, string> = { golden: "黄金选题", resonance: "跨平台共振", new: "新上榜" };
-const sortLabels: Record<FeaturedSort, string> = { combined: "综合", velocity: "按流速", gap: "按缺口分", latest: "按最新" };
+const sortLabels: Record<FeaturedSort, string> = { combined: "综合", value: "按创作价值", velocity: "按流速", gap: "按缺口分", latest: "按最新" };
 
 interface ToolbarProps {
   searchRef: RefObject<HTMLInputElement | null>;
@@ -49,6 +49,7 @@ export function Toolbar({ searchRef, chartFilters, enabled, total, shareState, w
   }];
   const active = [mode === "all" ? "" : quickLabels[mode], featured && featuredLabels[featured],
     hidePublished && "隐藏已发布", infoGap && "信息差", query.trim() && "搜索「" + query.trim() + "」", sourceSelectionLabel(enabled),
+    feedSorting?.value === "value" && sortLabels.value,
   ].filter((label): label is string => Boolean(label));
   const filters = (Object.keys(featuredLabels) as FeaturedFilter[]).filter(key =>
     key !== "new" || (feed && (hasNewTopics || featured === "new")));
@@ -83,7 +84,7 @@ export function Toolbar({ searchRef, chartFilters, enabled, total, shareState, w
         <ChevronDown size={12} aria-hidden="true" />
       </label>}
       {feed && <label className="stream-sort stream-focus" data-active={focus !== "all" || undefined}
-        title="主攻赛道影响综合排序与跨区信息差亮点">
+        title="主攻赛道影响综合排序、创作价值排序与跨区信息差亮点">
         <span aria-hidden="true">赛道</span>
         <select aria-label="主攻赛道" value={focus} onChange={event => onFocusChange(parseVerticalFocus(event.currentTarget.value))}>
           {verticalFocuses.map(option => <option key={option} value={option}>{verticalFocusLabels[option]}</option>)}

@@ -6,7 +6,7 @@ import type { ArchivedTopic, IdeaTopic } from "@/lib/client/model";
 import { summarizeTopic } from "@/lib/engine/summary";
 import { DetailDrawer } from "./detail";
 import { Feed } from "./feed";
-import type { SourceId, SourceItem } from "@/lib/types";
+import type { SourceId, SourceItem, TopicCluster } from "@/lib/types";
 import { highlightTerms } from "@/lib/client/highlight";
 
 const topic: ArchivedTopic = {
@@ -20,6 +20,30 @@ function renderDrawer(status?: WritingStatus, entry: IdeaTopic = topic, navigati
     topic: entry, status, note: "", navigation, onClose: vi.fn(), onSave: vi.fn(), onNote: vi.fn(), onStatus: vi.fn(),
   }));
 }
+
+describe("editorial value in the drawer", () => {
+  it("renders a total, rating, and four labelled, reasoned meters for archived entries", () => {
+    const html = renderDrawer().match(/<section class="editorial-value"[^>]*>.*?<\/section>/su)?.[0] ?? "";
+    expect(html).toContain("创作价值评估");
+    expect(html).toMatch(/<strong>\d+<\/strong> \/ 100 <span>· (?:高优先|值得跟进|观察参考)<\/span>/u);
+    for (const label of ["传播流速", "内容缺口", "跨平台与信息差", "信号质量"]) expect(html).toContain(`${label}</dt>`);
+    expect(html.match(/<meter [^>]*aria-labelledby="idea-value-[^"]+"[^>]*>/gu)).toHaveLength(4);
+    expect(html.match(/class="editorial-value-reason">[^<]+<\/dd>/gu)).toHaveLength(4);
+    expect(html).not.toContain("低质内容扣");
+  });
+
+  it("shows the low-signal deduction alongside the watch rating", () => {
+    const item: SourceItem = {
+      id: "low", source: "bilibili", region: "cn", title: "抽奖送礼抽一台", description: "",
+      url: "https://example.org/low", publishedAt: null, tags: [], points: 100_000, comments: 2000,
+    };
+    const entry: TopicCluster = { ...summarizeTopic("low", [item], 0), lowSignal: true, velocityScore: 100, gapScore: 100 };
+    const html = renderDrawer(undefined, entry);
+    expect(html).toContain('data-rating="watch"');
+    expect(html).toContain("· 观察参考");
+    expect(html).toMatch(/低质内容扣 \d+ 分/u);
+  });
+});
 
 describe("interaction metrics in the drawer", () => {
   function item(source: SourceId, metrics: Partial<SourceItem> = {}): SourceItem {

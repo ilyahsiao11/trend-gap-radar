@@ -24,6 +24,7 @@ import { matchesVerticalFocus, verticalFocusBoost, type VerticalFocus } from "@/
 import { highlightTerms } from "@/lib/client/highlight";
 import { filterWatchedTopics, watchwordMatches } from "@/lib/client/watchwords";
 import { HIGH_GAP_SCORE } from "@/lib/engine/gaps";
+import { evaluateEditorialValue } from "@/lib/engine/editorial-value";
 import { pickInfoGapHighlights } from "@/lib/engine/info-gap";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import { DetailDrawer } from "./detail";
@@ -151,6 +152,7 @@ export function RadarWorkspace() {
             setFeedFilter(state.featured);
             setFeedQuery(state.q);
             setOnlyInfoGap(Boolean(state.infoGap));
+            setFeedSort(previous => state.sort ?? (previous === "value" ? "combined" : previous));
           } else {
             setRankMode(state.mode);
             setRankFilter(state.featured);
@@ -213,7 +215,8 @@ export function RadarWorkspace() {
     view, mode, featured: filter, gap: activeGap, keyword, q: activeQuery,
     category, enabledSources: sourceSelection, watch: watchSelection, hidePublished: hidingPublished, infoGap: filteringInfoGap,
     focus: onFeed ? verticalFocus : undefined,
-  }), [view, mode, filter, activeGap, keyword, activeQuery, category, sourceSelection, watchSelection, hidingPublished, filteringInfoGap, onFeed, verticalFocus]);
+    sort: onFeed && feedSort === "value" ? "value" : undefined,
+  }), [view, mode, filter, activeGap, keyword, activeQuery, category, sourceSelection, watchSelection, hidingPublished, filteringInfoGap, onFeed, verticalFocus, feedSort]);
   useEffect(() => {
     if (urlReady) replaceViewUrl(shareState);
   }, [urlReady, shareState]);
@@ -236,10 +239,12 @@ export function RadarWorkspace() {
     if (!category && !gap && filteredBase === topics && enabled.length === sourceIds.length && data) return data.surgingKeywords;
     return visibleKeywords(slices.keywords);
   }, [category, gap, filteredBase, topics, enabled.length, data, slices.keywords]);
+  const editorialValues = useMemo(() => onFeed && feedSort === "value"
+    ? new Map(shown.map(topic => [topic.id, evaluateEditorialValue(topic).score])) : undefined, [onFeed, feedSort, shown]);
   const orderedTopics = useMemo(() => {
-    if (view === "feed") return sortFeaturedTopics(shown, feedSort, focusBoost);
+    if (view === "feed") return sortFeaturedTopics(shown, feedSort, focusBoost, editorialValues);
     return view === "ranking" ? sortRankingTopics(shown, rankSort) : shown;
-  }, [shown, view, feedSort, rankSort, focusBoost]);
+  }, [shown, view, feedSort, rankSort, focusBoost, editorialValues]);
   const topTopics = useMemo(() => topFiveTopics(shown), [shown]);
   const railCursor = cursor?.origin === "rail";
   const readingOrder = reader?.sequence ?? (listView ? (railCursor ? topTopics : orderedTopics) : null);
@@ -327,6 +332,7 @@ export function RadarWorkspace() {
     if (hidingPublished) changeHidePublished(false);
     if (listView && hideLowSignal) changeHideLowSignal(false);
     if (onFeed && verticalFocus !== "all") changeVerticalFocus("all");
+    if (onFeed && feedSort === "value") setFeedSort("combined");
     if (view !== "ranking") {
       setFeedFilter(null); setFeedMode("all"); setFeedQuery("");
       setOnlyInfoGap(false);
@@ -534,7 +540,7 @@ export function RadarWorkspace() {
                 navigate("digest");
               }}>查看最近日报</a>}</section> :
             onFeed ? <Feed topics={orderedTopics} deltas={deltas} cursor={cursor} suspendCursorFocus={!!detail || railCursor} highlights={highlights}
-              focusTopicIds={focusTopicIds} savedStatuses={savedStatuses} onOpen={openListTopic} onSave={save}/> :
+              focusTopicIds={focusTopicIds} editorialValues={editorialValues} savedStatuses={savedStatuses} onOpen={openListTopic} onSave={save}/> :
               <Ranking topics={orderedTopics} deltas={deltas} cursor={cursor} suspendCursorFocus={!!detail} highlights={highlights} savedStatuses={savedStatuses} sort={rankSort} onSort={changeRankSort} onOpen={openListTopic}/>}
         </div>
         {onFeed && <div className="right-column" data-expanded={railOpen}>

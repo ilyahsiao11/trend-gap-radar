@@ -13,6 +13,7 @@ describe("shareable radar views", () => {
     ["?q=claude", { q: "claude" }],
     ["?filter=golden&q=ai", { featured: "golden", q: "ai" }],
     ["?infogap=1", { infoGap: true }],
+    ["?sort=value", { sort: "value" }],
     ["?tab=ranking&filter=golden", { view: "ranking", featured: "golden" }],
     ["?tab=ranking&filter=resonance", { view: "ranking", featured: "resonance" }],
     ["?tab=ranking&filter=overseas&gap=pain_point&keyword=mcp&q=ai",
@@ -62,6 +63,28 @@ describe("shareable radar views", () => {
       const state = parseUrlState(url);
       expect(state.focus).toBeUndefined();
       expect(urlForState(url, state).searchParams.has("focus")).toBe(false);
+    },
+  );
+
+  it("shares value sorting with the featured focus and filters and clears only the sort on reset", () => {
+    const input = new URL("?sort=value&focus=ai&infogap=1&q=codex&ref=editor#topics", home);
+    const state = parseUrlState(input);
+    expect(state).toEqual({ ...defaults, sort: "value", focus: "ai", infoGap: true, q: "codex" });
+    const shared = urlForState(input, state, "share");
+    expect(parseUrlState(shared)).toEqual(state);
+    const cleared = urlForState(shared, { ...state, sort: undefined });
+    expect(cleared.searchParams.has("sort")).toBe(false);
+    expect(cleared.searchParams.get("ref")).toBe("editor");
+    expect(cleared.hash).toBe("#topics");
+    expect(urlForState(shared, { ...state, view: "ranking" }).searchParams.has("sort")).toBe(false);
+  });
+
+  it.each(["?sort=", "?sort=combined", "?sort=unknown", "?tab=ranking&sort=value", "?tab=digest&sort=value", "?tab=library&sort=value"])(
+    "drops an unsupported or out-of-scope featured sort in %s", query => {
+      const input = new URL(query, home);
+      const state = parseUrlState(input);
+      expect(state.sort).toBeUndefined();
+      expect(urlForState(input, state).searchParams.has("sort")).toBe(false);
     },
   );
 

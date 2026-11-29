@@ -219,6 +219,21 @@ it.each(["claude agent", "Ｃｌａｕｄｅ　ａｇｅｎｔ"])("marks title a
   expect(marks(ranking)).toEqual(["Claude", "agent"]);
 });
 
+it("shows the editorial value only when a score is supplied for the card, including zero", () => {
+  const first = summarizeTopic("rated", [{
+    id: "post", title: "SQLite indexes", source: "devto", region: "overseas", publishedAt: null,
+    url: "https://example.org/post", points: 22, comments: 5, description: "", tags: [],
+  }], 0);
+  const topics = [first, { ...first, id: "zero" }, { ...first, id: "unrated" }];
+  const common = { topics, deltas: new Map(), savedStatuses: new Map(), cursor: null,
+    highlights: highlightTerms("", "", null, []), onOpen: vi.fn(), onSave: vi.fn() };
+  const values = new Map([["rated", 84], ["zero", 0]]);
+  expect(renderToStaticMarkup(createElement(Feed, common))).not.toContain('class="feed-value"');
+  const html = renderToStaticMarkup(createElement(Feed, { ...common, editorialValues: values }));
+  expect(Array.from(html.matchAll(/<span class="feed-value"[^>]*>(.*?)<\/span>/gu), match => match[1]))
+    .toEqual(["价值 84", "价值 0"]);
+});
+
 it("labels entity resonance on ranking rows independently of gap type or platform count", () => {
   const post: SourceItem = {
     id: "codex", title: "Codex", source: "devto", region: "overseas", publishedAt: null,

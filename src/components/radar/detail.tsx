@@ -8,6 +8,7 @@ import { discussionLabel, discussionUrl, gapLabels, isArchived, itemDescription,
 import { contentOutline } from "@/lib/client/outline";
 import { formatMagnitude, interactionCount, topicInteractions } from "@/lib/client/interactions";
 import { useBilingualTranslations } from "@/lib/client/translations";
+import { editorialRatingLabels, evaluateEditorialValue } from "@/lib/engine/editorial-value";
 import { topicTranslationItem } from "@/lib/translation-shared";
 import type { GapType } from "@/lib/types";
 import { categoryLabels, GapBadge, SemanticResonanceNote, SourceDots, SourceTimestamp, Sparkline } from "./feed";
@@ -32,6 +33,28 @@ interface DetailProps {
   onCategory?: (value: string) => void;
   onKeyword?: (value: string) => void;
   keywordChoices?: string[];
+}
+
+function EditorialValuePanel({ topic }: { topic: IdeaTopic }) {
+  const { score, rating, dimensions, penalty, capped } = evaluateEditorialValue(topic);
+  return <section className="editorial-value" aria-labelledby="idea-editorial-value-title" data-rating={rating}>
+    <header className="editorial-value-header">
+      <h3 id="idea-editorial-value-title">创作价值评估</h3>
+      <p className="editorial-value-score"><strong>{score}</strong> / 100 <span>· {editorialRatingLabels[rating]}</span></p>
+    </header>
+    <dl className="editorial-value-dimensions">
+      {dimensions.map(({ key, label, score, max, reason }) => <div className="editorial-value-dimension" key={key}>
+        <dt id={`idea-value-${key}`}>{label}</dt>
+        <dd className="editorial-value-points" aria-hidden="true">{score} / {max}</dd>
+        <dd className="editorial-value-meter">
+          <meter min={0} max={max} value={score} aria-labelledby={`idea-value-${key}`}
+            aria-valuetext={`${score} 分，满分 ${max} 分`} />
+        </dd>
+        <dd className="editorial-value-reason">{reason}</dd>
+      </div>)}
+    </dl>
+    {penalty > 0 && <p className="editorial-value-penalty">低质内容扣 {penalty} 分{capped ? "，综合分按观察参考档上限计" : ""}。</p>}
+  </section>;
 }
 
 export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, onClose, onSave, onNote, onStatus,
@@ -149,6 +172,7 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
             <p>−24 h <span>现在</span></p>
           </div> : <p className="idea-context">此归档仅保留当日评分，互动明细与走势未收录。</p>}
         </section>
+        <EditorialValuePanel topic={topic} />
         {topic.gapType && <section className="idea-angle" style={{ borderInlineStartColor: `var(--${topic.gapType})` }}>
           <h3>选题切入角度</h3>
           <div><GapBadge type={topic.gapType} /><span>缺口分 {topic.gapScore}/100</span></div>

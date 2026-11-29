@@ -1316,3 +1316,25 @@
     - Compact `赛道` selector sits cleanly alongside `综合` sort and search on both 1440px desktop and 390px mobile with 0px horizontal overflow.
     - Soft +18 boost reorders `精选` and `跨区信息差亮点` without hiding major breaking news, strictly excludes `lowSignal` posts (even when containing track keywords like "Claude"), renders a subtle `主攻` badge on matched cards, and syncs to `?focus=` + `localStorage`.
 - **Git Commit**: Committing Round 56 before dispatching Round 57 (7/15).
+
+---
+
+## Round 57 (15-Round Content & Semantic Sprint — 7/15): Editorial Value Score, Detail Drawer Breakdown & Sort by Editorial Value
+
+- **Dispatched At**: 2026-11-30 02:03 CST
+- **Queued Message ID**: `01a22879-fb8b-7461-8f62-bce7d5d8da33`
+- **Baseline Rollout Lines**: 19157
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Add deterministic zero-Token `editorial-value.ts` scoring 0–100 (`high` >= 78 `高优先` / `medium` 58–77 `值得跟进` / `watch` < 58 `观察参考`) across 4 transparent dimensions (velocity, content gap, cross-platform/info-gap/semantic resonance, and signal quality), capping `lowSignal` topics strictly inside `watch`.
+  2. Render a compact 4-dimension「创作价值评估」breakdown inside Detail Drawer, and add `按创作价值` (`?sort=value`) sort option in `精选` (with subtle `价值 XX` badge when active and vertical-focus soft boost compatibility).
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome 4-group visual QA (`/tmp/trendgap-round57-qa/`).
+
+
+### Round 57 Verification & Visual Review (Sprint 7/15)
+- **Completed At**: 2026-11-30 02:11 CST (Rollout line 19519, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (68/68 files, **1,614/1,614 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round57-qa/desktop-light-value.png` and `mobile-dark-detail.png`:
+    - `editorial-value.ts` scores 0–100 across 4 transparent dimensions (velocity 30 + gap 35 + cross-platform/info-gap 20 + signal quality 15) and caps `lowSignal` topics strictly within `watch` (<= 57), sinking velocity-100 giveaway/gossip posts to the bottom under `按创作价值`.
+    - Detail Drawer renders a crisp 2x2「创作价值评估」breakdown card (`87 / 100 · 高优先`) on both desktop and 390px mobile with 0px horizontal overflow; `?sort=value` syncs and restores cleanly.
+- **Git Commit**: Committing Round 57 before dispatching Round 58 (8/15).

@@ -76,8 +76,9 @@
 .feed-primary-source i { height: 7px; width: 7px; border-radius: 2px; flex: none; }
 .feed-meta-sep { color: var(--muted); }
 .feed-tags { display: inline-flex; align-items: center; gap: 5px; margin-inline-start: auto; }
-.feed-domain, .feed-focus { border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; line-height: 18px; font-size: 11px; }
+.feed-domain, .feed-focus, .feed-value { border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; line-height: 18px; font-size: 11px; }
 .feed-focus { background: var(--accent-soft); border-color: transparent; color: color-mix(in srgb, var(--accent) 65%, var(--text)); white-space: nowrap; }
+.feed-value { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .feed-title {
   margin: 11px 0 5px;
   font-size: clamp(17px, 1.44vw, 22px);

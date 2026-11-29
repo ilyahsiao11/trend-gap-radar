@@ -23,6 +23,7 @@ export interface RadarUrlState {
   hidePublished?: boolean;
   infoGap?: boolean;
   focus?: VerticalFocus;
+  sort?: "value";
 }
 
 function isListView(view: WorkspaceView) {
@@ -67,6 +68,7 @@ export function parseUrlState(url: URL): RadarUrlState {
   }
   if (view === "feed") {
     if (params.get("infogap") === "1") state.infoGap = true;
+    if (params.get("sort") === "value") state.sort = "value";
     const focus = parseVerticalFocus(params.get("focus"));
     if (focus !== "all") state.focus = focus;
     const word = normalizeWatchword(params.get("watch") ?? "");
@@ -79,7 +81,7 @@ export function parseUrlState(url: URL): RadarUrlState {
 export function urlForState(url: URL, state: RadarUrlState, destination: "address" | "share" = "address"): URL {
   const next = urlForView(url, state.view);
   const params = next.searchParams;
-  for (const key of ["filter", "gap", "keyword", "q", "category", "source", "sources", "watch", "watchlist", "hidePublished", "infogap", "focus"]) params.delete(key);
+  for (const key of ["filter", "gap", "keyword", "q", "category", "source", "sources", "watch", "watchlist", "hidePublished", "infogap", "focus", "sort"]) params.delete(key);
   // A region or gap filter can coexist with a topic filter in either list.
   if (isListView(state.view) && state.mode !== "all") params.append("filter", state.mode);
   if (acceptsTopicFilter(state.view, state.featured)) params.append("filter", state.featured);
@@ -103,5 +105,6 @@ export function urlForState(url: URL, state: RadarUrlState, destination: "addres
   if (isListView(state.view) && state.hidePublished) params.set("hidePublished", "1");
   if (state.view === "feed" && state.infoGap) params.set("infogap", "1");
   if (state.view === "feed" && state.focus && state.focus !== "all") params.set("focus", state.focus);
+  if (state.view === "feed" && state.sort === "value") params.set("sort", "value");
   return next;
 }
