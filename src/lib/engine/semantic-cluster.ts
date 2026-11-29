@@ -10,7 +10,7 @@ import { broadTerms, resonanceSignals } from "./resonance";
 import { summarizeTopic } from "./summary";
 
 const candidateLimit = 60;
-const regionalReserve = 15;
+const regionalReserve = candidateLimit / 2;
 const timeoutMs = 10_000;
 export const semanticClusterTtlMs = 15 * 60 * 1000;
 
@@ -34,21 +34,26 @@ const systemPrompt = [
   '只输出 JSON 对象 {"merges":[{"topicIds":["输入中的ID","另一个ID"],"entity":"具体事件或产品","reason":"一句可供读者理解的共通事实"}]}；没有可靠合并时返回 {"merges":[]}。',
 ].join("\n");
 
-function byStrength(a: TopicCluster, b: TopicCluster) {
+function compareMomentum(a: TopicCluster, b: TopicCluster) {
   const engagement = (topic: TopicCluster) => topic.primaryItem.points + 2 * topic.primaryItem.comments;
-  return b.velocityScore - a.velocityScore || engagement(b) - engagement(a) || b.heatIndex - a.heatIndex || a.id.localeCompare(b.id);
+  return b.velocityScore - a.velocityScore || engagement(b) - engagement(a) || b.heatIndex - a.heatIndex;
+}
+
+function byStrength(a: TopicCluster, b: TopicCluster) {
+  return compareMomentum(a, b) || a.id.localeCompare(b.id);
 }
 
 export function semanticCandidates(topics: readonly TopicCluster[]): TopicCluster[] {
   // An already-merged panel may contain threads with distinct angles. Only
   // unresolved discussions can enter the semantic pass as independent evidence.
-  const ranked = topics.filter(topic => !topic.resonance && topic.sourceIds.length === 1 && !topic.relatedItems.length)
-    .sort(byStrength);
+  const ranked = topics.filter(topic => !topic.lowSignal && !topic.resonance && topic.sourceIds.length === 1 && !topic.relatedItems.length)
+    .sort((a, b) => compareMomentum(a, b) || b.gapScore - a.gapScore || a.id.localeCompare(b.id));
   const unique = new Map<string, TopicCluster>();
   for (const topic of ranked) if (!unique.has(topic.id)) unique.set(topic.id, topic);
   const ordered = [...unique.values()];
   const chosen = new Set(["cn", "overseas"].flatMap(region =>
     ordered.filter(topic => topic.primaryItem.region === region).slice(0, regionalReserve)));
+  // If a region has fewer eligible topics, its unused slots go to the strongest remaining topics.
   for (const topic of ordered) {
     if (chosen.size >= candidateLimit) break;
     chosen.add(topic);

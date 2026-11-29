@@ -41,17 +41,38 @@ function model(response: unknown) {
 afterEach(() => vi.useRealTimers());
 
 describe("semantic candidate selection", () => {
-  it("retains both regions, caps the batch and leaves already grouped panels out", () => {
-    const overseas = Array.from({ length: 70 }, (_, index) => topic(`over-${index}`, "hackernews", `Topic ${index}`, 100 - index));
-    const cn = Array.from({ length: 20 }, (_, index) => topic(`cn-${index}`, "v2ex", `讨论 ${index}`, 25 - index));
+  const overseas = Array.from({ length: 70 }, (_, index) => topic(`over-${index}`, "hackernews", `Topic ${index}`, 100 - index));
+  const cn = Array.from({ length: 70 }, (_, index) => topic(`cn-${index}`, "v2ex", `讨论 ${index}`, Math.max(1, 50 - index)));
+
+  it("reserves 30 eligible topics for each region despite a much hotter overseas feed", () => {
     const sameSource = summarizeTopic("same-source", [english.primaryItem, otherHN.primaryItem], now);
     const multiSource = summarizeTopic("multi-source", [english.primaryItem, chinese.primaryItem], now);
-    const candidates = semanticCandidates([...overseas, ...cn, sameSource, multiSource]);
+    const noisy = { ...topic("noise", "v2ex", "转发抽奖", 100), lowSignal: true as const };
+    const candidates = semanticCandidates([...overseas, ...cn, sameSource, multiSource, noisy].reverse());
     expect(candidates).toHaveLength(60);
     expect(candidates[0]).toBe(overseas[0]);
-    expect(candidates.filter(candidate => candidate.primaryItem.region === "cn")).toEqual(cn.slice(0, 15));
+    expect(candidates.filter(candidate => candidate.primaryItem.region === "overseas")).toEqual(overseas.slice(0, 30));
+    expect(candidates.filter(candidate => candidate.primaryItem.region === "cn")).toEqual(cn.slice(0, 30));
     expect(candidates).not.toContain(sameSource);
     expect(candidates).not.toContain(multiSource);
+    expect(candidates).not.toContain(noisy);
+  });
+
+  it.each([[70, 0, 60, 0], [70, 17, 43, 17], [11, 70, 11, 49], [0, 70, 0, 60], [25, 10, 25, 10]])(
+    "fills the window from %i overseas and %i Chinese topics with %i and %i selections respectively",
+    (overseasCount, cnCount, expectedOverseas, expectedCn) => {
+      const pool = [...overseas.slice(0, overseasCount), ...cn.slice(0, cnCount)];
+      const candidates = semanticCandidates([...pool, ...pool.slice(0, 4)]);
+      expect(candidates).toHaveLength(expectedOverseas + expectedCn);
+      expect(candidates.filter(candidate => candidate.primaryItem.region === "overseas")).toEqual(overseas.slice(0, expectedOverseas));
+      expect(candidates.filter(candidate => candidate.primaryItem.region === "cn")).toEqual(cn.slice(0, expectedCn));
+    },
+  );
+
+  it("uses a stronger content gap to break a tie in momentum", () => {
+    const first = { ...english, id: "a", gapScore: 42 };
+    const later = { ...english, id: "z", gapScore: 83 };
+    expect(semanticCandidates([first, later])).toEqual([later, first]);
   });
 
   it("hashes the sorted candidate IDs and titles independently of input order and score", () => {
@@ -63,6 +84,18 @@ describe("semantic candidate selection", () => {
 });
 
 describe("semantic cluster refinement", () => {
+  it("omits low-signal topics from the paid window and rejects suggestions that mention their IDs", async () => {
+    const noisy = { ...otherCN, velocityScore: 100, lowSignal: true as const };
+    const complete = model({ merges: [{ ...validMerge, topicIds: [english.id, noisy.id] }] });
+    const refine = createSemanticClusterer({ cacheFile: null, configured, complete });
+    const singleSource = [english, noisy];
+    await expect(refine(singleSource, now)).resolves.toBe(singleSource);
+    expect(complete).not.toHaveBeenCalled();
+    const crossRegion = [english, chinese, noisy];
+    await expect(refine(crossRegion, now)).resolves.toBe(crossRegion);
+    expect(JSON.parse(complete.mock.calls[0][0][1].content).topics.map((topic: { id: string }) => topic.id)).toEqual([english.id, chinese.id]);
+  });
+
   it("merges the Chinese and English reports and recalculates engagement from both source items", async () => {
     const complete = model({ merges: [validMerge] });
     const refine = createSemanticClusterer({ cacheFile: null, configured, complete });

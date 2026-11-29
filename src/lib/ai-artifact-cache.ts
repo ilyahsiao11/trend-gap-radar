@@ -66,9 +66,9 @@ export function createAiArtifactCache<T>(file: string | null, parseEntry: (value
     return writes;
   }
 
-  async function generate(key: string, produce: () => Promise<Generated<T> | Cached<T> | null>) {
+  async function generate(key: string, produce: () => Promise<Generated<T> | Cached<T> | null>, force = false) {
     const cached = await get(key);
-    if (cached) return cached;
+    if (cached && !force) return cached;
     const pending = inFlight.get(key);
     if (pending) return pending;
     if (inFlight.size >= 3) return null;

@@ -1,7 +1,9 @@
 import type { GapType, Region, SourceId, TopicCluster } from "../types";
 import { isGoldenTopic } from "../client/opportunity";
 import { HIGH_GAP_SCORE, refreshStoredGap, restorePainPitch } from "./gaps";
+import { classifyInfoGap, pickInfoGapHighlights, type InfoGapDirection } from "./info-gap";
 import { itemKeywords } from "./keywords";
+import { isLowSignalItem, isLowSignalTopic } from "./quality";
 import { restoreDevelopmentCategory } from "./summary";
 
 export interface HeatmapRow {
@@ -40,6 +42,13 @@ export interface DailyDigest {
   topTrend: DigestTopic | null;
   topGaps: Record<GapType, DigestTopic[]>;
   markdown: string;
+  editorial?: DigestEditorial;
+}
+
+export interface DigestEditorial {
+  infoGapCounts: Record<InfoGapDirection, number>;
+  infoGapHighlights: { direction: InfoGapDirection; topic: DigestTopic }[];
+  semanticResonance: { count: number; topics: DigestTopic[] };
 }
 
 const timeZone = "Asia/Shanghai";
@@ -173,6 +182,36 @@ function byVelocity(a: DigestTopic, b: DigestTopic) {
   return b.velocityScore - a.velocityScore || b.heatIndex - a.heatIndex || a.id.localeCompare(b.id);
 }
 
+function lowSignalEntry(entry: DigestTopic) {
+  const topic = entry.snapshot?.topic;
+  return topic ? topic.lowSignal === true || isLowSignalTopic(topic)
+    : isLowSignalItem({ title: entry.title, description: "", tags: [] });
+}
+
+function editorialSummary(clusters: TopicCluster[], now: number): DigestEditorial {
+  const infoGapCounts = { "overseas-to-cn": 0, "cn-to-overseas": 0 };
+  const semantic: DigestTopic[] = [];
+  for (const cluster of clusters) {
+    const direction = classifyInfoGap(cluster);
+    if (direction === "overseas-to-cn" || direction === "cn-to-overseas") infoGapCounts[direction]++;
+    if (cluster.resonance?.kind === "semantic") semantic.push(digestTopic(cluster, now));
+  }
+  return {
+    infoGapCounts,
+    infoGapHighlights: pickInfoGapHighlights(clusters).map(({ kind, topic }) => {
+      const { snapshot: _, ...entry } = digestTopic(topic, now);
+      return { direction: kind, topic: entry };
+    }),
+    semanticResonance: { count: semantic.length, topics: semantic.sort(byVelocity).slice(0, 3) },
+  };
+}
+
+function strongestLead(trends: DigestTopic[], groups: DailyDigest["topGaps"]) {
+  // Keep a lead available on an all-noise day, but keep category picks editorially curated.
+  return trends.filter(entry => !lowSignalEntry(entry)).sort(byVelocity)[0]
+    ?? Object.values(groups).flat().sort(byVelocity)[0] ?? trends.sort(byVelocity)[0] ?? null;
+}
+
 function emptyGaps(): DailyDigest["topGaps"] {
   return { tutorial: [], alternative: [], pain_point: [], deep_dive: [] };
 }
@@ -222,8 +261,8 @@ export function digestMarkdown(
   return lines.join("\n") + "\n";
 }
 
-export function renderDigest(date: string, topTrend: DigestTopic | null, topGaps: DailyDigest["topGaps"]): DailyDigest {
-  return { date, timeZone, topTrend, topGaps, markdown: digestMarkdown(date, topTrend, topGaps) };
+export function renderDigest(date: string, topTrend: DigestTopic | null, topGaps: DailyDigest["topGaps"], editorial?: DigestEditorial): DailyDigest {
+  return { date, timeZone, topTrend, topGaps, markdown: digestMarkdown(date, topTrend, topGaps), ...(editorial ? { editorial } : {}) };
 }
 
 // Repair historical copy from the saved discussions, or the headline in older archives.
@@ -241,6 +280,7 @@ export function restoreDigest(report: DailyDigest): DailyDigest {
   for (const type of Object.keys(gapLabels) as GapType[]) {
     for (const entry of report.topGaps[type]) {
       const next = restore(entry);
+      if (lowSignalEntry(next)) { changed = true; continue; }
       if (next === entry) groups[type].push(entry);
       else {
         changed = true;
@@ -249,21 +289,24 @@ export function restoreDigest(report: DailyDigest): DailyDigest {
       }
     }
   }
-  if (!changed) return report;
+  const lead = topTrend && lowSignalEntry(topTrend) ? strongestLead([topTrend], groups) : topTrend;
+  if (!changed && lead === topTrend) return report;
   for (const type of Object.keys(gapLabels) as GapType[]) groups[type] = rankGaps(groups[type]);
-  return renderDigest(report.date, topTrend, groups);
+  return renderDigest(report.date, lead, groups, report.editorial);
 }
 
 export function buildDigest(clusters: TopicCluster[], now: number): DailyDigest {
-  const topics = clusters.map(cluster => digestTopic(cluster, now));
+  const eligible = clusters.filter(topic => !topic.lowSignal);
+  const topics = eligible.map(cluster => digestTopic(cluster, now));
   const topGaps = emptyGaps();
-  clusters.forEach((cluster, index) => {
+  eligible.forEach((cluster, index) => {
     if (cluster.gapType && cluster.gapScore >= HIGH_GAP_SCORE) {
       topGaps[cluster.gapType].push(topics[index]);
     }
   });
   for (const type of Object.keys(gapLabels) as GapType[]) topGaps[type] = rankGaps(topGaps[type]);
-  return renderDigest(reportDate.format(now), topics.sort(byVelocity)[0] ?? null, topGaps);
+  const lead = (topics.length ? topics : clusters.map(cluster => digestTopic(cluster, now))).sort(byVelocity)[0] ?? null;
+  return renderDigest(reportDate.format(now), lead, topGaps, editorialSummary(eligible, now));
 }
 
 export function mergeDailyDigests(previous: DailyDigest, current: DailyDigest, observations: readonly TopicCluster[] = [],
@@ -275,6 +318,7 @@ export function mergeDailyDigests(previous: DailyDigest, current: DailyDigest, o
     if (replaced?.has(entry.id)) return false;
     const latest = observed.get(entry.id);
     if (!latest) return true;
+    if (latest.lowSignal) return false;
     if (entry.snapshot?.scoringVersion !== scoringVersion) return false;
     if (type) return latest.gapType === type && latest.gapScore >= HIGH_GAP_SCORE;
     return entry.snapshot.topic.gapType === latest.gapType
@@ -283,11 +327,12 @@ export function mergeDailyDigests(previous: DailyDigest, current: DailyDigest, o
 
   const topGaps = emptyGaps();
   for (const type of Object.keys(gapLabels) as GapType[]) {
-    topGaps[type] = rankGaps([...current.topGaps[type], ...previous.topGaps[type].filter(entry => keepPeak(entry, type))]);
+    const picks = [...current.topGaps[type], ...previous.topGaps[type].filter(entry => keepPeak(entry, type))];
+    topGaps[type] = rankGaps(picks.filter(entry => !lowSignalEntry(entry)));
   }
   const trends = [current.topTrend, previous.topTrend && keepPeak(previous.topTrend) ? previous.topTrend : null]
     .filter(topic => topic !== null);
-  return renderDigest(current.date, trends.sort(byVelocity)[0] ?? null, topGaps);
+  return renderDigest(current.date, strongestLead(trends, topGaps), topGaps, current.editorial ?? previous.editorial);
 }
 
 export function buildReports(clusters: TopicCluster[], now: number) {

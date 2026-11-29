@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GapType, SourceItem, TopicCluster } from "../types";
-import { buildKeywords, buildReports, mergeDailyDigests, restoreDigest } from "./reports";
+import { buildDigest, buildKeywords, buildReports, digestTopic, mergeDailyDigests, renderDigest, restoreDigest } from "./reports";
 import { categorizeKeywords, extractKeywords } from "./keywords";
 import { summarizeTopic } from "./summary";
 
@@ -26,6 +26,54 @@ const first = item("postgres", "hackernews", "PostgreSQL PostgreSQL performance"
 const second = item("query-plan", "v2ex", "PostgreSQL tuning");
 const shared = cluster("databases", first, { relatedItems: [second], sourceIds: ["hackernews", "v2ex"] });
 const other = cluster("robots", item("robots", "devto", "Robotics industry"), { category: "business", velocityScore: 80 });
+
+describe("digest editorial selection", () => {
+  const noise = cluster("gossip", item("gossip", "v2ex", "明星官宣结婚，恋情冲上热搜"), {
+    lowSignal: true, velocityScore: 100, gapType: "tutorial", gapScore: 100,
+  });
+  const giveaway = cluster("giveaway", item("giveaway", "v2ex", "转发抽奖，抽一台新手机"), {
+    lowSignal: true, velocityScore: 92, gapType: "tutorial", gapScore: 95,
+  });
+  const overseas = { ...other, gapType: "tutorial" as const, gapScore: 69 };
+  const domestic = cluster("local", item("local", "v2ex", "数据库的本地备份策略"), { velocityScore: 75, gapType: "tutorial", gapScore: 72 });
+  const semantic = { ...shared, resonance: { kind: "semantic" as const, entity: "PostgreSQL 调优",
+    semanticReason: "海内外讨论相同的查询性能问题。", sourceGroups: [["hackernews"], ["v2ex"]] } } satisfies TopicCluster;
+
+  it("excludes high-scoring noise from the lead, category and cross-region editorial context", () => {
+    const day = buildDigest([noise, giveaway, overseas, domestic, semantic], now);
+    expect(day.topTrend?.id).toBe(overseas.id);
+    expect(day.topGaps.tutorial.map(({ id }) => id)).toEqual([domestic.id, overseas.id]);
+    expect(day.markdown).not.toMatch(/明星官宣|转发抽奖/u);
+    expect(day.editorial).toEqual({
+      infoGapCounts: { "overseas-to-cn": 1, "cn-to-overseas": 1 },
+      infoGapHighlights: [{ direction: "overseas-to-cn", topic: expect.objectContaining({ id: overseas.id }) },
+        { direction: "cn-to-overseas", topic: expect.objectContaining({ id: domestic.id }) }],
+      semanticResonance: { count: 1, topics: [expect.objectContaining({ id: semantic.id,
+        snapshot: expect.objectContaining({ topic: semantic }) })] },
+    });
+  });
+
+  it("keeps a lead as a fallback when everything is low signal, leaving recommendations empty", () => {
+    const day = buildDigest([giveaway, noise], now);
+    expect(day.topTrend?.id).toBe(noise.id);
+    expect(Object.values(day.topGaps).flat()).toEqual([]);
+    expect(day.editorial).toEqual({ infoGapCounts: { "overseas-to-cn": 0, "cn-to-overseas": 0 },
+      infoGapHighlights: [], semanticResonance: { count: 0, topics: [] } });
+  });
+
+  it("removes old archive peaks marked low signal and promotes a clean saved pick when necessary", () => {
+    const original = buildDigest([overseas], now);
+    const old = renderDigest(original.date, digestTopic(noise, now), { ...original.topGaps,
+      tutorial: [digestTopic(giveaway, now), ...original.topGaps.tutorial] });
+    expect(restoreDigest(old).topTrend?.id).toBe(overseas.id);
+    expect(restoreDigest(old).topGaps.tutorial.map(({ id }) => id)).toEqual([overseas.id]);
+    const next = buildDigest([domestic, semantic], now);
+    const merged = mergeDailyDigests(old, next, [domestic, semantic]);
+    expect(merged.topTrend?.id).toBe(domestic.id);
+    expect(merged.topGaps.tutorial.map(({ id }) => id)).toEqual([domestic.id, overseas.id]);
+    expect(merged.editorial).toEqual(next.editorial);
+  });
+});
 
 describe("heatmap and surging keywords", () => {
   it.each([

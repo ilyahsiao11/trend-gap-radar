@@ -1,6 +1,6 @@
 import type { SourceId, TopicCluster } from "../types";
 import { summarizeTopic } from "../engine/summary";
-import { buildDigest, digestTopic, mergeDailyDigests, rankGaps, renderDigest, type DailyDigest, type DigestTopic } from "../engine/reports";
+import { buildDigest, digestTopic, mergeDailyDigests, rankGaps, renderDigest, restoreDigest, type DailyDigest, type DigestTopic } from "../engine/reports";
 import { HIGH_GAP_SCORE } from "../engine/gaps";
 import { isInfoGapTopic } from "../engine/info-gap";
 import type { TopicTranslationLookup } from "../translation-shared";
@@ -167,11 +167,11 @@ export function projectDigest(digest: DailyDigest, sources: SourceId[], live?: {
   for (const type of Object.keys(topGaps) as (keyof typeof topGaps)[]) {
     topGaps[type] = rankGaps(topGaps[type]);
   }
-  const archived = renderDigest(digest.date, project(digest.topTrend), topGaps);
+  const archived = renderDigest(digest.date, project(digest.topTrend), topGaps, digest.editorial);
   if (live) {
     // Select from all visible observations, including stories outside the global top three.
     const current = buildDigest(live.visibleTopics, live.observedAt);
-    if (current.date === digest.date) return mergeDailyDigests(archived, current, live.visibleTopics);
+    if (current.date === digest.date) return mergeDailyDigests(archived, { ...current, editorial: digest.editorial }, live.visibleTopics);
   }
-  return archived;
+  return restoreDigest(archived);
 }

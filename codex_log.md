@@ -1271,3 +1271,26 @@
     - `跨区信息差亮点` renders as a sleek 3-column strip on desktop and clean 3-row stack on 390px mobile, prioritizing 2 `海外已爆 · 国内空白` + 1 `国内已爆 · 海外少见` while excluding `lowSignal` topics.
     - Bilingual translated titles, `收起` persisted collapse, Detail Drawer cross-region callout, and `信息差` (`?infogap=1`) quick filter all verified cleanly.
 - **Git Commit**: Committing Round 54 before dispatching Round 55 (5/15).
+
+---
+
+## Round 55 (15-Round Content & Semantic Sprint — 5/15): Balanced 30+30 Semantic Candidate Window + Daily Digest Low-Signal Exclusion & Info-Gap Editor Intro
+
+- **Dispatched At**: 2026-11-30 01:46 CST
+- **Queued Message ID**: `01a2286a-b9c4-77b0-99f3-13d07acd818c`
+- **Baseline Rollout Lines**: 18646
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Upgrade `semantic-cluster.ts` candidate window to exclude `lowSignal` topics and balance up to 30 overseas + 30 CN non-low-signal topics (backfilling up to 60 if one side is short) so overseas-vs-CN pairs reliably meet in the same semantic clustering window.
+  2. Auto-exclude `lowSignal` topics from Daily Digest selection (`reports.ts`) with safe fallback if all items are low-signal, and enrich digest context with top cross-region info-gap & semantic resonance highlights.
+  3. Inject cross-region info-gap + semantic resonance context into `POST /api/ai/digest-intro` and add click-only `force: true`「重新生成」button on the editor intro card.
+  4. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome 4-group visual QA (`/tmp/trendgap-round55-qa/`).
+
+
+### Round 55 Verification & Visual Review (Sprint 5/15)
+- **Completed At**: 2026-11-30 01:55 CST (Rollout line 18897, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (66/66 files, **1,543/1,543 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round55-qa/desktop-light-regenerated.png` and `mobile-dark-regenerated.png`:
+    - `semantic-cluster.ts` now excludes `lowSignal` topics and balances up to 30 overseas + 30 CN candidates (backfilling up to 60).
+    - Daily Digest automatically excludes `lowSignal` topics, displays `跨区观察` (`海外→国内`, `国内→海外`, `语义共振`), and passes that context into `POST /api/ai/digest-intro` with click-only `重新生成` (`force: true`) preserving old copy on failure.
+- **Git Commit**: Committing Round 55 before dispatching Round 56 (6/15).

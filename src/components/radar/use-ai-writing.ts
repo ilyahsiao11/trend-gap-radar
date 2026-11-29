@@ -4,7 +4,8 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { parseAiBrief, parseAiDigestIntro, type AiContentProvider } from "@/lib/ai-content";
 
 type Result<T> = { value: T; provider: Exclude<AiContentProvider, "none"> };
-type State<T> = { phase: "idle" | "checking" | "pending" | "unavailable" } | { phase: "ready"; result: Result<T> };
+type State<T> = { phase: "idle" | "checking" | "pending" | "unavailable" }
+  | { phase: "ready"; result: Result<T>; refreshing?: boolean; refreshFailed?: boolean };
 const idle = { phase: "idle" } as const;
 
 export const aiProviderLabels = { openai: "OpenAI", deepseek: "DeepSeek", cache: "缓存" } as const;
@@ -27,10 +28,11 @@ export function readAiDigestIntro(body: unknown) {
 }
 
 export function createAiWritingStore<T>(endpoint: string, parse: (body: unknown) => Result<T> | null,
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = fetch, rememberCacheMisses = false,
 ) {
   const states = new Map<string, State<T>>();
   const requests = new Map<string, AbortController>();
+  const checked = new Set<string>();
   const listeners = new Set<() => void>();
   const get = (query: string | null): State<T> => query === null ? idle : states.get(query) ?? idle;
 
@@ -39,22 +41,29 @@ export function createAiWritingStore<T>(endpoint: string, parse: (body: unknown)
     for (const listener of listeners) listener();
   }
 
-  async function request(query: string, phase: "checking" | "pending", input?: unknown) {
+  async function request(query: string, phase: "checking" | "pending", input?: unknown, previous?: Result<T>) {
     const lookup = phase === "checking";
     const controller = new AbortController();
     requests.set(query, controller);
-    publish(query, { phase });
+    publish(query, previous ? { phase: "ready", result: previous, refreshing: true } : { phase });
     let result: Result<T> | null = null;
+    let cacheRead = false;
     try {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(lookup ? 5000 : 40_000)]);
       const response = lookup
         ? await fetcher(endpoint + "?" + query, { method: "GET", cache: "no-store", signal })
         : await fetcher(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal });
-      result = response.ok ? parse(await response.json()) : null;
+      if (response.ok) {
+        result = parse(await response.json());
+        cacheRead = lookup;
+      }
     } catch { /* Keep the existing editorial content usable. */ }
     if (requests.get(query) !== controller) return;
     requests.delete(query);
-    publish(query, result ? { phase: "ready", result } : lookup ? idle : { phase: "unavailable" });
+    if (cacheRead && rememberCacheMisses) checked.add(query);
+    if (result) publish(query, { phase: "ready", result });
+    else if (previous) publish(query, { phase: "ready", result: previous, refreshFailed: true });
+    else publish(query, lookup ? idle : { phase: "unavailable" });
   }
 
   return {
@@ -64,14 +73,14 @@ export function createAiWritingStore<T>(endpoint: string, parse: (body: unknown)
       return () => { listeners.delete(listener); };
     },
     read(query: string) {
-      if (get(query).phase === "ready" || requests.has(query)) return;
+      if (get(query).phase === "ready" || requests.has(query) || checked.has(query)) return;
       return request(query, "checking");
     },
-    generate(query: string, input: unknown) {
-      const phase = get(query).phase;
-      if (phase === "ready" || phase === "pending") return;
+    generate(query: string, input: unknown, force = false) {
+      const current = get(query);
+      if (current.phase === "pending" || (current.phase === "ready" && (!force || current.refreshing))) return;
       requests.get(query)?.abort();
-      return request(query, "pending", input);
+      return request(query, "pending", input, current.phase === "ready" ? current.result : undefined);
     },
     dispose() {
       for (const [query, controller] of requests) {
@@ -83,14 +92,25 @@ export function createAiWritingStore<T>(endpoint: string, parse: (body: unknown)
   };
 }
 
-export function useAiWriting<T>(endpoint: string, query: string | null, parse: (body: unknown) => Result<T> | null) {
-  const store = useMemo(() => createAiWritingStore(endpoint, parse), [endpoint, parse]);
+function useWritingStore<T>(store: ReturnType<typeof createAiWritingStore<T>>, query: string | null) {
   const state = useSyncExternalStore(store.subscribe, () => store.get(query), () => idle);
-  useEffect(() => () => store.dispose(), [store]);
   useEffect(() => { if (query !== null) void store.read(query); }, [store, query]);
-  function generate(input: unknown) {
-    if (query !== null) return store.generate(query, input);
+  function generate(input: unknown, force = false) {
+    if (query !== null) return store.generate(query, input, force);
   }
 
   return { state, generate };
+}
+
+export function useAiWriting<T>(endpoint: string, query: string | null, parse: (body: unknown) => Result<T> | null) {
+  const store = useMemo(() => createAiWritingStore(endpoint, parse), [endpoint, parse]);
+  useEffect(() => () => store.dispose(), [store]);
+  return useWritingStore(store, query);
+}
+
+// Keep date-specific drafts and pending actions when the user leaves the digest view.
+const digestIntroStore = createAiWritingStore("/api/ai/digest-intro", readAiDigestIntro, fetch, true);
+
+export function useDigestIntro(date: string) {
+  return useWritingStore(digestIntroStore, new URLSearchParams({ date }).toString());
 }

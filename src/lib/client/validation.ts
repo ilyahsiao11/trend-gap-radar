@@ -1,5 +1,5 @@
 import { sources } from "@/config/sources";
-import type { DigestTopic } from "../engine/reports";
+import type { DigestEditorial, DigestTopic } from "../engine/reports";
 import { httpUrl } from "../http-url";
 import type { SourceId, TopicCluster } from "../types";
 import { gapLabels, isArchived, type IdeaTopic } from "./model";
@@ -64,4 +64,16 @@ export function validDigestTopic(value: unknown): value is DigestTopic {
     && Number.isFinite(value.gapScore) && typeof value.gapReason === "string"
     && (value.snapshot === undefined || (record(value.snapshot) && Number.isFinite(value.snapshot.observedAt)
       && validCluster(value.snapshot.topic)));
+}
+
+export function validDigestEditorial(value: unknown): value is DigestEditorial {
+  const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  return record(value) && record(value.infoGapCounts)
+    && count(value.infoGapCounts["overseas-to-cn"]) && count(value.infoGapCounts["cn-to-overseas"])
+    && Array.isArray(value.infoGapHighlights) && value.infoGapHighlights.length <= 3
+    && value.infoGapHighlights.every(entry => record(entry) && (entry.direction === "overseas-to-cn" || entry.direction === "cn-to-overseas")
+      && validDigestTopic(entry.topic))
+    && record(value.semanticResonance) && count(value.semanticResonance.count)
+    && Array.isArray(value.semanticResonance.topics) && value.semanticResonance.topics.length <= 3
+    && value.semanticResonance.topics.every(validDigestTopic);
 }

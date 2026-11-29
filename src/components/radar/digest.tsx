@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Bookmark, BookmarkCheck, CalendarDays, Check, ChevronRight, Copy, Download, FileText, Newspaper, Sparkles, TrendingUp } from "lucide-react";
-import type { DailyDigest, DigestTopic } from "@/lib/engine/reports";
+import type { DailyDigest, DigestEditorial, DigestTopic } from "@/lib/engine/reports";
 import { copyText } from "@/lib/client/clipboard";
 import { countSavedDigestTopics, digestDetailTopic, digestExport, digestGroupAction, digestOverview, digestReadingSequence, digestSocialBrief } from "@/lib/client/digest";
 import { downloadMarkdown } from "@/lib/client/download";
@@ -19,7 +19,7 @@ import { GapBadge, ResonanceBadge, Score, SemanticResonanceNote, TopicSources } 
 import { CopyTopic } from "./copy-topic";
 import { GapDistribution } from "./charts/distribution";
 import { RssSubscription } from "./rss-subscription";
-import { aiProviderLabels, readAiDigestIntro, useAiWriting } from "./use-ai-writing";
+import { aiProviderLabels, useDigestIntro } from "./use-ai-writing";
 import "./ai-writing.css";
 import "./digest.css";
 
@@ -84,6 +84,27 @@ function DigestCard({ entry, topic, lead = false, saved, onOpen, onSave, summary
 
 type CopyFormat = "brief" | "markdown";
 
+function EditorialSummary({ editorial, filtered }: { editorial: DigestEditorial; filtered: boolean }) {
+  const overseas = editorial.infoGapCounts["overseas-to-cn"];
+  const domestic = editorial.infoGapCounts["cn-to-overseas"];
+  const consensus = editorial.semanticResonance.count;
+  if (!overseas && !domestic && !consensus) return null;
+  return <details className="digest-editorial">
+    <summary>
+      <span className="digest-editorial-title"><ChevronRight size={14} aria-hidden="true" />{filtered ? "全站跨区观察" : "跨区观察"}</span>
+      <span className="digest-editorial-counts">
+        <span>海外→国内 <b>{overseas}</b></span><span>国内→海外 <b>{domestic}</b></span><span>语义共振 <b>{consensus}</b></span>
+      </span>
+    </summary>
+    <ul>
+      {editorial.infoGapHighlights.map(({ direction, topic }) => <li key={topic.id}>
+        <span>{direction === "overseas-to-cn" ? "海外→国内" : "国内→海外"}</span>{topic.title}
+      </li>)}
+      {editorial.semanticResonance.topics.map(topic => <li key={topic.id}><span>语义共振</span>{topic.title}</li>)}
+    </ul>
+  </details>;
+}
+
 function DigestDay({ report, filtered, latest, subscription, savedById, onOpen, onSave, onReset, selectedGap, onGapChange }: {
   report: DailyDigest; filtered: boolean; latest: boolean; subscription: ReactNode;
   savedById: ReadonlyMap<string, LibraryEntry>;
@@ -91,7 +112,7 @@ function DigestDay({ report, filtered, latest, subscription, savedById, onOpen, 
   const [lastCopy, setLastCopy] = useState<{ format: CopyFormat; text: string; state: "copied" | "manual" } | null>(null);
   const copyAttempt = useRef(0);
   const [collapsed, setCollapsed] = useState<GapType[]>([]);
-  const introRequest = useAiWriting("/api/ai/digest-intro", new URLSearchParams({ date: report.date }).toString(), readAiDigestIntro);
+  const introRequest = useDigestIntro(report.date);
   const introState = introRequest.state;
   const intro = introState.phase === "ready" ? introState.result.value : null;
   const visibleTypes = selectedGap ? [selectedGap] : gapTypes;
@@ -160,13 +181,22 @@ function DigestDay({ report, filtered, latest, subscription, savedById, onOpen, 
         <div><dt>黄金选题</dt><dd>{overview.golden}</dd></div>
         <div><dt>涉及平台</dt><dd>{overview.platforms}</dd></div>
       </dl>
+      {report.editorial && <EditorialSummary editorial={report.editorial} filtered={filtered || Boolean(selectedGap)} />}
       <div className="ai-digest">
-        {introState.phase === "ready" ? <section className="ai-writing-card ai-digest-card" aria-labelledby="digest-intro-title">
+        {introState.phase === "ready" ? <section className="ai-writing-card ai-digest-card" aria-labelledby="digest-intro-title"
+          aria-busy={introState.refreshing || undefined}>
           <header className="ai-writing-head">
             <h2 id="digest-intro-title">主编导语</h2>
-            <span className="ai-writing-source">{filtered || selectedGap ? "全站 · " : ""}{aiProviderLabels[introState.result.provider]}</span>
+            <div className="ai-digest-controls">
+              <span className="ai-writing-source">{filtered || selectedGap ? "全站 · " : ""}{aiProviderLabels[introState.result.provider]}</span>
+              <button type="button" className="ai-writing-button ai-digest-regenerate" disabled={introState.refreshing}
+                onClick={() => void introRequest.generate({ date: report.date, force: true }, true)}>
+                {introState.refreshing ? "正在重新生成…" : "重新生成"}
+              </button>
+            </div>
           </header>
           <p>{introState.result.value}</p>
+          {introState.refreshFailed && <p role="status" className="ai-writing-status">重新生成暂不可用，当前仍显示上次导语。</p>}
         </section> : <button type="button" className="ai-writing-button ai-digest-generate"
           disabled={introState.phase === "pending"} onClick={() => void introRequest.generate({ date: report.date })}>
           <Sparkles size={14} aria-hidden="true" />

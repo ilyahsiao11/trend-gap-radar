@@ -13,7 +13,11 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const date = await parseAiRequest(request, input =>
-    record(input) && Object.keys(input).length === 1 && validAiDigestDate(input.date) ? input.date : null);
-  return date instanceof Response ? date : aiResponse(await aiDigest.generate(date));
+  const body = await parseAiRequest(request, input => {
+    if (!record(input) || !validAiDigestDate(input.date)
+      || Object.keys(input).some(key => key !== "date" && key !== "force")
+      || ("force" in input && typeof input.force !== "boolean")) return null;
+    return { date: input.date, force: input.force === true };
+  });
+  return body instanceof Response ? body : aiResponse(await aiDigest.generate(body.date, body.force));
 }

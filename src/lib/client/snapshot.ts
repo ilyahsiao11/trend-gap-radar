@@ -7,7 +7,7 @@ import { restoreTopicQuality } from "../engine/quality";
 import { restoreDevelopmentCategory } from "../engine/summary";
 import type { SourceHealth } from "../types";
 import { gapTypes } from "./gap-distribution";
-import { isSource, record, validCluster, validDigestTopic } from "./validation";
+import { isSource, record, validCluster, validDigestEditorial, validDigestTopic } from "./validation";
 
 export const snapshotKey = "trendgap.radar.snapshot";
 const version = 6;
@@ -18,7 +18,7 @@ type SnapshotStorage = Pick<Storage, "getItem" | "setItem">;
 export type ClientRadarSnapshot = Pick<RadarSnapshot, "topics" | "sourceHealth" | "surgingKeywords"
   | "fetchedAt" | "checkedAt" | "dataMode" | "itemCount" | "dailyDigest" | "dailyDigests" | "semanticPending">;
 type SnapshotCore = Omit<ClientRadarSnapshot, "dailyDigest" | "dailyDigests">;
-type CompactDay = Pick<DailyDigest, "date" | "topTrend" | "topGaps">;
+type CompactDay = Pick<DailyDigest, "date" | "topTrend" | "topGaps" | "editorial">;
 
 function timestamp(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
@@ -44,7 +44,8 @@ function validCore(value: Record<string, unknown>): value is Record<string, unkn
 
 function validDay(day: unknown): day is CompactDay {
   if (!record(day) || !timestamp(day.date) || !/^\d{4}-\d{2}-\d{2}$/u.test(day.date)
-    || (day.topTrend !== null && !validDigestTopic(day.topTrend))) return false;
+    || (day.topTrend !== null && !validDigestTopic(day.topTrend))
+    || (day.editorial !== undefined && !validDigestEditorial(day.editorial))) return false;
   const groups = day.topGaps;
   return record(groups) && gapTypes.every(type => Array.isArray(groups[type]) && groups[type].every(validDigestTopic));
 }
@@ -65,7 +66,8 @@ export function parseRadarResponse(value: unknown): ClientRadarSnapshot | null {
     || !Array.isArray(value.dailyDigests) || !value.dailyDigests.every(fullDay)) return null;
   // Pick only client-facing data, including every topic used by source and watchword filters.
   const { topics, sourceHealth, fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests, semanticPending } = value;
-  return { topics: topics.map(restoreTopicQuality), sourceHealth, surgingKeywords: snapshotKeywords(value), fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests,
+  return { topics: topics.map(restoreTopicQuality), sourceHealth, surgingKeywords: snapshotKeywords(value), fetchedAt, checkedAt, itemCount, dataMode,
+    dailyDigest: restoreDigest(dailyDigest), dailyDigests: dailyDigests.map(restoreDigest),
     ...(semanticPending ? { semanticPending } : {}) };
 }
 
@@ -80,7 +82,7 @@ export function readRadarSnapshot(storage?: SnapshotStorage): ClientRadarSnapsho
     const value: unknown = JSON.parse(raw);
     if (!record(value) || (value.version !== version && value.version !== beforeQualityVersion) || !record(value.data) || !validCore(value.data)
       || !cacheable(value.data) || !Array.isArray(value.days) || !value.days.length || !value.days.every(validDay)) return null;
-    const days = value.days.map(day => restoreDigest(renderDigest(day.date, day.topTrend, day.topGaps)));
+    const days = value.days.map(day => restoreDigest(renderDigest(day.date, day.topTrend, day.topGaps, day.editorial)));
     const data = value.data;
     const topics = data.topics.map(topic => {
       const restored = restoreDevelopmentCategory(refreshStoredGap(topic));
@@ -102,7 +104,7 @@ export function writeRadarSnapshot(data: ClientRadarSnapshot, storage?: Snapshot
     if (existing && Date.parse(existing.fetchedAt) > Date.parse(data.fetchedAt)) return false;
     const { dailyDigest, dailyDigests, semanticPending: _, ...core } = data;
     const days = [dailyDigest, ...dailyDigests.filter(day => day.date !== dailyDigest.date)]
-      .map(({ date, topTrend, topGaps }) => ({ date, topTrend, topGaps }));
+      .map(({ date, topTrend, topGaps, editorial }) => ({ date, topTrend, topGaps, editorial }));
     // The archive already contains the current report; store each day only once.
     // Retry with the current day alone if a history-heavy snapshot exceeds the available quota.
     for (const history of days.length > 1 ? [days, days.slice(0, 1)] : [days]) {

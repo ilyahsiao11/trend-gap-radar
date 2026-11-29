@@ -64,3 +64,19 @@
   .digest-entry[data-lead] { padding: 16px; }
 }
 .digest-distribution { padding: 13px 16px; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+.digest-editorial {
+  min-width: 0; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 5px;
+  background: var(--card); color: var(--muted); font-size: 12px;
+}
+.digest-editorial summary {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 36px;
+  padding: 5px 10px; border-radius: inherit; cursor: pointer; list-style: none;
+}
+.digest-editorial summary::-webkit-details-marker { display: none; }
+.digest-editorial-title, .digest-editorial-counts { display: flex; align-items: center; gap: 5px; }
+.digest-editorial-title { color: var(--text); font-weight: 600; }
+.digest-editorial[open] .digest-editorial-title svg { transform: rotate(90deg); }
+.digest-editorial-counts { flex-wrap: wrap; gap: 2px 10px; font-variant-numeric: tabular-nums; }
+.digest-editorial-counts b { color: var(--text); }
+.digest-editorial ul { display: grid; gap: 4px; margin: 0; padding: 6px 12px 10px; list-style: none; overflow-wrap: anywhere; }
+.digest-editorial li span { margin-inline-end: 8px; }

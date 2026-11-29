@@ -267,10 +267,82 @@ describe("AI editorial generation", () => {
       } });
       expect(modelInputs[0].picks).toHaveLength(1);
       await expect(service.generate(historyDate)).resolves.toEqual({ intro, provider: "deepseek" });
-      expect(modelInputs[2]).toMatchObject({ date: historyDate, regionDifference: null });
+      expect(modelInputs[2]).toMatchObject({ date: historyDate, regionDifference: null,
+        infoGapCounts: { "overseas-to-cn": 0, "cn-to-overseas": 0 }, infoGapHighlights: [], semanticResonance: { count: 0, topics: [] },
+      });
       expect(fetcher).toHaveBeenCalledTimes(4);
       const restarted = createAiDigestService({ cacheFile, configured: noKeys, complete });
       await expect(restarted.read(historyDate)).resolves.toEqual({ intro, provider: "cache" });
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("passes ranked cross-region opportunities and semantic resonance from the trusted digest to the prompt", async () => {
+    const overseas = summarizeTopic("source-overseas", [source], tt);
+    const chinese = summarizeTopic("source-cn", [peer], tt);
+    const shared = { ...cluster, resonance: { entity: "SQLite", sourceGroups: [[source.source, peer.source]],
+      kind: "semantic" as const, semanticReason: "两地都在讨论 SQLite 全文索引的实施步骤。" } };
+    const today = { ...current, editorial: {
+      infoGapCounts: { "overseas-to-cn": 8, "cn-to-overseas": 3 },
+      infoGapHighlights: [
+        { direction: "overseas-to-cn", topic: digestTopic(overseas, tt) },
+        { direction: "cn-to-overseas", topic: digestTopic(chinese, tt) },
+      ],
+      semanticResonance: { count: 5, topics: [digestTopic(shared, tt)] },
+    } } satisfies RadarSnapshot["dailyDigest"];
+    const fetcher = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const { messages } = JSON.parse(String(init?.body));
+      expect(messages[0].content).toContain("跨区信息差以及跨平台语义共振主线");
+      expect(messages[0].content).toContain("引用素材");
+      expect(JSON.parse(messages[1].content)).toMatchObject({
+        infoGapCounts: today.editorial.infoGapCounts,
+        infoGapHighlights: [
+          { direction: "overseas-to-cn", title: source.title, platforms: 1 },
+          { direction: "cn-to-overseas", title: peer.title, platforms: 1 },
+        ],
+        semanticResonance: { count: 5, topics: [{ title: cluster.title, platforms: 2,
+          sourceNames: ["Hacker News", "V2EX"], entity: "SQLite", reason: shared.resonance.semanticReason }] },
+      });
+      return completion({ intro });
+    });
+    const complete = createLlmClient({ fetcher, env: { OPENAI_API_KEY: "mock" } });
+    const service = createAiDigestService({ cacheFile: null, complete, configured: keys,
+      readSnapshot: async () => ({ ...snapshot, dailyDigest: today }) });
+    expect(await service.generate(date)).toEqual({ intro, provider: "openai" });
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("coalesces simultaneous force requests, persists the new draft, and preserves it after a forced failure", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "radar-ai-digest-force-"));
+    try {
+      const cacheFile = join(folder, "digests.json");
+      const updatedIntro = "新版导语关注 SQLite 在不同平台的讨论，点出两地在查询性能和实现细节上的不同侧重。";
+      await writeFile(cacheFile, JSON.stringify({ version: 1, entries: { [date]: intro, [historyDate]: intro } }));
+      let resolveModel!: (response: Response) => void;
+      const fetcher = vi.fn<typeof fetch>()
+        .mockImplementationOnce(() => new Promise<Response>(resolve => { resolveModel = resolve; }))
+        .mockResolvedValueOnce(Response.json({ error: "unavailable" }, { status: 503 }));
+      const complete = createLlmClient({ fetcher, env: { OPENAI_API_KEY: "mock" } });
+      const readSnapshot = vi.fn(async () => snapshot);
+      const service = createAiDigestService({ cacheFile, complete, configured: keys, readSnapshot });
+
+      expect(await service.generate(date)).toEqual({ intro, provider: "cache" });
+      expect(fetcher).not.toHaveBeenCalled();
+      const tasks = [service.generate(date, true), service.generate(date, true)];
+      await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+      expect(await service.read(date)).toEqual({ intro, provider: "cache" });
+      expect(await service.generate(date)).toEqual({ intro, provider: "cache" });
+      resolveModel(completion({ intro: updatedIntro }));
+      const generated = { intro: updatedIntro, provider: "openai" };
+      await expect(Promise.all(tasks)).resolves.toEqual([generated, generated]);
+      expect(readSnapshot).toHaveBeenCalledOnce();
+
+      await expect(service.generate(date, true)).resolves.toEqual({ intro: null, provider: "none" });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      const restarted = createAiDigestService({ cacheFile, configured: noKeys });
+      expect(await restarted.read(date)).toEqual({ intro: updatedIntro, provider: "cache" });
+      expect(await restarted.read(historyDate)).toEqual({ intro, provider: "cache" });
     } finally {
       await rm(folder, { recursive: true, force: true });
     }

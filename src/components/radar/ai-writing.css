@@ -31,4 +31,6 @@
 .ai-writing-actions .ai-writing-status { flex-basis: 100%; }
 .ai-brief-base { margin-top: .8rem; }
 .ai-digest { margin: 0 0 12px; }
+.ai-digest-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.ai-digest-card .ai-writing-status { color: var(--muted); font-size: .75rem; }
 .ai-digest-card p { max-width: 75ch; margin: .42rem 0 0; color: var(--text); font-size: .85rem; line-height: 1.7; }

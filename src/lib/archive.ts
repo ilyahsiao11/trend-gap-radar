@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { mergeDailyDigests, restoreDigest, type DailyDigest } from "./engine/reports";
-import { validDigestTopic } from "./client/validation";
+import { validDigestEditorial, validDigestTopic } from "./client/validation";
 import type { TopicCluster } from "./types";
 
 const dayFile = /^\d{4}-\d{2}-\d{2}\.json$/;
@@ -20,7 +20,8 @@ export function createDigestArchive(directory: string) {
       if (digest?.date === date && typeof digest.markdown === "string"
         && (digest.topTrend === null || validDigestTopic(digest.topTrend))
         && gapTypes.every(type => Array.isArray(digest.topGaps?.[type]) && digest.topGaps[type].every(validDigestTopic))) {
-        return restoreDigest(digest);
+        const { editorial, ...report } = digest;
+        return restoreDigest(validDigestEditorial(editorial) ? digest : report);
       }
     } catch {
       // Skip a missing or unreadable archive entry.

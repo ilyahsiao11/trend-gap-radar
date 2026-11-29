@@ -97,6 +97,40 @@ describe("on-demand writing controls", () => {
 });
 
 describe("brief preferences and on-demand requests", () => {
+  it("looks up a missing digest once across tab switches and refreshes only after an explicit action", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ intro: null, provider: "none" }))
+      .mockResolvedValueOnce(Response.json({ intro, provider: "openai" }))
+      .mockResolvedValueOnce(Response.json({ intro: intro + "这是第二版导语。", provider: "deepseek" }));
+    const store = createAiWritingStore("/api/ai/digest-intro", readAiDigestIntro, fetcher, true);
+    const date = "2026-11-29";
+    const query = "date=" + date;
+    await store.read(query);
+    expect(store.read(query)).toBeUndefined();
+    await store.generate(query, { date });
+    expect(store.generate(query, { date })).toBeUndefined();
+    const refresh = store.generate(query, { date, force: true }, true);
+    expect(store.get(query)).toMatchObject({ phase: "ready", refreshing: true, result: { value: intro } });
+    expect(store.generate(query, { date, force: true }, true)).toBeUndefined();
+    await refresh;
+    expect(store.get(query)).toEqual({ phase: "ready", result: { value: intro + "这是第二版导语。", provider: "deepseek" } });
+    expect(store.read(query)).toBeUndefined();
+    expect(fetcher.mock.calls.map(([, init]) => [init?.method, init?.body])).toEqual([
+      ["GET", undefined], ["POST", JSON.stringify({ date })], ["POST", JSON.stringify({ date, force: true })],
+    ]);
+  });
+
+  it("preserves the current draft if a manual regeneration fails", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ intro, provider: "cache" }))
+      .mockResolvedValueOnce(Response.json({ intro: null, provider: "none" }));
+    const store = createAiWritingStore("/api/ai/digest-intro", readAiDigestIntro, fetcher, true);
+    await store.read("date=2026-11-29");
+    await store.generate("date=2026-11-29", { date: "2026-11-29", force: true }, true);
+    expect(store.get("date=2026-11-29")).toEqual({ phase: "ready", refreshFailed: true,
+      result: { value: intro, provider: "cache" } });
+  });
+
   it("remembers the last style, defaulting to WeChat for missing or inaccessible storage", () => {
     const entries = new Map<string, string>();
     const storage = { getItem: (key: string) => entries.get(key) ?? null,
