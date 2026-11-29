@@ -2,7 +2,7 @@ import type { RadarSnapshot } from "../radar";
 import type { DailyDigest } from "../engine/reports";
 import { buildKeywords, renderDigest, restoreDigest } from "../engine/reports";
 import { refreshStoredGap } from "../engine/gaps";
-import { isKeywordNoise } from "../engine/keywords";
+import { isReportableKeyword } from "../engine/keywords";
 import { restoreTopicQuality } from "../engine/quality";
 import { restoreDevelopmentCategory } from "../engine/summary";
 import type { SourceHealth } from "../types";
@@ -10,7 +10,7 @@ import { gapTypes } from "./gap-distribution";
 import { isSource, record, validCluster, validDigestEditorial, validDigestTopic } from "./validation";
 
 export const snapshotKey = "trendgap.radar.snapshot";
-const version = 8;
+const version = 9;
 // localStorage measures UTF-16 code units. Leave space for the user's saved briefs.
 const maxCharacters = 750_000;
 type SnapshotStorage = Pick<Storage, "getItem" | "setItem">;
@@ -74,7 +74,7 @@ export function readRadarSnapshot(storage?: SnapshotStorage): ClientRadarSnapsho
     const raw = (storage ?? window.localStorage).getItem(snapshotKey);
     if (!raw || raw.length > maxCharacters) return null;
     const value: unknown = JSON.parse(raw);
-    if (!record(value) || (value.version !== version && value.version !== 7 && value.version !== 6 && value.version !== 5)
+    if (!record(value) || (value.version !== version && value.version !== 8 && value.version !== 7 && value.version !== 6 && value.version !== 5)
       || !record(value.data) || !validCore(value.data)
       || !cacheable(value.data) || !Array.isArray(value.days) || !value.days.length || !value.days.every(validDay)) return null;
     const days = value.days.map(day => restoreDigest(renderDigest(day.date, day.topTrend, day.topGaps, day.editorial)));
@@ -84,7 +84,7 @@ export function readRadarSnapshot(storage?: SnapshotStorage): ClientRadarSnapsho
       return value.version === version ? restored : restoreTopicQuality(restored);
     });
     const recategorized = topics.some((topic, index) => topic.category !== data.topics[index].category);
-    const staleKeywords = value.version !== version || recategorized || data.surgingKeywords.some(({ term }) => isKeywordNoise(term));
+    const staleKeywords = value.version !== version || recategorized || data.surgingKeywords.some(({ term }) => !isReportableKeyword(term));
     return { ...data, topics, surgingKeywords: staleKeywords ? buildKeywords(topics) : data.surgingKeywords,
       dailyDigest: days[0], dailyDigests: days };
   } catch {

@@ -135,7 +135,8 @@ function bestAnchor(keys: Set<string>) {
     const [entity, context] = key.split(':');
     scores.set(entity, (scores.get(entity) ?? 0) + (context ? 3 : 2));
   }
-  return [...scores].sort(([a, x], [b, y]) => y - x || a.localeCompare(b, 'en'))[0];
+  return [...scores].sort(([a, x], [b, y]) => y - x
+    || Number(b === 'claude-code') - Number(a === 'claude-code') || a.localeCompare(b, 'en'))[0];
 }
 
 function groupResonance(events: Entry[][]) {

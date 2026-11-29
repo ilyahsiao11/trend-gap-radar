@@ -92,7 +92,7 @@ function newsContext(text: string, models: Set<string>, facets: string[]): Set<s
 
 export const broadTerms = new Set([
   'ai', 'tech', 'app', 'api', 'model', 'llm', 'ml', 'data', 'software', 'opensource', 'code',
-  'coding', 'developer', 'architecture', 'deploy', 'local', 'system', 'performance', 'database',
+  'coding', 'developer', 'architecture', 'deploy', 'local', 'system', 'performance', 'database', '2d', '3d',
   'agent', 'platform', 'service', 'server', 'community', 'development', 'release', 'version', 'cloud',
   '互联网', '技术', '产品', '应用', '平台', '系统', '开源', '软件', '代码', '模型', '功能',
   '用户', '版本', '服务', '开发', '支持', '教程', '工具',

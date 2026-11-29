@@ -22,12 +22,12 @@ const stopWords = new Set(`
   again through doing done getting got gets back take takes taking took one two three
   many too very actually here there other others both own even ever only
   after before since until over under between against off then while so if because
-  am im ive don didn dont doesn isn won wasn isn’t never always around already
+  am im ive don didn dont doesn isn won wasn isn’t never always around already often well formally finally nearly
   find found finding start started starting another every latest today yesterday
   news weekly daily update updates updated updating announced announces announce thoughts read reading
   report reports reported reporting introduces introduced unveil unveils unveiled
-  post posts thread showhn askhn discuss discussion question questions beginner beginners
-  easy simple free awesome amazing right wrong great little big enough completely
+  post posts thread showhn askhn discuss discussion question questions beginner beginners dev built
+  easy simple free awesome amazing right wrong great little tiny big hard enough completely
   buy buys bought buying sell sells selling digital entire bad worse full different
   let lets bit long short part current kind next
   problem problems deal deals story stories answer answers article articles
@@ -42,7 +42,7 @@ const stopWords = new Set(`
   modern instant live via mini thanks please etc example examples basically pretty simply quite especially
   的 了 和 与 或 及 以及 在 是 有 从 为 对 用 到 给 也 都 一个 一种 一款
   这个 这 那 个 新 如何 怎么 怎么用 怎样 什么 为什么 可以 是否 没有 有哪些
-  大家 我 我们 你 你们 它 他 她 自己 想 请问 分享 体验 使用 学习 发布
+  大家 我 我们 你 你的 你们 它 他 她 自己 想 请问 分享 体验 使用 学习 发布
   教程 指南 实战 求教 求助 对比 平替 替代 痛点 吐槽 踩坑 难用 原理 深度
   拆解 工具 项目 今天 还是 能够 进行 介绍 推荐 一下 关于 有人 有没有
   觉得 认为 感觉 比较 可能 应该 其实 真的 一直 有些 这些 那些
@@ -108,6 +108,7 @@ const phrases: [RegExp, string][] = [
   [/\bfeishu\b|飞书/gu, '飞书'],
   [/\bharmony[ -]?os\b|鸿蒙/gu, '鸿蒙'],
   [/\bssds?\b|固态硬盘/gu, 'ssd'],
+  [/\bhard[ -](?:disk(?:[ -]drives?)?|drives?)\b/gu, '硬盘'],
   [/浏览器/gu, 'browser'],
   [/编程语言|\bprogramming languages?\b/gu, '编程语言'],
   [/\bmodel context protocol\b|模型上下文协议/gu, 'mcp'],
@@ -196,6 +197,12 @@ export function isKeywordNoise(term: string): boolean {
   return extractKeywords(term).length === 0;
 }
 
+const reportingNoise = new Set(['ai', 'ml', 'code', 'coding', 'programming', 'review']);
+
+export function isReportableKeyword(term: string): boolean {
+  return extractKeywords(term).some(token => !reportingNoise.has(token));
+}
+
 const categoryTerms: Record<string, string[]> = {
   ai: [...chineseSubjects.ai, 'ai', 'llm', 'ml', 'rag', 'agent', 'mcp', 'claude', 'codex', 'chatgpt', 'openai', 'anthropic', 'gemini', 'deepseek', 'llama', 'finetuning', 'transformer', 'ollama', 'embedding', '推理', '神经网络'],
   development: [...chineseSubjects.development, ...(
@@ -214,7 +221,7 @@ const categoryTerms: Record<string, string[]> = {
 // A price or launch modifier carries less evidence than the product it describes.
 // The deployment compound names both a model and an engineering activity.
 const termWeights: Record<string, number> = {
-  '涨价': 0.5, '降价': 0.5, '二手': 0.5, '上市': 0.5, opensource: 0.5, '大模型部署': 2,
+  '涨价': 0.5, '降价': 0.5, '定价': 0.5, pricing: 0.5, '二手': 0.5, '上市': 0.5, opensource: 0.5, '大模型部署': 2,
   cli: 0.5, sdk: 0.5, cursor: 0.5, copilot: 0.5,
 };
 

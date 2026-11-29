@@ -41,6 +41,17 @@ describe("feed text normalization", () => {
     const raw = "2-3k 相机、C#、C++、model_name、Vec&lt;T&gt;、Result&lt;Item&gt; 和 2 * 3";
     expect(plainText(raw)).toBe("2-3k 相机、C#、C++、model_name、Vec<T>、Result<Item> 和 2 * 3");
   });
+
+  it("cuts long research summaries at a readable word boundary and marks the omission", () => {
+    const prefix = "Ablation studies compare control groups. ".repeat(29) + "Done.";
+    expect(summaryText(`${prefix} Experiments proceed for a second round.`, "json"))
+      .toBe(`${prefix}…`);
+  });
+
+  it("does not split a visible symbol at the feed size cap", () => {
+    const prefix = "研".repeat(1197);
+    expect(summaryText(prefix + "👩‍💻确认后继续", "rss")).toBe(`${prefix}…`);
+  });
 });
 
 describe("RSS summary footers", () => {
@@ -71,5 +82,14 @@ describe("RSS summary footers", () => {
     const body = "a".repeat(1196);
     expect(summaryText(body + " Discussion | Link", "rss")).toBe(body);
     expect(summaryText("Product note. Comments", "json")).toBe("Product note. Comments");
+  });
+
+  it.each([
+    ["索尼无线降噪耳机国行正式发售。&lt;a href=&#34;/post&#34;&gt;查看全文&lt;/a&gt;", "索尼无线降噪耳机国行正式发售。"],
+    ["我们下期再见！&gt; ...&lt;a href='/post'&gt;查看全文&lt;/a&gt;", "我们下期再见！"],
+    ["[真人秀]魔鬼的计谋：死 ...&lt;a href='/post'&gt;查看全文&lt;/a&gt;", "[真人秀]魔鬼的计谋：死…"],
+    ["在网页右上角点击这里即可查看全文", "在网页右上角点击这里即可查看全文"],
+  ])("removes the isolated RSS navigation text from %s", (raw, expected) => {
+    expect(summaryText(raw, "rss")).toBe(expected);
   });
 });

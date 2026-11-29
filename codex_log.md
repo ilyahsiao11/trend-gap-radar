@@ -1467,3 +1467,24 @@
     - Per-IP sliding-window rate limiter (`rate-limit.ts`) protects `/api/ai/brief` (12/10m), `/api/ai/digest-intro` (6/10m), `/api/translate` (30/10m), and background semantic clustering while letting cache hits and in-flight deduplication bypass quota.
     - 429 responses include `Retry-After` and clean Chinese guidance (`请求过于频繁，请 60 秒后再试。`), preserving existing briefs/intros/original text cleanly on desktop and 390px mobile.
 - **Git Commit**: Committing Round 63 before dispatching Round 64 (14/15).
+
+---
+
+## Round 64 (15-Round Content & Semantic Sprint — 14/15): Live 16-Source Corpus Quality Audit & Rule Calibration
+
+- **Dispatched At**: 2026-11-30 03:03 CST
+- **Queued Message ID**: `01a228b0-d0a8-7b83-9324-29e0e160285a`
+- **Baseline Rollout Lines**: 21410
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Audit real live 16-source snapshot across `quality.ts`, `excerpt.ts`, `keywords.ts`, `title-match.ts`, `info-gap.ts`, and `editorial-value.ts` to fix real-world edge cases (missed low-signal posts / false positives, residual boilerplate excerpts or HTML entities, noisy rising/watchword fragments, missed near-duplicate merges, and ranking calibration).
+  2. Lock every live-corpus finding into Vitest regression tests, verify `npm test` (0 stderr), `npm run build`, and Chrome 4-group visual QA on live 16-source data (`/tmp/trendgap-round64-qa/`).
+
+
+### Round 64 Verification & Visual Review (Sprint 14/15)
+- **Completed At**: 2026-11-30 03:15 CST (Rollout line 21899, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (71/71 files, **1,943/1,943 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round64-qa/desktop-light-featured.png` and `mobile-dark-merged-news.png`:
+    - Live 16-source snapshot (15/16 active, 455 raw items -> 450 topics, 51 high-score content gaps, 8 golden topics, 5 cross-platform clusters) audited and calibrated cleanly.
+    - Low-signal detection expanded from 1 -> 9 real hits (catching Dev.to pet posts & Bilibili AI covers without false positives); 少数派 `查看全文` boilerplate dropped 10 -> 0; grapheme-safe truncation applied to 33 long excerpts; noisy rising words (`often`/`dev`/`tiny`/`hard`) purged; 3 false merges split and Baidu+Douyin same-match sports news cleanly merged.
+- **Git Commit**: Committing Round 64 before dispatching Final Round 65 (15/15).

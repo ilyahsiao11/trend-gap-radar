@@ -126,12 +126,23 @@ describe('cross-platform entity resonance', () => {
     ['AI app changes everything', 'AI app for iOS'],
     ['How much does an Android phone cost?', '安卓系统画面渲染机制'],
     ['Google Gemini processes handwritten receipts', 'The Gemini telescope surveys distant galaxies'],
+    ['Ask HN: Has anyone noticed Gemini Neon being overly enthusiastic?', '我感觉免费的 Gemini 蛮好用的么，为什么大家还要买收费版'],
+    ['How I built a native Mac app with Claude Code: spec, spikes, budget', 'Claude Code 实验性 Code Mode 实测：号称最高省 77%，我跑了六轮真实账单省了 13%'],
     ['Ask HN: What do you use Codex for?', 'A medieval Codex manuscript goes on display'],
     ['OpenAI announces a research grant', 'ChatGPT can translate receipts'],
     ['Why self-host a password vault?', 'NAS 硬盘如何降噪'],
     ['Browsing in a sandbox', 'Browser extensions for students'],
   ])('keeps unrelated cross-platform stories separate for "%s"', (left, right) => {
     expect(clusterTopics([post('hackernews', 'a', left), post('v2ex', 'b', right)], now)).toHaveLength(2);
+  });
+
+  it.each([
+    ['Yalqen Browser', 'An open-source Arc alternative built for developers'],
+    ['Slopie', 'A free 3D map of every ski resort, in your browser'],
+  ])('does not group %s and a game that runs in the browser', (title, description) => {
+    const listing = post('producthunt', 'listing', title, { description });
+    const game = post('devto', 'racing', 'I built a 3D Formula-style racing game in the browser (with online multiplayer) and the bugs nearly broke me');
+    expect(clusterTopics([listing, game], now)).toHaveLength(2);
   });
 
   it('keeps different discussions of one product on the same platform separate', () => {

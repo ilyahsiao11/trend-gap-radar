@@ -119,7 +119,8 @@ describe("watchword recommendations", () => {
   });
 
   it("skips generic starter candidates without restricting words a user enters manually", () => {
-    const terms = ["fun", "app", "ＡＰＰＳ", "免费", "系统", "做了", "公司", "看不到", "Claude", "编程语言", "codex"];
+    const terms = ["often", "ＤＥＶ", "AI", "code", "ML", "fun", "app", "ＡＰＰＳ", "免费", "系统", "做了", "公司", "看不到",
+      "Claude", "编程语言", "codex"];
     expect(recommendWatchwords(terms.map((term, index) => keyword(term, 90 - index))))
       .toEqual(["Claude", "编程语言", "codex"]);
     expect(addWatchword([], "app").words).toEqual(["app"]);

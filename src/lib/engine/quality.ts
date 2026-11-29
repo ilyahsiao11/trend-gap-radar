@@ -13,6 +13,14 @@ const gossip = /恋情|官宣(?:结婚|分手|领证|复合)|离婚|热搜爆|�
 const gossipContext = /(?:明星|艺人|爱豆|偶像|演员|网红|饭圈|综艺|粉丝).{0,24}(?:生图|剧透|互撕|嗑糖|绯闻)|(?:生图|剧透|互撕|嗑糖|绯闻).{0,24}(?:明星|艺人|爱豆|偶像|演员|网红|饭圈|综艺|粉丝)/u;
 const entertainmentTag = /^(?:娱乐|娱乐八卦|明星|明星八卦|综艺|饭圈|celebrity|gossip|fandom)$/iu;
 const taggedGossip = /生图|剧透|互撕|嗑糖|绯闻|吃瓜|应援/u;
+const celebritySighting = /(?:现身|偶遇).{1,18}演唱会|娱乐圈.{0,16}(?:在看|齐聚).{0,18}演唱会/u;
+const relationshipRumor = /(?:网传|传闻|曝出).{0,20}(?:明星|艺人|爱豆|偶像|演员|网红|运动员|歌手).{0,32}(?:结婚|领证|隐婚|复合|分手)/u;
+const petPhotoThread = /\b(?:dev pet corner|show us your pets)\b/iu;
+const entertainmentClipTag = /^(?:mad[·・/]amv|影视剪辑)$/iu;
+const fanClip = /翻唱.{0,24}《[^》]+》|AI\s*MV\s*大赛|AI全民制作人/iu;
+const sensationalClip = /每天一遍.{0,10}(?:防止|治好|告别)(?:抑郁|焦虑).{0,10}9{2,}(?:\.\d+)?\s*%/u;
+const promotionalTag = /^(?:推广|广告)$/u;
+const rechargeSeller = /(?:我们?|本人)(?:自己)?(?:是)?(?:做|提供|经营).{0,8}代充/u;
 
 const solicitation = /抽(?:一|[1-9]\d*)台|(?:转发|关注|点赞|评论).{0,8}抽奖|抽奖.{0,16}(?:转发|关注|点赞|评论)|福利抽奖|评论区抽|抽(?:奖|个奖)送|(?:求|跪求)(?:点赞|三连|互赞)|(?:三连|点赞)\s*[+加]\s*关注|一键三连.{0,8}(?:领|送|抽)|\b(?:retweet to (?:enter|win)|like and (?:share|subscribe) to (?:enter|win)|giveaway entry|like for like)\b/iu;
 const water = /^(?:[\s【[(#]|纯|日常|例行|今[天日](?:又)?|来|上班|随便|发个)*(?:每日打卡|打卡第[\d零一二三四五六七八九十]+天|水(?:一|个)[帖贴]|灌水|摸鱼(?:打卡|水[帖贴]|了)?|求安慰|闲聊几句)(?=$|[\s。！!？?，,：:【】\]])|^(?:just chatting|daily check-in|off-topic rambling|just a random thought)\b/iu;
@@ -42,7 +50,8 @@ function normalize(text: string) {
 function matchNoise(text: string, entertainment: boolean): LowSignalReason | undefined {
   if (solicitation.test(text)) return "giveaway";
   if (advertisement.test(text)) return "promo";
-  if (gossip.test(text) || gossipContext.test(text) || (entertainment && taggedGossip.test(text))) return "gossip";
+  if (gossip.test(text) || gossipContext.test(text) || celebritySighting.test(text) || relationshipRumor.test(text)
+    || (entertainment && taggedGossip.test(text))) return "gossip";
   if (clickbait.test(text)) return "clickbait";
   if (water.test(text)) return "fluff";
 }
@@ -68,11 +77,17 @@ export function classifyLowSignalItem(item: QualityItem): LowSignalReason | unde
   const excerpt = description.startsWith(title) ? description.slice(title.length).trim() : description;
   const tags = item.tags.map(normalize);
   const entertainment = tags.some(tag => entertainmentTag.test(tag));
-  const reason = (emptyHeadline.test(title) ? matchNoise(excerpt, entertainment) : undefined) ?? matchNoise(title, entertainment);
+  const entertainmentClip = tags.some(tag => entertainmentClipTag.test(tag));
+  const paidRecharge = tags.some(tag => promotionalTag.test(tag)) && title.includes("代充") && rechargeSeller.test(excerpt);
+  const casualThread = tags.some(tag => tag.toLowerCase() === "watercooler") && petPhotoThread.test(title);
+  const clipReason = entertainmentClip && (sensationalClip.test(title) ? "clickbait" : fanClip.test(title) ? "fluff" : undefined);
+  const reason = (emptyHeadline.test(title) ? matchNoise(excerpt, entertainment) : undefined) ?? matchNoise(title, entertainment)
+    ?? (paidRecharge ? "promo" : clipReason || (casualThread ? "fluff" : undefined));
   const evidence = [title, excerpt];
   if (!reason || evidence.some(text => publicInterest.test(text))) return undefined;
 
-  if (reason === "giveaway" || reason === "promo" || (reason === "clickbait" && evidence.some(text => wealthHype.test(text)))) {
+  // An AI tool used to make a clip is distinct from a technical explanation of that tool.
+  if (reason === "giveaway" || reason === "promo" || reason === clipReason || (reason === "clickbait" && evidence.some(text => wealthHype.test(text)))) {
     return evidence.some(hasIndependentContribution) ? undefined : reason;
   }
 

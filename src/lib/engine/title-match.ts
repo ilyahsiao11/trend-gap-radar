@@ -13,6 +13,16 @@ const englishForms: Readonly<Record<string, string>> = {
 };
 
 type Model = { generation: string; variant: string };
+const knockoutResult = /^(?<fixture>(?:湘超|苏超|赣超|川超|中超|中甲)(?:四分之一决赛|半决赛|总决赛|决赛))(?<winner>\p{Script=Han}{2,8}?)(?:(?<homeGoals>[0-9]{1,2})(?:比|:|-)(?<awayGoals>[0-9]{1,2}))?(?:绝杀|战胜|击败|淘汰|险胜|小胜|大胜)(?<loser>\p{Script=Han}{2,8})[!！?？。]?$/u;
+type KnockoutResult = { fixture: string; winner: string; loser: string; score: string };
+
+function matchResult(core: string): KnockoutResult | undefined {
+  const groups = core.replace(/\s+/gu, "").match(knockoutResult)?.groups;
+  if (!groups) return;
+  const { fixture, winner, loser, homeGoals, awayGoals } = groups;
+  return { fixture, winner, loser, score: homeGoals === undefined ? "" : `${homeGoals}:${awayGoals}` };
+}
+
 const modelPatterns = [
   ["gpt", /(?<![a-z0-9])(?:chat[ -]?)?gpt\s*[- ]?\s*(?<generation>\d+(?:\.\d+)*(?:o(?=$|[^a-z0-9]))?)(?:[ -]?(?<variant>turbo|mini|nano|pro))?(?![a-z0-9])/gu],
   ["claude", /(?<![a-z0-9])claude[ -]?(?:(?<line>sonnet|opus|haiku)[ -]+)?(?<generation>\d+(?:\.\d+)*)(?:[ -]?(?<variant>sonnet|opus|haiku))?(?![a-z0-9])/gu],
@@ -82,7 +92,7 @@ export function prepareTitle(title: string) {
     .map(word => Object.hasOwn(englishForms, word) ? englishForms[word] : word));
   const isShort = count < 5 && english.size < 3 && (count < 4 || english.size === 0);
   const actions = opposingActions.map(([positive, negative]) => Number(positive.test(core)) - Number(negative.test(core)));
-  return { normalized, removedPrefix, isShort, bigrams, english, models: productModels(core), actions };
+  return { normalized, removedPrefix, isShort, bigrams, english, models: productModels(core), actions, result: matchResult(core) };
 }
 
 type MatchTitle = ReturnType<typeof prepareTitle>;
@@ -110,6 +120,12 @@ export function conflictingTitleModels(a: MatchTitle, b: MatchTitle) {
 }
 
 export function conflictingTitleActions(a: MatchTitle, b: MatchTitle) {
+  const left = a.result;
+  const right = b.result;
+  if (left && right && left.fixture === right.fixture) {
+    if (left.winner === right.loser && left.loser === right.winner) return true;
+    if (left.winner === right.winner && left.loser === right.loser && left.score && right.score && left.score !== right.score) return true;
+  }
   return a.actions.some((action, index) => action * b.actions[index] === -1);
 }
 
@@ -122,6 +138,8 @@ function overlap(left: ReadonlySet<string>, right: ReadonlySet<string>) {
 export function titleSimilarity(a: MatchTitle, b: MatchTitle, sameSource: boolean) {
   if (a.isShort || b.isShort || conflictingTitleModels(a, b) || conflictingTitleActions(a, b)) return 0;
   if (a.normalized === b.normalized) return 1;
+  if (!sameSource && a.result && b.result && a.result.fixture === b.result.fixture
+    && a.result.winner === b.result.winner && a.result.loser === b.result.loser) return 0.9;
   const sharedHan = overlap(a.bigrams, b.bigrams);
   const sharedEnglish = overlap(a.english, b.english);
   if (sharedHan < (sameSource ? 6 : 5) && sharedEnglish < (sameSource ? 4 : 3)) return 0;

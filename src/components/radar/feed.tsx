@@ -10,6 +10,7 @@ import { isBoardSource, sources } from "@/config/sources";
 import { topicExcerpt } from "@/lib/engine/excerpt";
 import { getLowSignalReason, lowSignalReasonLabels } from "@/lib/engine/quality";
 import type { SurgingKeyword } from "@/lib/engine/reports";
+import { clipExcerptText } from "@/lib/excerpt-text";
 import type { GapType, SourceId, SourceItem, TopicCluster } from "@/lib/types";
 import type { TopicDelta, TopicDeltas } from "@/lib/client/deltas";
 import { nextRankingSort, type RankingSort, type RankingSortKey } from "@/lib/client/filters";
@@ -174,7 +175,7 @@ export function TopicExcerptText({ topic, compact = false, translationInput, tra
   const label = excerpt.kind === "highlight" ? "看点："
     : source && source !== primarySource ? `${sources[source].name}摘要：` : undefined;
   const translatedOriginal = excerpt.kind === "source" && translation ? translationInput : undefined;
-  const original = translatedOriginal ?? (compact && excerpt.text.length > 210 ? excerpt.text.slice(0, 209).trimEnd() + "…" : excerpt.text);
+  const original = translatedOriginal ?? (compact ? clipExcerptText(excerpt.text, 210) : excerpt.text);
   return <p className={compact ? "feed-summary" : "idea-description"} data-excerpt-kind={excerpt.kind}
     data-excerpt-source={source}>
     <BilingualText original={original} translation={translatedOriginal ? translation : undefined} highlight={highlight}

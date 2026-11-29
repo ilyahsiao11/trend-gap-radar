@@ -2,7 +2,7 @@ import type { GapType, Region, SourceId, TopicCluster } from "../types";
 import { isGoldenTopic } from "../client/opportunity";
 import { HIGH_GAP_SCORE, refreshStoredGap, restorePainPitch } from "./gaps";
 import { classifyInfoGap, pickInfoGapHighlights, type InfoGapDirection } from "./info-gap";
-import { itemKeywords } from "./keywords";
+import { isReportableKeyword, itemKeywords } from "./keywords";
 import { isLowSignalItem, isLowSignalTopic } from "./quality";
 import { restoreDevelopmentCategory } from "./summary";
 
@@ -146,7 +146,7 @@ export function buildKeywords(clusters: readonly TopicCluster[], includeTerm?: (
 
   const words: SurgingKeyword[] = [];
   for (const [term, stats] of terms) {
-    if (!stats.accelerating || stats.sources.size < 2 || (includeTerm && !includeTerm(term))) continue;
+    if (!stats.accelerating || stats.sources.size < 2 || !isReportableKeyword(term) || (includeTerm && !includeTerm(term))) continue;
     const [category] = [...stats.categories].sort(([a, ac], [b, bc]) => bc - ac || a.localeCompare(b))[0];
     words.push({
       term, category, frequency: stats.frequency,

@@ -30,7 +30,7 @@ function storage() {
 }
 
 describe("local SWR snapshot", () => {
-  it.each([5, 6, 7])("backfills low signal reasons from v%i and preserves them in v8", oldVersion => {
+  it.each([5, 6, 7, 8])("backfills low signal reasons from v%i and preserves them in v9", oldVersion => {
     const gossip = summarizeTopic("gossip", [{ ...source, title: "明星恋情曝光，狗仔晒红毯生图", description: "" }], now);
     const { lowSignal: _, lowSignalReason: _reason, ...oldTopic } = gossip;
     const legacy = oldVersion === 5 ? oldTopic : { ...oldTopic, lowSignal: true as const };
@@ -44,19 +44,22 @@ describe("local SWR snapshot", () => {
     const restored = readRadarSnapshot(target)!;
     expect(restored.topics[0]).toMatchObject(quality);
     expect(writeRadarSnapshot(restored, target)).toBe(true);
-    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(8);
+    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(9);
     expect(readRadarSnapshot(target)?.topics[0]).toMatchObject(quality);
     expect(parseRadarResponse({ ...snapshot, topics: [{ ...legacy, lowSignal: "true" }] })).toBeNull();
   });
 
-  it("classifies new low signal categories in a v6 offline snapshot", () => {
-    const legacy = { ...topic, primaryItem: { ...source, title: "扫码进群领资料", description: "", tags: [] }, title: "扫码进群领资料" };
+  it.each([
+    [6, "扫码进群领资料", "promo", []],
+    [8, "🐾 DEV Pet Corner #8: Show Us Your Pets!", "fluff", ["watercooler"]],
+  ])("reclassifies low-signal posts from an offline v%i snapshot", (oldVersion, title, reason, tags) => {
+    const legacy = { ...topic, primaryItem: { ...source, title, description: "", tags }, title };
     const target = storage();
     expect(writeRadarSnapshot({ ...snapshot, topics: [legacy] }, target)).toBe(true);
     const raw = JSON.parse(target.getItem(snapshotKey)!);
-    raw.version = 6;
+    raw.version = oldVersion;
     target.setItem(snapshotKey, JSON.stringify(raw));
-    expect(readRadarSnapshot(target)?.topics[0]).toMatchObject({ lowSignal: true, lowSignalReason: "promo" });
+    expect(readRadarSnapshot(target)?.topics[0]).toMatchObject({ lowSignal: true, lowSignalReason: reason });
   });
 
   it.each([null, [], "unknown", "constructor", "__proto__"])("rejects an invalid low signal reason %j", reason => {
@@ -219,7 +222,7 @@ describe("local SWR snapshot", () => {
     const target = storage();
     expect(parseRadarResponse(input)).toEqual(input);
     expect(writeRadarSnapshot(input, target)).toBe(true);
-    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(8);
+    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(9);
     expect(readRadarSnapshot(target)).toEqual(input);
   });
 

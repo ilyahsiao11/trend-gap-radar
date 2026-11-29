@@ -48,6 +48,14 @@ describe("headline-only source summaries", () => {
     expect(summary([{ ...douyin, description: douyin.title }])).toContain('data-excerpt-kind="highlight"');
   });
 
+  it("shows a Zhihu image-only teaser as a highlight and never clips a visible symbol in half", () => {
+    const zhihu: SourceItem = { ...baidu, source: "zhihu", id: "zhihu:3", description: "[4 张图片]" };
+    expect(summary([zhihu])).toContain('data-excerpt-kind="highlight"');
+    expect(summary([zhihu])).not.toContain("张图片");
+    const lead = "量".repeat(208);
+    expect(summary([{ ...zhihu, description: `${lead}👩‍💻代码` }])).toContain(`${lead}…</p>`);
+  });
+
   it("attributes the selected source excerpt and removes it when that source is excluded", () => {
     const secondary: SourceItem = { ...baidu, source: "ithome", id: "ithome:2", url: "https://ithome.com/tech",
       description: "监测显示海温连续三个月偏高，东太平洋沿岸降雨可能继续偏多。" };

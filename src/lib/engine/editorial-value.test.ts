@@ -3,6 +3,7 @@ import { sources } from "../../config/sources";
 import { gapLabels, type ArchivedTopic, type IdeaTopic } from "../client/model";
 import type { GapType, LowSignalReason, SourceId, SourceItem, TopicCluster } from "../types";
 import { editorialRating, editorialRatingLabels, evaluateEditorialValue, type EditorialDimension } from "./editorial-value";
+import { clusterTopics } from "./topics";
 
 function item(source: SourceId, counts: Partial<SourceItem> = {}): SourceItem {
   return {
@@ -94,6 +95,20 @@ describe("editorial value", () => {
     expect(semantic.reason).toContain("覆盖 2 个平台 +4");
     expect(semantic.reason).toContain("语义共振 +4");
     expect(scoreDimension(topic({ resonance: semanticResonance }), "reach").reason).not.toContain("语义共振");
+  });
+
+  it("does not reward cross-region reach for the unrelated Gemini stories in the live sample", () => {
+    const posts = [
+      item("v2ex", { url: "https://example.com/gemini-pricing", comments: 280,
+        title: "我感觉免费的 Gemini 蛮好用的么，为什么大家还要买收费版" }),
+      item("hackernews", { url: "https://example.com/neon-behavior", comments: 160,
+        title: "Ask HN: Has anyone noticed Gemini Neon being overly enthusiastic?" }),
+    ];
+    const clusters = clusterTopics(posts, Date.UTC(2026, 10, 29));
+    expect(clusters).toHaveLength(2);
+    for (const cluster of clusters) {
+      expect(scoreDimension(cluster, "reach").reason).not.toContain("海内外共振");
+    }
   });
 
   it("provides a bounded bonus for evidence from specialist sources", () => {

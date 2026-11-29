@@ -45,6 +45,8 @@ describe("headline similarity", () => {
     ["Show HN: WaveForge releases incremental backups for large PostgreSQL clusters!", en],
     ["WaveForge releases incremental backups for large PostgreSQL clusters, with restore verification", en],
     ["WaveForge launches incremental backup for PostgreSQL clusters", en],
+    ["If you want failover to work well, use it often", "If you want failover to work, use it often"],
+    ["湘超半决赛湘潭绝杀娄底", "湘超半决赛湘潭2比1战胜娄底"],
   ])("matches a cross-source rewrite %s", (a, b) => {
     expect(similarity(a, b)).toBeGreaterThan(0);
     expect(similarity(a, b)).toBe(similarity(b, a));
@@ -70,6 +72,15 @@ describe("headline similarity", () => {
 
   it("keeps an exact three-token technical headline eligible", () => {
     expect(similarity("Show HN: MCP permission registry", "MCP permission registry", true)).toBe(1);
+  });
+
+  it.each([
+    "湘超半决赛娄底2比1战胜湘潭",
+    "湘超半决赛湘潭3比2击败娄底",
+  ])("treats a conflicting knockout result as a different story: %s", title => {
+    const actual = "湘超半决赛湘潭2比1战胜娄底";
+    expect(conflictingTitleActions(prepareTitle(actual), prepareTitle(title))).toBe(true);
+    expect(similarity(actual, title)).toBe(0);
   });
 });
 

@@ -45,9 +45,9 @@ export function pickInfoGapHighlights<T extends TopicSignals & { readonly id: st
   for (const topic of topics) {
     const kind = classifyInfoGap(topic);
     if (isDirection(kind)) {
-      // Lead with momentum while still giving a strong writing angle substantial weight.
-      // The optional boost is in 0–100 score units, while this score is out of 300.
-      const score = 2 * topic.velocityScore + topic.gapScore + 3 * (boost?.(topic) ?? 0);
+      // Give proven writing gaps a little more headroom over pure momentum.
+      const score = 2 * topic.velocityScore + topic.gapScore + Math.max(0, topic.gapScore - 55)
+        + 3 * (boost?.(topic) ?? 0);
       highlights[kind].push({ topic, kind, score, platformCount: new Set(topic.sourceIds).size });
     }
   }

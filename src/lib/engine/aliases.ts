@@ -1,10 +1,10 @@
 // Company and product families require additional context. A short list of
 // narrowly named products can also anchor a cross-community discussion alone.
 export const entities: ReadonlyArray<readonly [id: string, label: string, names: RegExp, standalone?: boolean]> = [
-  ['claude-code', 'Claude Code', /\bclaude[\s-]*code\b|克劳德代码/giu, true],
+  ['claude-code', 'Claude Code', /\bclaude[\s-]*code\b|克劳德代码/giu],
   ['claude', 'Claude / Anthropic', /\b(?:claude|anthropic)\b|克劳德/giu],
   ['chatgpt', 'ChatGPT / OpenAI', /\b(?:chat[ -]?gpt|open[ -]?ai|gpt(?:[ -]?\d+(?:\.\d+)?[a-z]?)?)\b/giu],
-  ['gemini', 'Gemini', /\bgemini\b|谷歌双子星/giu, true],
+  ['gemini', 'Gemini', /\bgemini\b|谷歌双子星/giu],
   ['deepseek', 'DeepSeek', /\bdeep[ -]?seek\b|深度求索/giu],
   ['mcp', 'MCP', /\b(?:mcp|model context protocol)\b|模型(?:上下文|情境)协议/giu, true],
   ['codex', 'Codex', /\bcodex\b/giu, true],

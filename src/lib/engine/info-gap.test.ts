@@ -81,6 +81,15 @@ describe("info gap highlights", () => {
     }
   });
 
+  it("prioritizes a concrete writing gap over a faster general community thread", () => {
+    const community = topic("oss-potluck", ["devto"], 84);
+    const video = topic("ai-video-brief", ["devto"], 75, 68);
+    const architecture = topic("architecture-docs", ["hackernews"], 39, 75);
+    const local = topic("riemann", ["bilibili"], 58, 88);
+    expect(pickInfoGapHighlights([community, video, architecture, local]).map(({ topic }) => topic.id))
+      .toEqual([video.id, architecture.id, local.id]);
+  });
+
   it("applies the focus boost within each direction while retaining quotas and eligibility", () => {
     const leading = topic("leading", ["reddit"], 95, 90);
     const close = topic("close", ["producthunt"], 75, 70);

@@ -137,6 +137,36 @@ describe("low-signal content", () => {
     expect(classifyLowSignalItem(post(title))).toBe(reason);
   });
 
+  it.each([
+    ["🐾 DEV Pet Corner #8: Show Us Your Pets!", "TL;DR DEV Pet Corner is back for another Sunday!", ["watercooler", "pets"], "fluff"],
+    ["王子异现身蔡徐坤香港演唱会", "", [], "gossip"],
+    ["半个娱乐圈歌手在看蔡徐坤演唱会", "", [], "gossip"],
+    ["网传游泳运动员徐嘉余已经和王冰冰结婚两年，中国游泳协会称运动员个人生活应当得到尊重，对此你怎么看？", "", [], "gossip"],
+    ["deepseek翻唱《One Last Kiss》感谢大肥鱼来到我的世界【AI MV大赛】", "翻唱辅助软件：谱乐ai", ["MAD·AMV"], "fluff"],
+    ["「第一人称」真实的《狮驼岭》有多恐怖？【AI全民制作人】", "", ["影视剪辑"], "fluff"],
+    ["“每天一遍，防止抑郁率达99.999%！！！”", "", ["影视剪辑"], "clickbait"],
+    ["做了一个 ChatGPT Plus 代充长期追踪对比表，对比 6 家公开价格、凭证要求和售后", "我们自己是做代充的，完整对比表在官网。", ["推广"], "promo"],
+  ] satisfies [string, string, string[], LowSignalReason][])("classifies a noise sample from the sixteen-source crawl: %s", (title, description, tags, reason) => {
+    expect(classifyLowSignalItem(post(title, description, tags))).toBe(reason);
+  });
+
+  it.each([
+    ["🍲 Welcome to the OSS Potluck Party! 🎉", "Hoi hoi! It's event week at Necoz, so we're taking a little break from our usual weekly news.", ["opensource", "watercooler"]],
+    ["Back to Programming: One Year, Three Continents, and a Little Rust", "", ["rust", "programming", "watercooler"]],
+    ["没有AI，我根本不知道同事有多苦", "", []],
+    ["大众汽车与工会薪资谈判仅持续2小时就宣告失败的根本原因是什么？", "", []],
+    ["国常会明确稳市“子弹不限量”", "", []],
+    ["投资千万元饮水工程没通水", "", []],
+    ["国内影视行业持续面临「影视寒冬」，主要原因是什么？", "", []],
+    ["曝光无良 ChatGPT 代充平台，付费两天掉了会员，随后账号被封。", "平台客服拒绝退款。", ["问与答"]],
+    ["演唱会艺人现身香港演唱会，现场发现消防疏散通道被占用", "", []],
+    ["DeepSeek翻唱《One Last Kiss》【AI MV大赛】：可复现的声学基准测试", "", ["MAD·AMV"]],
+    ["【AI全民制作人】声学模型的准确度：通过对照实验验证不同采样率", "", ["影视剪辑"]],
+    ["ChatGPT Plus 代充收费比较", "独立整理公开价格，本文没有推广链接。", ["问与答"]],
+  ] satisfies [string, string, string[]][])("keeps substantive crawl samples and protects their lookalikes: %s", (title, description, tags) => {
+    expect(classifyLowSignalItem(post(title, description, tags))).toBeUndefined();
+  });
+
   it("keeps a cluster with a substantive source when another source only relays gossip", () => {
     const primary = post("某明星离婚迅速登上热搜");
     const evidence = { ...post("离婚案法律分析：夫妻共同财产怎样举证？"), source: "hackernews" as const };

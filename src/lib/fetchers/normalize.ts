@@ -1,5 +1,6 @@
 import { decode } from "he";
 import { Lexer, type Token, type Tokens } from "marked";
+import { clipExcerptText } from "../excerpt-text";
 import { httpUrl } from "../http-url";
 import { stripRssFooter } from "../rss-summary";
 
@@ -46,7 +47,7 @@ export function plainText(value: unknown): string {
 
 export function summaryText(value: unknown, format: "rss" | "json"): string {
   const text = textBlocks(value);
-  return compact(format === "rss" ? stripRssFooter(text) : text).slice(0, 1200);
+  return clipExcerptText(compact(format === "rss" ? stripRssFooter(text) : text), 1200);
 }
 
 export function webUrl(value: unknown, base: string): string | null {

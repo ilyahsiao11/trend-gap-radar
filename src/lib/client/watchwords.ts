@@ -1,5 +1,5 @@
 import type { SurgingKeyword } from "../engine/reports";
-import { isKeywordNoise } from "../engine/keywords";
+import { isReportableKeyword } from "../engine/keywords";
 import type { TopicTranslationLookup } from "../translation-shared";
 import type { TopicCluster } from "../types";
 import { findLiteral } from "./literal-match";
@@ -16,7 +16,7 @@ export const { add: addWatchword, read: readWatchwords, write: writeWatchwords,
 
 export function recommendWatchwords(keywords: readonly SurgingKeyword[], mutedWords: readonly string[] = []): string[] {
   const allowed = keywordMuteFilter(mutedWords);
-  const ranked = keywords.filter(word => new Set(word.sourceIds).size >= 2 && !isKeywordNoise(word.term) && allowed(word.term))
+  const ranked = keywords.filter(word => new Set(word.sourceIds).size >= 2 && isReportableKeyword(word.term) && allowed(word.term))
     .sort((a, b) => b.averageVelocity - a.averageVelocity);
   let words: string[] = [];
   for (const { term } of ranked) {

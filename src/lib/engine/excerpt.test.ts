@@ -28,6 +28,7 @@ describe("excerpt placeholders", () => {
     "来自 m.example.org，收录于 IT之家。", "来自 blog.example，收录于 Dev.to。", "来自 docs.example.org，主题涉及 .NET、Rust。",
     "https://example.com/article?id=2#note", "<https://example.com/article>", "//example.com/post",
     "www.example.org", "lobste.rs", "[点击阅读](https://example.org/article)",
+    "[图片]", "[4 张图片]", "【１张图片】", "[图片] [2 张图片]",
   ])("drops %s", description => {
     expect(isPlaceholderExcerpt(description)).toBe(true);
   });
@@ -36,6 +37,7 @@ describe("excerpt placeholders", () => {
     ["星河发布备份工具？！", "星河 发布备份工具。"],
     ["Ｒｕｓｔ　１．９０简介", "Rust 1.90 简介"],
     ["Ａ new backup tool!", "a new backup tool"],
+    ["时间为2026年11月22日，AI解决了黎曼猜想，为什么室温超导还没被AI解决？", "AI解决了黎曼猜想，为什么室温超导还没被AI解决？"],
   ])("drops the duplicate %s", (description, title) => {
     expect(isPlaceholderExcerpt(description, title)).toBe(true);
   });
@@ -48,6 +50,8 @@ describe("excerpt placeholders", () => {
     ["Postgres 17 adds incremental backup. https://example.org/backup", ""],
     ["备份工具支持跨区核验。", "备份工具"],
     ["Swift now interoperates with C++ and Rust.", "Swift now interoperates with C# and Rust."],
+    ["[图片] 发布会现场展示了可复用火箭的对接机构。", ""],
+    ["时间为2026年11月22日，报告发布。次日团队公开了数据。", "报告发布"],
   ])("keeps real source descriptions: %s", (description, title) => {
     expect(isPlaceholderExcerpt(description, title)).toBe(false);
   });
@@ -78,6 +82,48 @@ describe("source excerpt selection", () => {
   it("does not treat an RSS navigation footer with no prose as a source excerpt", () => {
     const onlyFooter = item("producthunt", { description: "Discussion | Link" });
     expect(topicExcerpt(cluster(onlyFooter))).toMatchObject({ kind: "highlight" });
+  });
+
+  const matrixIntro = "Matrix首页推荐Matrix是少数派的写作社区，我们主张分享真实的产品体验，有实用价值的经验与思考。"
+    + "我们会不定期挑选Matrix最优质的文章，展示来自用户的最真实的体验和观点。文章代表作者个人观点";
+
+  it("promotes a related excerpt when the ArcZip RSS entry contains only the Matrix intro", () => {
+    const lead = item("sspai", { title: "ArcZip：更关心「下一步」的解压工具", description: `${matrixIntro} ...查看全文` });
+    const support = item("ithome", { description: "工具可以在解压完毕后直接定位归档文件。" });
+    expect(topicExcerpt(cluster(lead))).toMatchObject({ kind: "highlight" });
+    expect(topicExcerpt(cluster(lead, [support]))).toEqual({ kind: "source", source: "ithome", text: support.description });
+  });
+
+  it("keeps any actual story after the Matrix intro and removes the RSS navigation link", () => {
+    const lead = item("sspai", { description: `${matrixIntro}。 ArcZip 可按归档内容决定解压后打开的文件夹。查看全文` });
+    expect(topicExcerpt(cluster(lead))?.text).toBe("ArcZip 可按归档内容决定解压后打开的文件夹。");
+  });
+
+  it.each(["点个关注再走啊!", "妈".repeat(36)])("uses a factual highlight for a Bilibili filler-only teaser: %s", description => {
+    expect(topicExcerpt(cluster(item("bilibili", { description })))).toMatchObject({ kind: "highlight" });
+  });
+
+  it("keeps substantive Bilibili summaries that mention the same words", () => {
+    const lead = item("bilibili", { description: "点个关注再走啊！这次视频对照了三种压缩算法的运行时间。" });
+    expect(topicExcerpt(cluster(lead))?.text).toBe(lead.description);
+  });
+
+  it("keeps the Zhihu fire-rocket question's added context once the copied title is removed", () => {
+    const title = "为什么可复用火箭领域几乎只有中美在进取？";
+    const text = "其他国家不管是国企还是私企都很拉？";
+    expect(topicExcerpt(cluster(item("zhihu", { title, description: title + text })))?.text).toBe(text);
+  });
+
+  it("uses a highlight when the only DEV text after the duplicate title is a cut-off fragment", () => {
+    const title = "Rules My Agent Actually Follows (and How a Violation Log Taught Me to Write Them)";
+    expect(topicExcerpt(cluster(item("devto", { title, description: `${title} I keep a...` }))))
+      .toMatchObject({ kind: "highlight" });
+  });
+
+  it("preserves a real English summary that grammatically extends the same topic", () => {
+    const title = "Rules My Agent Actually Follows";
+    const description = `${title} with incremental checks before each action.`;
+    expect(topicExcerpt(cluster(item("devto", { title, description })))?.text).toBe(description);
   });
 
   it("does not treat a duplicate of the display title as a related summary", () => {

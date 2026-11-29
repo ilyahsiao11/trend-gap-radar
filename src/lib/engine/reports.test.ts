@@ -53,6 +53,23 @@ describe("digest editorial selection", () => {
     });
   });
 
+  it("excludes live DEV pet photos and Bilibili AI karaoke while retaining open-source projects and science picks", () => {
+    const sourceTitles = [
+      { ...item("pet", "devto", "🐾 DEV Pet Corner #8: Show Us Your Pets!"), tags: ["watercooler"] },
+      { ...item("cover", "bilibili", "deepseek翻唱《One Last Kiss》感谢大肥鱼来到我的世界【AI MV大赛】"), tags: ["MAD·AMV"] },
+      item("oss", "devto", "🍲 Welcome to the OSS Potluck Party! 🎉"),
+      item("math", "bilibili", "【漫士】所以，到底啥是黎曼猜想？怎么解决的？"),
+    ];
+    const topics = sourceTitles.map((post, i) => ({
+      ...summarizeTopic(post.id, [post], now), velocityScore: 94 - i * 6,
+      gapType: "deep_dive" as const, gapScore: 75,
+    }));
+    const daily = buildDigest(topics, now);
+    expect(daily.topTrend?.id).toBe("oss");
+    expect(daily.topGaps.deep_dive.map(pick => pick.id)).toEqual(["oss", "math"]);
+    expect(daily.editorial?.infoGapHighlights.map(({ topic }) => topic.id)).toEqual(["oss", "math"]);
+  });
+
   it("keeps a lead as a fallback when everything is low signal, leaving recommendations empty", () => {
     const day = buildDigest([giveaway, noise], now);
     expect(day.topTrend?.id).toBe(noise.id);
@@ -280,6 +297,36 @@ describe("heatmap and surging keywords", () => {
     expect(extractKeywords(tech)).toEqual(["claude", "sqlite", "rust", "postgres", "kubernetes"]);
     expect(extractKeywords("固态电池发布新资料包，大家不知道")).toContain("固态电池");
     expect(isKeywordNoise("固态电池")).toBe(false);
+  });
+
+  it("reports failover without boilerplate from the live HN and Lobsters reposts", () => {
+    const hn = item("failover-hn", "hackernews", "If you want failover to work well, use it often");
+    const lobsters = item("failover-lobsters", "lobsters", "If you want failover to work, use it often");
+    expect(buildKeywords([cluster("failover", hn, { relatedItems: [lobsters] })]).map(word => word.term)).toEqual(["failover"]);
+  });
+
+  it("keeps generic categories for classification without recommending them as keywords", () => {
+    const headline = "Claude AI code ML coding programming review";
+    const hn = item("claude-hn", "hackernews", headline);
+    const dev = item("claude-dev", "devto", `Built on DEV: ${headline} — a tiny preview`);
+    expect(buildKeywords([cluster("claude", hn, { relatedItems: [dev] })]).map(word => word.term)).toEqual(["claude"]);
+    expect(categorizeKeywords(extractKeywords("AI"))).toBe("ai");
+    expect(categorizeKeywords(extractKeywords("programming"))).toBe("development");
+  });
+
+  it("does not turn unrelated small projects into a shared recommendation", () => {
+    const airport = item("sfo", "hackernews", "Show HN: I made a tiny live replica of SFO");
+    const bakery = item("bakery", "devto", "Baked by Data: How a Tiny Bakery Predicts Tomorrow with AWS");
+    const words = buildKeywords([cluster("airport", airport), cluster("bakery", bakery)]);
+    expect(words).toEqual([]);
+  });
+
+  it("keeps the hard-drive topic while removing generic difficulty descriptors", () => {
+    const title = "Hard Drive pricing has gotten bad";
+    expect(extractKeywords(title)).toContain("硬盘");
+    expect(extractKeywords(title)).not.toContain("hard");
+    expect(categorizeKeywords(extractKeywords(title))).toBe("technology");
+    expect(isKeywordNoise("hard formally finally nearly 你的")).toBe(true);
   });
 
   it("filters English and Chinese filler and preserves Chinese compounds and bilingual aliases", () => {

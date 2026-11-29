@@ -1,7 +1,7 @@
 import { isBoardSource, sources } from "../../config/sources";
 import { formatMagnitude, topicInteractions } from "../client/interactions";
 import { gapLabels, isArchived, itemDescription, type IdeaTopic } from "../client/model";
-import type { GapType, SourceId, TopicCluster } from "../types";
+import type { GapType, SourceId, SourceItem, TopicCluster } from "../types";
 import { HIGH_GAP_SCORE } from "./gaps";
 import { classifyInfoGap } from "./info-gap";
 
@@ -18,6 +18,10 @@ const originPlaceholder = /^来自\s+(?:https?:\/\/)?[\p{L}\p{N}._-]+\s*[,，]\s
 const navigationOnly = /^(?:(?:暂无|未提供|无)(?:可用|内容)?(?:摘要|简介|正文|描述)|摘要|简介|详情见(?:链接|原文)|(?:点击)?查看(?:原文|全文|原帖|链接|相关(?:讨论与资讯|视频与讨论))|阅读全文|read more|click here|(?:read (?:the )?)?full article|view (?:article|original)|link|comments|no (?:description|summary))(?:[：:。.!！…\s]*)$/iu;
 const linkOnly = /^(?:<?(?:https?:\/\/|\/\/|www\.)[^\s<>]+>?|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|(?:[\p{L}\p{N}-]+\.)+(?:com|org|net|io|dev|ai|cn|app|edu|co|me|tech|rs|uk|de|jp|info|news|tv|site|xyz)(?:[/?#]\S*)?)[。.!！]*$/iu;
 const linkSuffix = /\s*(?:[:：]|\bat\b)?\s*(?:https?:\/\/|www\.)\S+$/iu;
+const imageOnly = /^(?:\s*[\[【](?:\d+\s*张\s*)?图片[\]】][\s。.!！]*)+$/u;
+const datePrefix = /^时间为\s*\d{4}年\s*\d{1,2}月\s*\d{1,2}日\s*[,，:：]\s*/u;
+const matrixIntro = /^Matrix\s*首页推荐\s*Matrix\s*是少数派的写作社区[\s\S]+?文章代表作者个人观点[。.…\s]*/iu;
+const biliFiller = /^(?:点个关注再走[啊吧]?|([\p{Script=Han}]{1,3})\1{4,})[。.!！…]*$/u;
 
 function compact(text: string) {
   return text.replace(/[\s\u200b\ufeff]+/gu, " ").trim();
@@ -30,9 +34,11 @@ function comparable(text: string) {
 export function isPlaceholderExcerpt(text: string, title = "") {
   const normalized = compact(text.normalize("NFKC"));
   const content = comparable(normalized);
-  return !/[\p{L}\p{N}]/u.test(content) || content === comparable(title.normalize("NFKC"))
+  const heading = comparable(title.normalize("NFKC"));
+  return !/[\p{L}\p{N}]/u.test(content) || content === heading
+    || (heading !== "" && datePrefix.test(normalized) && comparable(normalized.replace(datePrefix, "")) === heading)
     || boardPlaceholder.test(normalized) || originPlaceholder.test(normalized)
-    || navigationOnly.test(normalized.replace(linkSuffix, "")) || linkOnly.test(normalized);
+    || navigationOnly.test(normalized.replace(linkSuffix, "")) || linkOnly.test(normalized) || imageOnly.test(normalized);
 }
 
 export function isSubstantiveExcerpt(text: string, title = "") {
@@ -43,10 +49,30 @@ export function isSubstantiveExcerpt(text: string, title = "") {
   return han >= 6 || (han >= 3 && letterCount >= 4) || (words.length >= 3 && letterCount >= 10);
 }
 
+function sourceExcerptText(item: SourceItem): string {
+  let text = compact(itemDescription(item));
+  if (item.source === "sspai") text = text.replace(matrixIntro, "");
+  if (item.source === "bilibili" && biliFiller.test(text)) return "";
+
+  // Some listings prepend their own full title to the actual teaser.
+  const title = compact(item.title);
+  if (title.length >= 12 && text.startsWith(title)) {
+    const remainder = text.slice(title.length);
+    const separator = remainder.match(/^\s*[:：|｜—]\s*|^\s*[。！？.!?]\s*/u);
+    const explicitBoundary = separator || (/[。！？.!?]$/u.test(title) && /^[\s\p{Script=Han}]/u.test(remainder));
+    const devToTitle = item.source === "devto" && /^\s+[A-Z]/u.test(remainder);
+    if (explicitBoundary || devToTitle) {
+      text = remainder.slice(separator?.[0].length ?? 0).trimStart();
+      if (!isSubstantiveExcerpt(text)) return "";
+    }
+  }
+  return text;
+}
+
 export function selectSourceExcerpt(topic: Pick<TopicCluster, "title" | "primaryItem" | "relatedItems">): SourceExcerpt | undefined {
   const { title, primaryItem, relatedItems } = topic;
   for (const item of [primaryItem, ...relatedItems]) {
-    const text = compact(itemDescription(item));
+    const text = sourceExcerptText(item);
     if (item === primaryItem ? isPlaceholderExcerpt(text, item.title) : !isSubstantiveExcerpt(text, item.title)) continue;
     if (title !== item.title && isPlaceholderExcerpt(text, title)) continue;
     return { kind: "source", text, source: item.source };
