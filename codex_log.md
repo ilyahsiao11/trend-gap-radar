@@ -1227,3 +1227,25 @@
     - `过滤低质` toggle cleanly filters gossip/giveaway/fluff posts while protecting tech/AI/finance/science/public-safety topics.
     - Right-rail `关注词 | 屏蔽词` dual-tab panel hides muted keywords across `精选`, `飙升榜`, and `Top 5` (including cached Chinese translations when bilingual is ON) with `已屏蔽 N 条 ↗` quick jump.
 - **Git Commit**: Committing Round 52 before dispatching Round 53 (3/15).
+
+---
+
+## Round 53 (15-Round Content & Semantic Sprint — 3/15): Multi-Platform AI Deep-Dive Styles (公众号深度 / 小红书图文 / 即刻短评 / 视频脚本)
+
+- **Dispatched At**: 2026-11-30 01:30 CST
+- **Queued Message ID**: `01a2285b-4a05-7a50-8895-6a5914c4794b`
+- **Baseline Rollout Lines**: 18049
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Extend `POST /api/ai/brief` with optional `style` (`wechat` | `xiaohongshu` | `jike` | `video`, safe fallback to `wechat`), caching independently by `topicId + style` with backward compatibility for legacy `wechat` entries.
+  2. Add compact 4-style selector in Detail Drawer AI Brief panel (persisted to `localStorage`, strictly click-to-generate so switching styles never auto-spends tokens, instant cache hit on previously generated styles, style-labeled Markdown copy & append to notes).
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 53 Verification & Visual Review (Sprint 3/15)
+- **Completed At**: 2026-11-30 01:37 CST (Rollout line 18358, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (63/63 files, **1,484/1,484 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round53-qa/desktop-light-xiaohongshu.png` and `mobile-dark-style-picker.png`:
+    - 4-style segmented pills (`公众号深度` / `小红书图文` / `即刻短评` / `视频脚本`) render cleanly on both 1440px desktop and 390px mobile without horizontal overflow.
+    - Switching styles queries cache only (0 extra LLM calls); active generation isolates responses per `topicId + style`; copy & append-to-notes include style labels (`## AI 深度拆解（公众号深度）`).
+- **Git Commit**: Committing Round 53 before dispatching Round 54 (4/15).

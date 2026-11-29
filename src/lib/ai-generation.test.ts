@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createAiBriefService } from "./ai-brief";
-import { parseAiBrief, parseAiBriefInput, parseAiDigestIntro, topicBriefInput, validAiDigestDate } from "./ai-content";
+import { aiBriefStyleLabels, aiBriefStyles, parseAiBriefStyle } from "./ai-brief-style";
+import { parseAiBrief, parseAiBriefInput, parseAiBriefRequest, parseAiDigestIntro, topicBriefInput, validAiDigestDate } from "./ai-content";
 import { createAiDigestService } from "./ai-digest";
 import { resolveAiBriefInput } from "./ai-radar-data";
 import { createLlmClient } from "./llm";
@@ -90,6 +91,19 @@ describe("AI response and request validation", () => {
     expect(parseAiBriefInput({ ...request, relatedTitles: [...Array(6).fill("x")] })).toBeNull();
     expect(parseAiBriefInput({ ...request, gapType: "unknown" })).toBeNull();
   });
+
+  it.each(aiBriefStyles)("accepts the %s style only alongside a valid brief input", style => {
+    expect(parseAiBriefRequest({ ...request, style })).toEqual({ input: request, style });
+    expect(parseAiBriefRequest({ ...request, sourceNames: [], style })).toBeNull();
+    expect(parseAiBriefRequest({ ...request, extra: "unexpected", style })).toBeNull();
+  });
+
+  it.each([undefined, null, "", "invalid", "__proto__", ["video"], { label: "video" }].map(style => ({ style })))(
+    "falls back to wechat for an unavailable style $style", ({ style }) => {
+      expect(parseAiBriefStyle(style)).toBe("wechat");
+      expect(parseAiBriefRequest({ ...request, style })).toEqual({ input: request, style: "wechat" });
+    },
+  );
 });
 
 describe("trusted radar input", () => {
@@ -134,7 +148,7 @@ describe("AI editorial generation", () => {
       expect(b).toEqual(a);
       expect(fetcher).toHaveBeenCalledTimes(2);
       expect(getSnapshot).toHaveBeenCalledTimes(1);
-      expect(JSON.parse(await readFile(cacheFile, "utf8")).entries[request.id]).toEqual(brief);
+      expect(JSON.parse(await readFile(cacheFile, "utf8")).entries[JSON.stringify([request.id, "wechat"])]).toEqual(brief);
       const restarted = createAiBriefService({ cacheFile, complete, readSnapshot: getSnapshot, configured: noKeys });
       await expect(restarted.generate(request)).resolves.toEqual({ brief, provider: "cache" });
       expect(getSnapshot).toHaveBeenCalledTimes(1);
@@ -142,6 +156,94 @@ describe("AI editorial generation", () => {
     } finally {
       await rm(folder, { recursive: true, force: true });
     }
+  });
+
+  it("keeps topic/style caches independent, coalesces the same style, and prompts each platform separately", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "radar-brief-styles-"));
+    const prompts: { system: string; input: unknown }[] = [];
+    try {
+      const cacheFile = join(folder, "briefs.json");
+      const fetcher = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        const { messages } = JSON.parse(String(init?.body));
+        prompts.push({ system: messages[0].content, input: JSON.parse(messages[1].content) });
+        const style = aiBriefStyles.find(style => messages[0].content.includes(`（${style}）`));
+        return completion({ ...brief, angle: `${aiBriefStyleLabels[style ?? "wechat"]}方向。${brief.angle}` });
+      });
+      const complete = createLlmClient({ fetcher, env: { OPENAI_API_KEY: "mock" } });
+      const readSnapshot = vi.fn(async () => snapshot);
+      const service = createAiBriefService({ cacheFile, complete, configured: keys, readSnapshot });
+      for (const style of aiBriefStyles) {
+        expect(await service.read(request.id, style)).toEqual({ brief: null, provider: "none" });
+      }
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(readSnapshot).not.toHaveBeenCalled();
+
+      for (const style of aiBriefStyles) {
+        const [generated, shared] = await Promise.all([service.generate(request, style), service.generate(request, style)]);
+        expect(generated).toMatchObject({ provider: "openai", brief: { angle: expect.stringContaining(aiBriefStyleLabels[style]) } });
+        expect(shared).toEqual(generated);
+      }
+      expect(fetcher).toHaveBeenCalledTimes(4);
+      expect(readSnapshot).toHaveBeenCalledTimes(4);
+      expect(prompts.map(({ system }) => system)).toEqual([
+        expect.stringContaining("2000–3000 字公众号长文"),
+        expect.stringContaining("末屏用一个具体问题邀请读者讨论"),
+        expect.stringContaining("300 字内的短评"),
+        expect.stringContaining("黄金前 3 秒的口播或画面钩子"),
+      ]);
+      expect(prompts.every(({ input }) => JSON.stringify(input) === JSON.stringify(request))).toBe(true);
+      expect(Object.keys(JSON.parse(await readFile(cacheFile, "utf8")).entries)).toEqual(
+        aiBriefStyles.map(style => JSON.stringify([request.id, style])),
+      );
+      const restarted = createAiBriefService({ cacheFile, complete, configured: noKeys, readSnapshot });
+      for (const style of aiBriefStyles) {
+        const response = await restarted.read(request.id, style);
+        expect(response).toMatchObject({ provider: "cache", brief: { angle: expect.stringContaining(aiBriefStyleLabels[style]) } });
+        expect(await restarted.generate(request, style)).toEqual(response);
+      }
+      expect(await restarted.read("another-id", "video")).toEqual({ brief: null, provider: "none" });
+      expect(fetcher).toHaveBeenCalledTimes(4);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("interprets legacy ID-only cache entries as wechat and preserves them alongside new styles", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "radar-brief-legacy-"));
+    try {
+      const cacheFile = join(folder, "briefs.json");
+      const legacyId = request.id + ":xiaohongshu";
+      await writeFile(cacheFile, JSON.stringify({ version: 1, entries: { [request.id]: brief, [legacyId]: brief } }));
+      const newBrief = { ...brief, angle: "首图展示全文检索的三步成果。" };
+      const fetcher = vi.fn(async () => completion(newBrief));
+      const complete = createLlmClient({ fetcher, env: { OPENAI_API_KEY: "mock" } });
+      const service = createAiBriefService({ cacheFile, complete, configured: keys, readSnapshot: async () => snapshot });
+      expect(await service.read(request.id)).toEqual({ brief, provider: "cache" });
+      expect(await service.generate(request)).toEqual({ brief, provider: "cache" });
+      expect(await service.read(request.id, "xiaohongshu")).toEqual({ brief: null, provider: "none" });
+      expect(fetcher).not.toHaveBeenCalled();
+
+      expect(await service.generate(request, "xiaohongshu")).toEqual({ brief: newBrief, provider: "openai" });
+      const restarted = createAiBriefService({ cacheFile, configured: noKeys });
+      expect(await restarted.read(request.id, "xiaohongshu")).toEqual({ brief: newBrief, provider: "cache" });
+      expect(await restarted.read(legacyId, "wechat")).toEqual({ brief, provider: "cache" });
+      expect(await restarted.read(request.id, "wechat")).toEqual({ brief, provider: "cache" });
+      expect(fetcher).toHaveBeenCalledOnce();
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("applies the short-review budget to new jike material without rejecting long-form output", async () => {
+    const longAngle = "长文切入点。".repeat(50);
+    const longBrief = { ...brief, angle: longAngle };
+    const fetcher = vi.fn(async () => completion(longBrief));
+    const complete = createLlmClient({ fetcher, env: { OPENAI_API_KEY: "mock" } });
+    const service = createAiBriefService({ cacheFile: null, complete, configured: keys, readSnapshot: async () => snapshot });
+    expect(await service.generate(request, "jike")).toEqual({ brief: null, provider: "none" });
+    expect(await service.read(request.id, "jike")).toEqual({ brief: null, provider: "none" });
+    expect(await service.generate(request, "wechat")).toEqual({ brief: longBrief, provider: "openai" });
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it("persists one successful introduction per date, and uses the valid zero-share category for the largest difference", async () => {

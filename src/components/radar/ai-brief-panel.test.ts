@@ -2,10 +2,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { AiBrief } from "@/lib/ai-content";
-import { addAiBriefToNote, aiBriefMarkdown } from "@/lib/client/ai-writing";
+import { aiBriefStyleLabels, aiBriefStyles } from "@/lib/ai-brief-style";
+import { addAiBriefToNote, aiBriefMarkdown, aiBriefQuery, aiBriefStyleKey, readAiBriefStyle, writeAiBriefStyle } from "@/lib/client/ai-writing";
 import type { ArchivedTopic } from "@/lib/client/model";
 import { AiBriefCard, AiBriefPanel } from "./ai-brief-panel";
-import { readAiBrief, readAiDigestIntro } from "./use-ai-writing";
+import { createAiWritingStore, readAiBrief, readAiDigestIntro } from "./use-ai-writing";
 
 const topic: ArchivedTopic = {
   archived: true, id: "example", title: "索引使用指南", url: "https://example.org/index", date: "2026-11-28",
@@ -24,6 +25,10 @@ describe("on-demand writing controls", () => {
     const html = renderToStaticMarkup(createElement(AiBriefPanel, { topic, note: "", onNote: vi.fn() },
       createElement("ol", {}, createElement("li", {}, "先列出测试指标"))));
     expect(html).toContain("AI 深度拆解");
+    expect(html).toContain('role="group" aria-label="发布平台风格"');
+    expect(html).toContain('aria-pressed="true">公众号深度</button>');
+    for (const style of aiBriefStyles.slice(1)) expect(html).toContain(`aria-pressed="false">${aiBriefStyleLabels[style]}</button>`);
+    expect(html).toContain('aria-label="生成「公众号深度」拆解"');
     expect(html).toContain("先列出测试指标");
     expect(html).not.toContain("事实核查清单");
   });
@@ -50,6 +55,28 @@ describe("on-demand writing controls", () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*?已写入备注<\/button>/su);
   });
 
+  it.each(aiBriefStyles)("labels %s in the card and Markdown used for copying and appending", style => {
+    const heading = `AI 深度拆解（${aiBriefStyleLabels[style]}）`;
+    const markdown = aiBriefMarkdown(brief, style);
+    expect(markdown.startsWith(`## ${heading}\n`)).toBe(true);
+    const onNote = vi.fn();
+    const note = "保留现有备注";
+    expect(addAiBriefToNote(topic, note, markdown, onNote, style)).toBe(true);
+    expect(onNote).toHaveBeenCalledExactlyOnceWith(topic, `${note}\n\n${markdown}`);
+    const html = renderToStaticMarkup(createElement(AiBriefCard, { brief, style, provider: "cache", topic, note, onNote }));
+    expect(html).toContain(`<h4>${heading}</h4>`);
+  });
+
+  it("recognizes the same inherited WeChat note while allowing distinct platform versions to be added", () => {
+    const onNote = vi.fn();
+    const wechat = aiBriefMarkdown(brief);
+    const xiaohongshu = aiBriefMarkdown(brief, "xiaohongshu");
+    const legacy = wechat.replace("AI 深度拆解（公众号深度）", "AI 深度拆解");
+    expect(addAiBriefToNote(topic, legacy, wechat, onNote, "wechat")).toBe(false);
+    expect(addAiBriefToNote(topic, legacy, xiaohongshu, onNote, "xiaohongshu")).toBe(true);
+    expect(onNote).toHaveBeenCalledExactlyOnceWith(topic, `${legacy}\n\n${xiaohongshu}`);
+  });
+
   it("renders markup as plain text and escapes it in exported Markdown", () => {
     const payload = { ...brief, angle: "<script>核对可复现条件</script>", factChecks: ["核对 [引用](javascript:example)", "校对版本"] };
     const html = renderToStaticMarkup(createElement(AiBriefCard, { brief: payload, provider: "cache", topic, note: "", onNote: vi.fn() }));
@@ -66,5 +93,76 @@ describe("on-demand writing controls", () => {
     expect(readAiBrief({ brief: { ...brief, outline: [] }, provider: "openai" })).toBeNull();
     expect(readAiDigestIntro({ intro: "错误", provider: "openai" })).toBeNull();
     expect(readAiDigestIntro({ intro, provider: "other" })).toBeNull();
+  });
+});
+
+describe("brief preferences and on-demand requests", () => {
+  it("remembers the last style, defaulting to WeChat for missing or inaccessible storage", () => {
+    const entries = new Map<string, string>();
+    const storage = { getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => { entries.set(key, value); } };
+    expect(readAiBriefStyle(storage)).toBe("wechat");
+    for (const style of aiBriefStyles) {
+      writeAiBriefStyle(style, storage);
+      expect(entries.get(aiBriefStyleKey)).toBe(style);
+      expect(readAiBriefStyle(storage)).toBe(style);
+    }
+    storage.setItem(aiBriefStyleKey, "unknown");
+    expect(readAiBriefStyle(storage)).toBe("wechat");
+    expect(readAiBriefStyle({ getItem() { throw new Error("denied"); } })).toBe("wechat");
+  });
+
+  it("switches four styles with read-only cache checks and reuses a generated result immediately", async () => {
+    const fetcher = vi.fn<typeof fetch>((_url, init) => Promise.resolve(Response.json(init?.method === "POST"
+      ? { brief, provider: "openai" } : { brief: null, provider: "none" })));
+    const store = createAiWritingStore("/api/ai/brief", readAiBrief, fetcher);
+    for (const style of aiBriefStyles) await store.read(aiBriefQuery(topic.id, style));
+    expect(fetcher.mock.calls.map(([url, init]) => [url, init?.method])).toEqual(aiBriefStyles.map(style =>
+      [`/api/ai/brief?id=example&style=${style}`, "GET"]));
+
+    const query = aiBriefQuery(topic.id, "xiaohongshu");
+    const generate = store.generate(query, { id: topic.id, style: "xiaohongshu" });
+    expect(store.generate(query, { id: topic.id, style: "xiaohongshu" })).toBeUndefined();
+    await generate;
+    expect(store.get(query)).toEqual({ phase: "ready", result: { value: brief, provider: "openai" } });
+    expect(store.get(aiBriefQuery(topic.id, "wechat"))).toEqual({ phase: "idle" });
+    expect(store.read(query)).toBeUndefined();
+    expect(store.generate(query, { id: topic.id, style: "xiaohongshu" })).toBeUndefined();
+    expect(fetcher.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([
+      ["/api/ai/brief", expect.objectContaining({ body: '{"id":"example","style":"xiaohongshu"}' })],
+    ]);
+    expect(fetcher).toHaveBeenCalledTimes(5);
+  });
+
+  it("keeps in-flight work for a topic and style isolated from another style's cached content", async () => {
+    let finish!: (response: Response) => void;
+    const fetcher = vi.fn<typeof fetch>((_url, init) => init?.method === "POST"
+      ? new Promise(resolve => { finish = resolve; }) : Promise.resolve(Response.json({ brief: null, provider: "none" })));
+    const store = createAiWritingStore("/api/ai/brief", readAiBrief, fetcher);
+    const wechat = aiBriefQuery(topic.id, "wechat");
+    const jike = aiBriefQuery(topic.id, "jike");
+    const pending = store.generate(wechat, { id: topic.id, style: "wechat" });
+    await store.read(jike);
+    expect(store.get(wechat)).toEqual({ phase: "pending" });
+    expect(store.get(jike)).toEqual({ phase: "idle" });
+    finish(Response.json({ brief, provider: "deepseek" }));
+    await pending;
+    expect(store.get(wechat).phase).toBe("ready");
+    expect(store.get(jike)).toEqual({ phase: "idle" });
+    expect(store.get(aiBriefQuery("other-topic", "wechat"))).toEqual({ phase: "idle" });
+  });
+
+  it("reads an already generated style without sending a POST and applies the same lookup rules to digest dates", async () => {
+    const fetcher = vi.fn<typeof fetch>((url) => Promise.resolve(Response.json(String(url).endsWith("2026-11-29")
+      ? { intro, provider: "cache" } : { brief, provider: "cache" })));
+    const briefStore = createAiWritingStore("/api/ai/brief", readAiBrief, fetcher);
+    await briefStore.read(aiBriefQuery(topic.id, "video"));
+    expect(briefStore.get(aiBriefQuery(topic.id, "video")).phase).toBe("ready");
+    expect(briefStore.read(aiBriefQuery(topic.id, "video"))).toBeUndefined();
+    const digestStore = createAiWritingStore("/api/ai/digest-intro", readAiDigestIntro, fetcher);
+    await digestStore.read("date=2026-11-29");
+    expect(digestStore.get("date=2026-11-29")).toEqual({ phase: "ready", result: { value: intro, provider: "cache" } });
+    expect(digestStore.get("date=2026-11-30")).toEqual({ phase: "idle" });
+    expect(fetcher.mock.calls.map(([,init]) => init?.method)).toEqual(["GET", "GET"]);
   });
 });

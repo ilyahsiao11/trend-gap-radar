@@ -1,4 +1,5 @@
 import { sources } from "../config/sources";
+import { parseAiBriefStyle } from "./ai-brief-style";
 import { gapLabels, isArchived, itemDescription, type IdeaTopic } from "./client/model";
 import { record } from "./client/validation";
 import type { GapType } from "./types";
@@ -76,6 +77,13 @@ export function parseAiBriefInput(value: unknown): AiBriefInput | null {
     || (gapType !== null && (typeof gapType !== "string" || !Object.hasOwn(gapLabels, gapType)))) return null;
   return { id, title: tidy(title), summary: tidy(summary), sourceNames: sourceNames.map(tidy),
     gapType: gapType as GapType | null, gapReason: tidy(gapReason), relatedTitles: relatedTitles.map(tidy) };
+}
+
+export function parseAiBriefRequest(value: unknown) {
+  if (!record(value)) return null;
+  const { style, ...body } = value;
+  const input = parseAiBriefInput(body);
+  return input && { input, style: parseAiBriefStyle(style) };
 }
 
 function prose(value: unknown, maximum: number, minimum = 1) {

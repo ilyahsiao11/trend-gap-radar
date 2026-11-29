@@ -11,6 +11,14 @@
 .ai-writing-button:enabled:hover, .ai-writing-button:focus-visible { background: var(--soft); }
 .ai-writing-button:disabled { color: var(--muted); cursor: default; }
 .ai-writing-card { padding: .8rem; border: 1px solid var(--line); border-radius: 5px; background: var(--card); }
+.ai-brief-styles { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .5rem; }
+.ai-brief-style {
+  flex: none; min-height: 30px; padding: .2rem .52rem; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--card); color: var(--muted); font-size: .75rem; white-space: nowrap;
+}
+.ai-brief-style:hover, .ai-brief-style[aria-pressed="true"] { background: var(--soft); color: var(--text); }
+.ai-brief-style[aria-pressed="true"] { border-color: var(--muted); font-weight: 650; }
+.ai-brief-generate { margin-top: .5rem; }
 .ai-brief-card { margin-top: .6rem; }
 .ai-brief-content { display: grid; gap: .65rem; margin-top: .65rem; color: var(--text); font-size: .85rem; line-height: 1.6; }
 .ai-brief-content h5 { margin: 0 0 .2rem; font-size: .76rem; font-weight: 650; color: var(--muted); }

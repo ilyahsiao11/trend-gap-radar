@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Copy, Plus, Sparkles } from "lucide-react";
+import { aiBriefStyleLabels, aiBriefStyles, defaultAiBriefStyle, type AiBriefStyle } from "@/lib/ai-brief-style";
 import { topicBriefInput, type AiBrief, type AiContentProvider } from "@/lib/ai-content";
-import { addAiBriefToNote, aiBriefMarkdown } from "@/lib/client/ai-writing";
+import { addAiBriefToNote, aiBriefMarkdown, aiBriefQuery, hasAiBriefInNote, readAiBriefStyle, writeAiBriefStyle } from "@/lib/client/ai-writing";
 import { copyText } from "@/lib/client/clipboard";
 import type { IdeaTopic } from "@/lib/client/model";
 import { aiProviderLabels, readAiBrief, useAiWriting } from "./use-ai-writing";
@@ -15,12 +16,12 @@ type BriefProps = {
   onNote: (topic: IdeaTopic, note: string) => void;
 };
 
-export function AiBriefCard({ brief, provider, topic, note, onNote }: BriefProps & {
-  brief: AiBrief; provider: Exclude<AiContentProvider, "none">;
+export function AiBriefCard({ brief, provider, style = defaultAiBriefStyle, topic, note, onNote }: BriefProps & {
+  brief: AiBrief; provider: Exclude<AiContentProvider, "none">; style?: AiBriefStyle;
 }) {
   const [feedback, setFeedback] = useState("");
-  const markdown = aiBriefMarkdown(brief);
-  const added = note.includes(markdown);
+  const markdown = aiBriefMarkdown(brief, style);
+  const added = hasAiBriefInNote(note, markdown, style);
   async function copy() {
     try {
       await copyText(markdown);
@@ -31,7 +32,7 @@ export function AiBriefCard({ brief, provider, topic, note, onNote }: BriefProps
   }
   return <div className="ai-writing-card ai-brief-card">
     <header className="ai-writing-head">
-      <h4>AI 深度拆解</h4>
+      <h4>{`AI 深度拆解（${aiBriefStyleLabels[style]}）`}</h4>
       <span className="ai-writing-source">{aiProviderLabels[provider]}</span>
     </header>
     <div className="ai-brief-content">
@@ -45,7 +46,7 @@ export function AiBriefCard({ brief, provider, topic, note, onNote }: BriefProps
         <Copy size={14} aria-hidden="true" />复制 Markdown
       </button>
       <button type="button" className="ai-writing-button" disabled={added} onClick={() => {
-        if (addAiBriefToNote(topic, note, markdown, onNote)) setFeedback("已添加到灵感备注");
+        if (addAiBriefToNote(topic, note, markdown, onNote, style)) setFeedback("已添加到灵感备注");
       }}>
         <Plus size={14} aria-hidden="true" />{added ? "已写入备注" : "追加到灵感备注"}
       </button>
@@ -55,20 +56,32 @@ export function AiBriefCard({ brief, provider, topic, note, onNote }: BriefProps
 }
 
 export function AiBriefPanel({ topic, note, onNote, children }: BriefProps & { children?: ReactNode }) {
-  const { state, generate } = useAiWriting("/api/ai/brief", new URLSearchParams({ id: topic.id }).toString(), readAiBrief);
+  const [selectedStyle, setSelectedStyle] = useState<AiBriefStyle | null>(null);
+  useEffect(() => { setSelectedStyle(readAiBriefStyle()); }, []);
+  const style = selectedStyle ?? defaultAiBriefStyle;
+  const query = selectedStyle === null ? null : aiBriefQuery(topic.id, style);
+  const { state, generate } = useAiWriting("/api/ai/brief", query, readAiBrief);
+  const checking = state.phase === "checking";
+  const pending = state.phase === "pending";
+  const generateLabel = `生成「${aiBriefStyleLabels[style]}」拆解`;
   return <section className="idea-outline ai-brief" aria-labelledby="idea-outline-title">
     <header className="ai-writing-head">
-      <h3 id="idea-outline-title">{children ? "建议内容大纲" : "创作建议"}</h3>
-      {state.phase !== "ready" && <button type="button" className="ai-writing-button ai-brief-generate"
-        disabled={state.phase === "pending"} onClick={() => void generate(topicBriefInput(topic))}>
-        <Sparkles size={14} aria-hidden="true" />{state.phase === "pending" ? "正在拆解…" : "AI 深度拆解"}
-      </button>}
+      <h3 id="idea-outline-title">AI 深度拆解</h3>
     </header>
-    {state.phase === "ready" && <AiBriefCard brief={state.result.value} provider={state.result.provider} {...{ topic, note, onNote }} />}
+    <div className="ai-brief-styles" role="group" aria-label="发布平台风格">
+      {aiBriefStyles.map(option => <button key={option} type="button" className="ai-brief-style" aria-pressed={style === option}
+        onClick={() => { setSelectedStyle(option); writeAiBriefStyle(option); }}>{aiBriefStyleLabels[option]}</button>)}
+    </div>
+    {state.phase !== "ready" && <button type="button" className="ai-writing-button ai-brief-generate"
+      disabled={selectedStyle === null || checking || pending} aria-label={generateLabel}
+      onClick={() => void generate({ ...topicBriefInput(topic), style })}>
+      <Sparkles size={14} aria-hidden="true" />{checking ? "正在查询缓存…" : pending ? "正在拆解…" : generateLabel}
+    </button>}
+    {state.phase === "ready" && <AiBriefCard key={style} brief={state.result.value} provider={state.result.provider} {...{ style, topic, note, onNote }} />}
     {state.phase === "unavailable" && <p role="status" className="ai-writing-status">
       {children ? "未配置或模型暂不可用，已保留下方基础大纲。" : "未配置或模型暂不可用，你仍可查看原帖和关联讨论。"}
     </p>}
-    {state.phase === "ready" && children && <h4 className="ai-brief-base">基础大纲</h4>}
+    {children && <h4 className="ai-brief-base">{state.phase === "ready" ? "基础大纲" : "建议内容大纲"}</h4>}
     {children}
   </section>;
 }

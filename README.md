@@ -60,7 +60,7 @@ DEEPSEEK_MODEL=deepseek-chat
 
 只有与已抓取雷达内容精确匹配的文本才会使用已配置的模型。译文按规范化原文缓存于内存与 `.radar-data/translations.json`，自托管可通过 `RADAR_ARCHIVE_DIR` 指定数据目录。Vercel 使用实例临时目录，实例更换后可继续使用浏览器已有译文。
 
-「AI 深度拆解」和「生成今日主编导语」沿用同一组 OpenAI、DeepSeek 配置。页面加载只查询缓存，手动点击才可能调用模型。成功结果按话题或日报日期分别存于 `.radar-data/ai-briefs.json` 和 `.radar-data/ai-digests.json`，也支持 `RADAR_ARCHIVE_DIR`。模型暂不可用时，详情继续提供基础大纲和原帖，日报仍可正常浏览和复制。
+「AI 深度拆解」和「生成今日主编导语」沿用同一组 OpenAI、DeepSeek 配置。拆解支持公众号深度、小红书图文、即刻短评和视频脚本，浏览器会记住上次选择。页面加载和风格切换只查询缓存，手动点击生成才可能调用模型。拆解按话题和风格存于 `.radar-data/ai-briefs.json`，旧拆解归入公众号深度。主编导语按日期存于 `.radar-data/ai-digests.json`。两者均支持 `RADAR_ARCHIVE_DIR`。模型暂不可用时，详情继续提供基础大纲和原帖，日报仍可正常浏览和复制。
 
 配置任一模型后，雷达先返回规则快照，再在后台精校最多 60 条尚未聚合的热点。语义建议须跨信源并指向同一具体产品、事件或议题。单批模型请求总预算为 10 秒，结果按候选指纹缓存 15 分钟，保存在内存和 `.radar-data/semantic-clusters.json`。Vercel 使用实例临时目录。模型缺失、超时或无有效建议时继续使用规则快照。
 
