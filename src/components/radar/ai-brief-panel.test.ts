@@ -55,6 +55,22 @@ describe("on-demand writing controls", () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*?已写入备注<\/button>/su);
   });
 
+  it("offers local archiving alongside the original actions and identifies an existing style for update", () => {
+    const props = { brief, provider: "cache" as const, style: "video" as const, topic, note: "原有备注",
+      onNote: vi.fn(), onSaveBrief: vi.fn() };
+    const otherStyle = { wechat: { brief, savedAt: "2026-11-29T00:00:00.000Z" } };
+    const first = renderToStaticMarkup(createElement(AiBriefCard, { ...props, savedBriefs: otherStyle }));
+    expect(first).toContain('class="ai-writing-button ai-brief-save"');
+    expect(first).toContain("存入选题库");
+    expect(first).toContain("复制 Markdown");
+    expect(first).toContain("追加到灵感备注");
+    const saved = { ...otherStyle, video: otherStyle.wechat };
+    const updated = renderToStaticMarkup(createElement(AiBriefCard, { ...props, savedBriefs: saved }));
+    expect(updated).toContain("更新选题库拆解");
+    expect(props.onSaveBrief).not.toHaveBeenCalled();
+    expect(props.onNote).not.toHaveBeenCalled();
+  });
+
   it.each(aiBriefStyles)("labels %s in the card and Markdown used for copying and appending", style => {
     const heading = `AI 深度拆解（${aiBriefStyleLabels[style]}）`;
     const markdown = aiBriefMarkdown(brief, style);

@@ -1,13 +1,18 @@
 import { sources } from "@/config/sources";
+import { aiBriefStyles, type AiBriefStyle } from "../ai-brief-style";
+import type { AiBrief } from "../ai-content";
 import { restorePainPitch } from "../engine/gaps";
 import { topicTranslationItem, type Translation } from "../translation-shared";
 import type { SourceItem } from "../types";
+import { aiBriefMarkdown } from "./ai-writing";
 import { discussionLabel, discussionUrl, gapLabels, isArchived, type IdeaTopic } from "./model";
 import { contentOutline } from "./outline";
 import { hasLibraryNote } from "./library-search";
+import { readSavedBriefs, type SavedBriefs } from "./saved-briefs";
 import { record, safeUrl, validTopic } from "./validation";
 
 export { filterLibrary } from "./library-search";
+export type { SavedBrief, SavedBriefs } from "./saved-briefs";
 
 export const statusLabels = { planned: "待写", drafting: "起稿中", published: "已发布" } as const;
 export type WritingStatus = keyof typeof statusLabels;
@@ -21,6 +26,7 @@ export interface LibraryEntry {
   savedAt: string;
   updatedAt?: string;
   status: WritingStatus;
+  savedBriefs?: SavedBriefs;
 }
 
 export function savedStatusesById(entries: readonly LibraryEntry[]): SavedStatuses {
@@ -49,7 +55,9 @@ export function parseEntry(raw: string | null, id: string): LibraryEntry | null 
       const status = writingStatuses.find(status => status === value.status) ?? "planned";
       const updated = typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt))
         ? { updatedAt: value.updatedAt } : {};
-      return { topic: restoreLibraryPitch(value.topic), savedAt: value.savedAt, note: value.note, status, ...updated };
+      const savedBriefs = readSavedBriefs(value.savedBriefs);
+      return { topic: restoreLibraryPitch(value.topic), savedAt: value.savedAt, note: value.note, status, ...updated,
+        ...(savedBriefs ? { savedBriefs } : {}) };
     }
   } catch {
     // Other selections remain usable if a stored record is incomplete.
@@ -74,16 +82,39 @@ export function writeEntry(storage: LibraryStorage, id: string, entry: LibraryEn
   else storage.removeItem(libraryPrefix + id);
 }
 
+function nextEditTime(previous: LibraryEntry, now: Date, briefTime?: string) {
+  // Keep successive edits ordered even when two devices' clocks differ.
+  const previousEdit = Date.parse(previous.updatedAt ?? previous.savedAt);
+  const latest = briefTime ? Math.max(previousEdit, Date.parse(briefTime)) : previousEdit;
+  return new Date(Math.max(now.getTime(), latest + 1)).toISOString();
+}
+
 export function changeEntry(previous: LibraryEntry | undefined, topic: IdeaTopic, edit?: string | { status: WritingStatus }, now = new Date()): LibraryEntry | null {
   if (!previous) return typeof edit === "object" ? null : { topic, savedAt: now.toISOString(), note: edit ?? "", status: "planned" };
   if (edit === undefined) return null;
   const note = typeof edit === "string" ? edit : previous.note;
   const status = typeof edit === "object" ? edit.status : previous.status;
   if (note === previous.note && status === previous.status) return previous;
-  // Keep successive edits ordered even when two devices' clocks differ.
-  const lastEdit = Date.parse(previous.updatedAt ?? previous.savedAt);
-  const updatedAt = new Date(Math.max(now.getTime(), lastEdit + 1)).toISOString();
-  return { ...previous, note, status, updatedAt };
+  return { ...previous, note, status, updatedAt: nextEditTime(previous, now) };
+}
+
+export function saveLibraryBrief(previous: LibraryEntry | undefined, topic: IdeaTopic,
+  style: AiBriefStyle, brief: AiBrief, now = new Date()): LibraryEntry {
+  if (!previous) {
+    const savedAt = now.toISOString();
+    return { topic, note: "", status: "planned", savedAt, savedBriefs: { [style]: { brief, savedAt } } };
+  }
+  const savedAt = nextEditTime(previous, now, previous.savedBriefs?.[style]?.savedAt);
+  return { ...previous, updatedAt: savedAt, savedBriefs: { ...previous.savedBriefs, [style]: { brief, savedAt } } };
+}
+
+export function removeLibraryBrief(previous: LibraryEntry | undefined, style: AiBriefStyle, now = new Date()): LibraryEntry | null {
+  if (!previous) return null;
+  const removed = previous.savedBriefs?.[style];
+  if (!removed) return previous;
+  const { savedBriefs: { [style]: _, ...remaining } = {}, ...entry } = previous;
+  return { ...entry, updatedAt: nextEditTime(previous, now, removed.savedAt),
+    ...(Object.keys(remaining).length ? { savedBriefs: remaining } : {}) };
 }
 
 export function libraryStatusCounts(entries: readonly LibraryEntry[]): Record<WritingStatus, number> {
@@ -174,10 +205,23 @@ function noteLines(note: string, heading: string) {
 }
 
 export function libraryEntryMarkdown(entry: LibraryEntry, translation?: Translation) {
-  return topicBriefMarkdown(entry.topic, entry, translation);
+  const base = topicBriefMarkdown(entry.topic, entry, translation);
+  const sections = savedBriefSections(entry.savedBriefs);
+  return sections.length ? base + sections.join("\n") + "\n" : base;
 }
 
-function entryLines({ topic, note }: LibraryEntry) {
+function savedBriefSections(savedBriefs: SavedBriefs | undefined, nested = false) {
+  const sections: string[] = [];
+  for (const style of aiBriefStyles) {
+    const archive = savedBriefs?.[style];
+    if (!archive) continue;
+    const markdown = aiBriefMarkdown(archive.brief, style);
+    sections.push("", nested ? markdown.replace(/^#{2,3} /gmu, "##$&") : markdown);
+  }
+  return sections;
+}
+
+function entryLines({ topic, note, savedBriefs }: LibraryEntry) {
   const url = isArchived(topic) ? topic.url : topic.primaryItem.url;
   const lines = ["", `### ${singleLine(topic.title)}`, "", `- 流速 ${topic.velocityScore}/100 · 热度 ${topic.heatIndex}/100`,
     `- 信源：${topic.sourceIds.map(id => sources[id].name).join("、")}`];
@@ -193,7 +237,7 @@ function entryLines({ topic, note }: LibraryEntry) {
   if (!isArchived(topic) && topic.relatedItems.length) {
     lines.push("", "#### 关联讨论", "", ...topic.relatedItems.map(sourceLine));
   }
-  lines.push(...noteLines(note, "#### 灵感备注"));
+  lines.push(...noteLines(note, "#### 灵感备注"), ...savedBriefSections(savedBriefs, true));
   return lines;
 }
 

@@ -556,7 +556,8 @@ export function RadarWorkspace() {
               watch.applyRestore(result.watchwords);
               return result;
             }}
-            onReset={resetLibraryFilters} onOpen={openCollectionTopic} onSave={save} onNote={note} onStatus={library.setStatus}/> :
+            onReset={resetLibraryFilters} onOpen={openCollectionTopic} onSave={save} onNote={note} onStatus={library.setStatus}
+            onRemoveBrief={library.removeBrief}/> :
             !data && busy ? <Loading/> : view === "digest" ? <Digest digests={days} enabled={enabled} savedEntries={library.entries} onSave={save}
               visibleTopics={topics} fetchedAt={data?.fetchedAt} selectedGap={digestGap} onGapChange={setDigestGap} onOpen={openCollectionTopic} onReset={reset}/> :
             shown.length===0 ? <section className="empty-stream"><Search size={26}/><h2>{filtered || noiseHidden ? "没有符合筛选条件的话题" : "暂无可用话题"}</h2><button onClick={emptyAction.run}>{emptyAction.label}</button>
@@ -594,7 +595,8 @@ export function RadarWorkspace() {
     {detail && <DetailDrawer topic={detail} status={selectedEntry?.status} note={selectedEntry?.note ?? ""} onClose={closeDetail}
       shortcutNotice={shortcutNotice?.detailId === detail.id ? shortcutNotice.text : undefined}
       navigation={neighbors ? { index: neighbors.index, total: neighbors.total, onStep: stepDetail } : undefined}
-      onSave={save} onNote={note} onStatus={library.setStatus}
+      onSave={save} onNote={note} onStatus={library.setStatus} savedBriefs={selectedEntry?.savedBriefs}
+      onSaveBrief={(topic, style, brief) => library.saveBrief(forStorage(topic), style, brief)}
       onCategory={listView ? value => { setCategory(value); setReader(null); } : undefined}
       keywordChoices={reader?.keywords}
       mutedKeywords={new Set(reader?.keywords.filter(term => mute.words.some(word => normalizeSearchText(word) === normalizeSearchText(term))))}

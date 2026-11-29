@@ -120,6 +120,23 @@ describe("library text search", () => {
     expect(filterLibrary(entries, "all", "all", "code　窗口 预算")).toEqual([]);
   });
 
+  it("finds normalized terms across styles and archived fields while respecting the other filters", () => {
+    const entry: LibraryEntry = { ...guide, savedBriefs: {
+      wechat: { savedAt: guide.savedAt, brief: {
+        titles: ["型录预览"], angle: "仓库调度", outline: ["运行 ＥＸＰＬＡＩＮ"], factChecks: ["核验样本偏差"],
+      } },
+      video: { savedAt: guide.savedAt, brief: {
+        titles: ["行走演示"], angle: "镜头对照", outline: ["记录低频噪声"], factChecks: ["检查采访许可"],
+      } },
+    } };
+    for (const query of ["型录预览", "仓库调度", "explain", "样本偏差", "视频脚本 采访许可", "窗口　EXPLAIN 低频噪声 示例"]) {
+      expect(filterLibrary([entry, comparison], "tutorial", "drafting", query)).toEqual([entry]);
+    }
+    expect(filterLibrary([entry, comparison], "alternative", "drafting", "型录预览")).toEqual([]);
+    expect(filterLibrary([entry, comparison], "tutorial", "published", "型录预览")).toEqual([]);
+    expect(filterLibrary([guide, comparison], "all", "all", "EXPLAIN")).toEqual([]);
+  });
+
   it("combines query, status, and gap type without reordering the input", () => {
     expect(filterLibrary(entries, "alternative", "published", "Claude")).toEqual([comparison]);
     expect(filterLibrary(entries, "tutorial", "published", "Claude")).toEqual([]);

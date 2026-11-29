@@ -66,6 +66,22 @@
 .idea-notes textarea { resize: vertical; }
 .idea-note-preview { position: absolute; inset: 0; overflow: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 .idea-notes textarea::placeholder { color: var(--muted); }
+.idea-saved-briefs { min-width: 0; margin-top: .75rem; padding-top: .4rem; border-top: 1px solid var(--line); }
+.idea-saved-briefs-toggle { display: flex; align-items: center; width: fit-content; max-width: 100%; min-height: 32px; gap: .3rem; font-size: .8rem; color: var(--text); cursor: pointer; }
+.idea-saved-briefs-toggle::-webkit-details-marker { display: none; }
+.idea-saved-briefs-toggle::marker { content: ""; }
+.idea-saved-briefs-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.idea-saved-briefs-toggle > svg { flex: none; color: var(--muted); }
+.idea-saved-briefs[open] > .idea-saved-briefs-toggle > svg { transform: rotate(180deg); }
+.idea-saved-brief-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.idea-saved-brief-preview { min-width: 0; padding: .75rem; margin-top: .2rem; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); overflow-wrap: anywhere; }
+.idea-saved-brief-head { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .8rem; }
+.idea-saved-brief-head > .ai-brief-styles { min-width: 0; margin: 0; }
+.idea-saved-brief-head time { color: var(--muted); font-size: .72rem; }
+.idea-saved-brief-preview .ai-brief-content { max-width: 75ch; }
+.idea-saved-brief-preview .ai-brief-content h3 { margin: 0 0 .2rem; font-size: .76rem; font-weight: 650; color: var(--muted); }
+.idea-saved-brief-preview .ai-brief-content ol { margin: 0; padding-inline-start: 1.1rem; list-style: decimal; }
+.idea-saved-brief-preview .ai-writing-status[role="alert"] { color: var(--error); }
 .idea-empty { display: grid; justify-items: center; gap: .65rem; padding: 3.5rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 7px; text-align: center; }
 .idea-empty h2 { font-weight: 650; font-size: 1.05rem; }
 .idea-empty p, .idea-empty > svg { color: var(--muted); font-size: .875rem; }

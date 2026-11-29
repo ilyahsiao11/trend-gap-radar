@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import type { AiBrief } from "../ai-content";
 import type { TopicCluster } from "../types";
 import type { ArchivedTopic } from "./model";
 import { contentOutline } from "./outline";
 import { changeEntry, filterLibrary, libraryEntryMarkdown, libraryMarkdown, libraryOverview, libraryPrefix, libraryStatusCounts, parseEntry, readLibrary,
-  saveButtonLabel, savedStatusesById, sortLibrary, statusLabels, topicBriefMarkdown, writeEntry, type LibraryEntry } from "./library";
+  removeLibraryBrief, saveButtonLabel, savedStatusesById, saveLibraryBrief, sortLibrary, statusLabels, topicBriefMarkdown,
+  writeEntry, type LibraryEntry } from "./library";
 
 const time = new Date("2026-11-27T08:00:00.000Z");
 const live: TopicCluster = {
@@ -21,6 +23,12 @@ const archive: ArchivedTopic = {
   title: "Index internals", sourceIds: ["v2ex"], velocityScore: 70, heatIndex: 75,
   gapScore: 78, gapType: "deep_dive", gapReason: "解释原理。",
 };
+const brief: AiBrief = {
+  titles: ["为你的索引做减法", "从查询计划读懂索引", "核对索引收益"],
+  angle: "从真实压测出发，比较 [索引] 的取舍。",
+  outline: ["准备样本数据", "记录原始计划", "切换索引路径", "复测运行时延"],
+  factChecks: ["核对部署版本", "核对时延分位数"],
+};
 
 class MemoryStorage {
   private records = new Map<string, string>();
@@ -33,6 +41,68 @@ class MemoryStorage {
 
 let storage: MemoryStorage;
 beforeEach(() => { storage = new MemoryStorage(); });
+
+describe("local saved AI briefs", () => {
+  it("collects an unsaved topic and saves the active style without adding a note", () => {
+    const saved = saveLibraryBrief(undefined, live, "wechat", brief, time);
+    expect(saved).toEqual({ topic: live, status: "planned", note: "", savedAt: time.toISOString(),
+      savedBriefs: { wechat: { brief, savedAt: time.toISOString() } } });
+    writeEntry(storage, live.id, saved);
+    expect(readLibrary(storage)).toEqual([saved]);
+  });
+
+  it("updates one style while preserving other styles, notes, status, and the original topic", () => {
+    const original = { ...saveLibraryBrief(undefined, live, "wechat", brief, time), note: "亲自复测", status: "drafting" as const };
+    const revisedBrief = { ...brief, angle: "核对列值分布之后再比较索引。" };
+    const revised = saveLibraryBrief(original, { ...live, title: "new snapshot" }, "wechat", revisedBrief, time);
+    const both = saveLibraryBrief(revised, live, "video", brief, time);
+    expect(both).toMatchObject({ topic: live, note: original.note, status: original.status, savedAt: original.savedAt,
+      updatedAt: new Date(time.getTime() + 2).toISOString(), savedBriefs: {
+        wechat: { brief: revisedBrief, savedAt: new Date(time.getTime() + 1).toISOString() },
+        video: { brief, savedAt: new Date(time.getTime() + 2).toISOString() },
+      } });
+    expect(original.savedBriefs?.wechat?.brief).toBe(brief);
+    expect(changeEntry(both, live, "新备注", time)?.savedBriefs).toBe(both.savedBriefs);
+    expect(changeEntry(both, live, { status: "published" }, time)?.savedBriefs).toBe(both.savedBriefs);
+  });
+
+  it("removes only the selected archive and keeps an empty collection entry", () => {
+    const original = saveLibraryBrief(undefined, archive, "wechat", brief, time);
+    const both = saveLibraryBrief(original, archive, "video", brief, time);
+    expect(removeLibraryBrief(undefined, "wechat", time)).toBeNull();
+    expect(removeLibraryBrief(both, "xiaohongshu", time)).toBe(both);
+    const remaining = removeLibraryBrief(both, "wechat", time)!;
+    expect(remaining.savedBriefs).toEqual({ video: both.savedBriefs?.video });
+    const empty = removeLibraryBrief(remaining, "video", time);
+    expect(empty).not.toHaveProperty("savedBriefs");
+    expect(empty?.topic).toBe(archive);
+    writeEntry(storage, archive.id, empty);
+    expect(readLibrary(storage)).toEqual([empty]);
+  });
+
+  it("retains valid archive styles and the parent record when local storage has a malformed style", () => {
+    const entry = saveLibraryBrief(undefined, live, "wechat", brief, time);
+    const malformed = { ...entry, savedBriefs: { ...entry.savedBriefs,
+      video: { brief, savedAt: "2026-02-30T08:00:00.000Z" }, jike: { brief: { ...brief, titles: [] }, savedAt: entry.savedAt },
+      podcast: { brief, savedAt: entry.savedAt },
+    } };
+    expect(parseEntry(JSON.stringify(malformed), live.id)).toEqual(entry);
+    expect(parseEntry(JSON.stringify({ ...entry, savedBriefs: null }), live.id)).not.toHaveProperty("savedBriefs");
+  });
+
+  it("exports grouped styles in canonical order with nested Markdown and literal content", () => {
+    const videoFirst = saveLibraryBrief(undefined, live, "video", brief, time);
+    const both = saveLibraryBrief(videoFirst, live, "wechat", brief, time);
+    const markdown = libraryMarkdown([both], "2026-11-27");
+    expect(markdown).toContain("### A \\[SQLite\\] guide");
+    expect(markdown.indexOf("#### AI 深度拆解（公众号深度）")).toBeLessThan(markdown.indexOf("#### AI 深度拆解（视频脚本）"));
+    expect(markdown).toContain("##### 标题备选\n\n- 为你的索引做减法");
+    expect(markdown).toContain("##### 差异化切入角度\n\n从真实压测出发，比较 \\[索引\\] 的取舍。");
+    expect(markdown).toContain("##### 写作大纲\n\n1. 准备样本数据");
+    expect(markdown).toContain("##### 事实核查清单\n\n- 核对部署版本");
+    expect(libraryEntryMarkdown(both)).toContain("\n## AI 深度拆解（视频脚本）\n\n### 标题备选");
+  });
+});
 
 describe("shared writing statuses", () => {
   it("resolves live and archived topics by ID across status changes and removals", () => {

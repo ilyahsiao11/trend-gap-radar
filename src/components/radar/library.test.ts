@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { LibraryEntry } from "@/lib/client/library";
 import { summarizeTopic } from "@/lib/engine/summary";
 import type { SourceItem } from "@/lib/types";
+import { AiBriefContent } from "./ai-brief-content";
 import { Library } from "./library";
 
 const saved: LibraryEntry = {
@@ -50,6 +51,55 @@ describe("library empty actions", () => {
     expect(html).toContain("SQLite indexes</button>");
     expect(html).not.toContain('class="idea-empty"');
     expect(html).toContain('aria-label="导入"');
+  });
+});
+
+describe("saved AI briefs", () => {
+  const brief = {
+    titles: ["先盘点索引误区", "复现扫描与查询计划", "用数据解释延迟"],
+    angle: "以双列索引实验的执行计划作为写作切入点。",
+    outline: ["准备样本", "比较查询", "记录结果", "形成结论"],
+    factChecks: ["核对数据库版本", "保留实验记录"],
+  };
+  const entry: LibraryEntry = { ...saved, savedBriefs: {
+    wechat: { savedAt: saved.savedAt, brief },
+    video: { savedAt: saved.savedAt, brief: { ...brief, angle: "通过拥塞重放展示检索变化。" } },
+  } };
+
+  it("omits archive controls for legacy and empty records", () => {
+    for (const version of [saved, { ...saved, savedBriefs: {} }]) {
+      expect(renderLibrary([version])).not.toContain("idea-saved-briefs");
+    }
+  });
+
+  it("renders a closed native disclosure with the number of archived styles", () => {
+    const html = renderLibrary([entry]);
+    expect(html).toContain('<details class="idea-saved-briefs"><summary class="idea-saved-briefs-toggle">');
+    expect(html).toContain('已存 AI 拆解</span><span class="idea-saved-brief-count"> · 2 份</span>');
+    expect(html).not.toContain("idea-saved-brief-preview");
+    expect(html).not.toContain(brief.angle);
+  });
+
+  it("keeps a card discoverable when only its saved brief contains the query", () => {
+    const html = renderLibrary([entry, { ...saved, topic: { ...saved.topic, id: "other" } }], undefined, { query: "拥塞重放" });
+    expect(html.match(/class="idea-record"/g)).toHaveLength(1);
+    expect(html).toContain('data-topic-id="sqlite"');
+    expect(html).toContain('title="导出当前列表中的 1 条收藏"');
+    expect(html).not.toContain("idea-saved-brief-preview");
+  });
+
+  it("renders the four saved sections, escaped plain text and matched highlights", () => {
+    const html = renderToStaticMarkup(createElement(AiBriefContent, {
+      brief: { ...brief, angle: "保留 <script> 作为原文" },
+      heading: "h3",
+      highlight: line => line === "核对数据库版本" ? createElement("mark", null, line) : line,
+    }));
+    expect(Array.from(html.matchAll(/<h3>([^<]+)<\/h3>/g), match => match[1]))
+      .toEqual(["标题备选", "差异化切入角度", "写作大纲", "事实核查清单"]);
+    expect(html).toContain("<ol><li>准备样本</li>");
+    expect(html).toContain("保留 &lt;script&gt; 作为原文");
+    expect(html).toContain("<mark>核对数据库版本</mark>");
+    expect(html).not.toContain("<script>");
   });
 });
 

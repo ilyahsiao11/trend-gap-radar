@@ -1,5 +1,7 @@
+import { aiBriefStyles } from "../ai-brief-style";
 import { libraryPrefix, readLibrary, restoreLibraryPitch, writingStatuses, type LibraryEntry } from "./library";
 import { isArchived } from "./model";
+import { validSavedBriefs } from "./saved-briefs";
 import { record, safeUrl, validTopic } from "./validation";
 import { normalizeWatchword, readWatchwords, watchwordKey, watchwordLimit } from "./watchwords";
 
@@ -73,6 +75,9 @@ export function parseBackup(text: string): Backup {
   }
   const savedTopics = data.savedTopics.map((entry: unknown, index) => {
     validateBackupUrls(entry, index);
+    if (record(entry) && entry.savedBriefs !== undefined && !validSavedBriefs(entry.savedBriefs)) {
+      throw new Error(`第 ${index + 1} 条选题的 AI 拆解无效，请检查风格、内容与保存时间。`);
+    }
     if (!validEntry(entry)) throw new Error(`第 ${index + 1} 条选题无效，请检查话题、日期、状态与备注。`);
     return { ...entry, topic: restoreLibraryPitch(entry.topic) };
   });
@@ -88,7 +93,17 @@ function preferredEntry(local: LibraryEntry | undefined, incoming: LibraryEntry)
   const newer = Date.parse(incoming.updatedAt ?? incoming.savedAt) > Date.parse(local.updatedAt ?? local.savedAt);
   const preferred = newer ? incoming : local;
   const other = newer ? local : incoming;
-  return !preferred.note.trim() && other.note.trim() ? { ...preferred, note: other.note } : preferred;
+  const note = !preferred.note.trim() && other.note.trim() ? other.note : preferred.note;
+  let savedBriefs = preferred.savedBriefs;
+  for (const style of aiBriefStyles) {
+    const localBrief = local.savedBriefs?.[style];
+    const incomingBrief = incoming.savedBriefs?.[style];
+    const latest = incomingBrief && (!localBrief || Date.parse(incomingBrief.savedAt) > Date.parse(localBrief.savedAt))
+      ? incomingBrief : localBrief;
+    if (latest && latest !== savedBriefs?.[style]) savedBriefs = { ...savedBriefs, [style]: latest };
+  }
+  if (note === preferred.note && savedBriefs === preferred.savedBriefs) return preferred;
+  return { ...preferred, note, ...(savedBriefs ? { savedBriefs } : {}) };
 }
 
 function writeChanges(storage: BackupStorage, changes: Map<string, string | null>) {

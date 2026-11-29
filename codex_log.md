@@ -1424,3 +1424,24 @@
     - `跨平台飙升词` and `关注词推荐` cleanly exclude `lowSignal` topic words, user-muted words, and generic EN/ZH stopwords (`不知道`, `资料`, `adds`, `makes`, `using`, `new`), leaving pure tech/domain entities.
     - Detail Drawer `#topic | 屏蔽` split pills toggle live mute/unmute with clear inline 12-word limit feedback and 0px horizontal overflow on 390px mobile.
 - **Git Commit**: Committing Round 61 before dispatching Round 62 (12/15).
+
+---
+
+## Round 62 (15-Round Content & Semantic Sprint — 12/15): Structured Multi-Style AI Brief Archive in Saved Library, Search & Markdown/JSON Export
+
+- **Dispatched At**: 2026-11-30 02:46 CST
+- **Queued Message ID**: `01a228a1-069a-7081-a875-62e4f63c7cba`
+- **Baseline Rollout Lines**: 20784
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Extend saved library records (`library.ts`, `backup.ts`) with backward-compatible optional `savedBriefs` keyed by style (`wechat` | `xiaohongshu` | `jike` | `video`), plus「存入选题库」action in Detail Drawer AI Brief panel (auto-bookmarking if unsaved).
+  2. Render compact collapsible `已存 AI 拆解 · N 份` viewers inside `选题库` cards (0 network calls on switch, 1-click copy/remove, included in library keyword search), and include `savedBriefs` in Markdown export & JSON backup/restore.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome 4-group visual QA (`/tmp/trendgap-round62-qa/`).
+
+
+### Round 62 Verification & Visual Review (Sprint 12/15)
+- **Completed At**: 2026-11-30 02:52 CST (Rollout line 21055, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (70/70 files, **1,853/1,853 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round62-qa/desktop-dark-library-wechat.png` and `mobile-dark-library-xiaohongshu.png`:
+    - `已存 AI 拆解 · 2 份` expands cleanly inside `选题库` cards on both desktop and 390px mobile with local style switching (0 network requests), copy/remove actions, search indexing, Markdown export, and backward-compatible JSON backup/restore.
+- **Git Commit**: Committing Round 62 before dispatching Round 63 (13/15).

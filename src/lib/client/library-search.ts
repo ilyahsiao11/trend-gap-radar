@@ -1,4 +1,5 @@
 import { sources } from "../../config/sources";
+import { aiBriefStyleLabels, aiBriefStyles } from "../ai-brief-style";
 import type { GapType, SourceId } from "../types";
 import type { TopicTranslationLookup } from "../translation-shared";
 import type { LibraryEntry, WritingStatus } from "./library";
@@ -38,7 +39,7 @@ export function filterLibrary(
   lookupTranslation?: TopicTranslationLookup,
 ) {
   const terms = searchTerms(query);
-  return entries.filter(({ topic, note, status }) => {
+  return entries.filter(({ topic, note, status, savedBriefs }) => {
     if (type !== "all" && topic.gapType !== type) return false;
     if (filter !== "all" && filter !== "withNotes" && status !== filter) return false;
     // Saving each keystroke must keep the editor mounted until the user leaves it.
@@ -46,6 +47,12 @@ export function filterLibrary(
     if (filter === "withNotes" && !hasLibraryNote(note)) return false;
     if (!terms.length) return true;
     const translation = lookupTranslation?.(topic);
-    return matchesSearchTerms([topic.title, topic.gapReason, note, translation?.titleZh ?? "", translation?.summaryZh ?? ""], terms);
+    const briefText = savedBriefs ? aiBriefStyles.flatMap(style => {
+      const saved = savedBriefs[style];
+      if (!saved) return [];
+      const { titles, angle, outline, factChecks } = saved.brief;
+      return [aiBriefStyleLabels[style], ...titles, angle, ...outline, ...factChecks];
+    }) : [];
+    return matchesSearchTerms([topic.title, topic.gapReason, note, translation?.titleZh ?? "", translation?.summaryZh ?? "", ...briefText], terms);
   });
 }

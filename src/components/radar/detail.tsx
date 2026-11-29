@@ -13,13 +13,13 @@ import { topicTranslationItem } from "@/lib/translation-shared";
 import type { GapType } from "@/lib/types";
 import { categoryLabels, GapBadge, SemanticResonanceNote, SourceDots, SourceTimestamp, Sparkline, TopicExcerptText } from "./feed";
 import { BilingualText } from "./bilingual-text";
-import { AiBriefPanel } from "./ai-brief-panel";
+import { AiBriefPanel, type AiBriefArchiveProps } from "./ai-brief-panel";
 import { CopyTopic } from "./copy-topic";
 import { DiscussionLink } from "./discussion-link";
 import { InfoGapDetailHint } from "./info-gap-highlights";
 import "./library.css";
 
-interface DetailProps {
+interface DetailProps extends AiBriefArchiveProps {
   topic: IdeaTopic;
   navigation?: { index: number; total: number; onStep: (direction: -1 | 1) => void };
   status?: WritingStatus;
@@ -61,7 +61,8 @@ function EditorialValuePanel({ topic }: { topic: IdeaTopic }) {
 }
 
 export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, onClose, onSave, onNote, onStatus,
-  onGap, onCategory, onKeyword, keywordChoices = [], mutedKeywords, onToggleMuteKeyword, keywordMuteFeedback }: DetailProps) {
+  onGap, onCategory, onKeyword, keywordChoices = [], mutedKeywords, onToggleMuteKeyword, keywordMuteFeedback,
+  savedBriefs, onSaveBrief }: DetailProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
@@ -196,7 +197,7 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
           <div><GapBadge type={topic.gapType} /><span>缺口分 {topic.gapScore}/100</span></div>
           <p>{topic.gapReason}</p>
         </section>}
-        <AiBriefPanel topic={topic} note={note} onNote={onNote}>
+        <AiBriefPanel topic={topic} note={note} onNote={onNote} savedBriefs={savedBriefs} onSaveBrief={onSaveBrief}>
           {outline.length > 0 && <ol>{outline.map(step => <li key={step}>{step}</li>)}</ol>}
         </AiBriefPanel>
         <section className="idea-discussions">

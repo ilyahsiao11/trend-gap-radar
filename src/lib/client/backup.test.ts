@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AiBrief } from "../ai-content";
 import { exportBackup, parseBackup, restoreBackup } from "./backup";
-import { changeEntry, libraryPrefix, readLibrary, writeEntry, type LibraryEntry } from "./library";
+import { changeEntry, libraryPrefix, readLibrary, saveLibraryBrief, writeEntry, type LibraryEntry } from "./library";
 import { readWatchwords, watchwordKey, writeWatchwords } from "./watchwords";
 import type { TopicCluster } from "../types";
 import type { ArchivedTopic } from "./model";
@@ -30,6 +31,12 @@ const live: TopicCluster = {
 };
 const entry: LibraryEntry = { topic: archived, savedAt: t0, status: "drafting", note: "提纲\n<笔记>" };
 const second: LibraryEntry = { topic: live, savedAt: t1, status: "planned", note: "" };
+const brief: AiBrief = {
+  titles: ["重新审视批处理", "读懂后台任务失效路径", "先核对失败重试"],
+  angle: "先核对真实监控数据，再比较两种任务队列。",
+  outline: ["描述运行环境", "核对峰值场景", "对照失败率", "列出替代方案"],
+  factChecks: ["核对旧版默认值", "查证来源链接"],
+};
 const file = (topics: unknown[], words: unknown[]) => JSON.stringify({ version: 1, savedTopics: topics, watchwords: words });
 let storage: MemoryStorage;
 beforeEach(() => { storage = new MemoryStorage(); });
@@ -97,9 +104,51 @@ describe("backup validation", () => {
     const saved = { ...entry, topic: { ...archived, url: "http://example.org/guide" }, note: "对比 data: 与 javascript:" };
     expect(restoreBackup(file([saved], []), storage).savedTopics).toEqual([saved]);
   });
+
+  it("round-trips two archive styles alongside a version 1 topic with no AI brief", () => {
+    const withFirst = saveLibraryBrief(entry, archived, "wechat", brief, new Date(t1));
+    const variant = { ...brief, angle: "开场用失败重试的反例。\n再问读者选择。" };
+    const withBoth = saveLibraryBrief(withFirst, archived, "xiaohongshu", variant, new Date(t2));
+    const exported = exportBackup([withBoth, second], ["NAS"], "2026-11-27");
+    expect(parseBackup(exported.json).savedTopics).toEqual([withBoth, second]);
+    expect(restoreBackup(exported.json, storage)).toMatchObject({ topicCount: 2, wordCount: 1 });
+    expect(readLibrary(storage)).toEqual([second, withBoth]);
+  });
+
+  it.each([
+    "not a map", [], null, { unknown: { brief, savedAt: t1 } },
+    { video: { brief, savedAt: "2026-02-30T08:00:00.000Z" } },
+    { video: { brief, savedAt: "2026-11-27T24:00:00Z" } },
+    { video: { brief: { ...brief, angle: "空白".padStart(510) }, savedAt: t1 } },
+    { video: { brief: { ...brief, outline: ["缺信息"] }, savedAt: t1 } },
+  ])("rejects malformed archived style data before writing anything (%j)", savedBriefs => {
+    writeEntry(storage, entry.topic.id, entry);
+    const write = vi.spyOn(storage, "setItem");
+    expect(() => restoreBackup(file([second, { ...entry, savedBriefs }], []), storage)).toThrow(/第 2 条选题的 AI 拆解无效/u);
+    expect(write).not.toHaveBeenCalled();
+  });
 });
 
 describe("backup merge", () => {
+  it("merges archives independently of note revisions, keeps the local tie, and imports idempotently", () => {
+    const localVideo = { brief, savedAt: t2 };
+    const local = { ...entry, updatedAt: t2, savedBriefs: { wechat: { brief, savedAt: t0 }, video: localVideo } };
+    const incomingWechat = { brief: { ...brief, angle: "最新公众号切入角度" }, savedAt: t1 };
+    const incomingJike = { brief: { ...brief, angle: "只从一个具体问题切入" }, savedAt: t1 };
+    const incoming = { ...entry, updatedAt: t1, note: "较早备注", savedBriefs: {
+      wechat: incomingWechat, video: { brief: { ...brief, angle: "相同时点内容" }, savedAt: t2 }, jike: incomingJike,
+    } };
+    writeEntry(storage, entry.topic.id, local);
+    const json = file([incoming], []);
+    const result = restoreBackup(json, storage);
+    expect(result).toMatchObject({ topicCount: 1, savedTopics: [{ ...local,
+      savedBriefs: { wechat: incomingWechat, jike: incomingJike, video: localVideo } }] });
+    expect(readLibrary(storage)).toEqual(result.savedTopics);
+    const write = vi.spyOn(storage, "setItem");
+    expect(restoreBackup(json, storage).topicCount).toBe(0);
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it("prefers the newest edit, keeps populated notes, and counts changes once per topic", () => {
     writeEntry(storage, entry.topic.id, { ...entry, updatedAt: t1 });
     const newer = { ...entry, updatedAt: t2, status: "published", note: " " };

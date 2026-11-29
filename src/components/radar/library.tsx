@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from "react";
 import { ArrowDownWideNarrow, Bookmark, Check, ChevronDown, CircleAlert, Copy, Download, FileDown, PencilLine, Search, Trash2, Upload } from "lucide-react";
+import type { AiBriefStyle } from "@/lib/ai-brief-style";
+import type { AiBrief } from "@/lib/ai-content";
 import { exportBackup, restoreBackup } from "@/lib/client/backup";
 import { copyText } from "@/lib/client/clipboard";
 import { downloadMarkdown, downloadTextFile } from "@/lib/client/download";
@@ -9,7 +11,7 @@ import { highlightTerms, splitHighlights, type HighlightTerms } from "@/lib/clie
 import { clearPublishedEntries } from "@/lib/client/library-cleanup";
 import { filterLibrary, libraryEntriesFrom, libraryReadingSequence, librarySourceOptions, nextLibraryFilter, type LibraryFilter } from "@/lib/client/library-search";
 import { changeEntry, libraryMarkdown, libraryOverview, libraryPrefix, libraryStatusCounts, parseEntry,
-  readLibrary, sortLibrary, statusLabels, writeEntry, writingStatuses, type LibraryEntry, type LibrarySort,
+  readLibrary, removeLibraryBrief, saveLibraryBrief, sortLibrary, statusLabels, writeEntry, writingStatuses, type LibraryEntry, type LibrarySort,
   type WritingStatus } from "@/lib/client/library";
 import { gapLabels, type IdeaTopic } from "@/lib/client/model";
 import { useBilingualTranslations, useCachedTranslationLookup } from "@/lib/client/translations";
@@ -18,6 +20,7 @@ import type { GapType, SourceId } from "@/lib/types";
 import { BilingualText } from "./bilingual-text";
 import { CopyTopic } from "./copy-topic";
 import { GapBadge, HighlightedText, Score, TopicSources } from "./feed";
+import { SavedAiBriefs } from "./saved-ai-briefs";
 import { useNearbyTopics } from "./use-nearby-topics";
 import "./library.css";
 
@@ -56,27 +59,30 @@ export function useLibrary() {
     return () => window.removeEventListener("storage", sync);
   }, [update]);
 
-  const edit = useCallback((topic: IdeaTopic, change?: string | { status: WritingStatus }) => {
-    let previous = latest.current.find(entry => entry.topic.id === topic.id);
+  const edit = useCallback((id: string, change: (previous: LibraryEntry | undefined) => LibraryEntry | null, allowSessionOnly = true) => {
+    let previous = latest.current.find(entry => entry.topic.id === id);
     try {
       // Another tab may have saved a status or note before its storage event arrives.
-      if (!unsaved.current.has(topic.id)) {
-        previous = parseEntry(window.localStorage.getItem(libraryPrefix + topic.id), topic.id) ?? undefined;
+      if (!unsaved.current.has(id)) {
+        previous = parseEntry(window.localStorage.getItem(libraryPrefix + id), id) ?? undefined;
       }
     } catch {
       // The in-memory record still supports edits when browser storage is blocked.
     }
-    const next = changeEntry(previous, topic, change);
-    update(replaceEntry(latest.current, topic.id, next));
+    const next = change(previous);
+    let persisted = true;
     try {
-      writeEntry(window.localStorage, topic.id, next);
-      unsaved.current.delete(topic.id);
+      writeEntry(window.localStorage, id, next);
+      unsaved.current.delete(id);
       if (!unsaved.current.size) setError("");
     } catch {
-      unsaved.current.add(topic.id);
+      if (!allowSessionOnly) return { entry: previous ?? null, persisted: false };
+      persisted = false;
+      unsaved.current.add(id);
       setError("本次更改仅保存在当前页面。浏览器存储不可用，可导出简报留存。");
     }
-    return next;
+    update(replaceEntry(latest.current, id, next));
+    return { entry: next, persisted };
   }, [update]);
   const restore = useCallback((raw: string, words?: string[]) => {
     let storage: Storage;
@@ -103,9 +109,20 @@ export function useLibrary() {
     if (!unsaved.current.size && !result.failedCount) setError("");
     return { removedCount: result.removedIds.length, failedCount: result.failedCount };
   }, [update]);
-  return { entries, restore, clearPublished, toggle: (topic: IdeaTopic) => edit(topic),
-    setNote: (topic: IdeaTopic, note: string) => edit(topic, note),
-    setStatus: (topic: IdeaTopic, status: WritingStatus) => edit(topic, { status }), error };
+  return { entries, restore, clearPublished,
+    toggle: (topic: IdeaTopic) => edit(topic.id, previous => changeEntry(previous, topic)).entry,
+    setNote: (topic: IdeaTopic, note: string) => edit(topic.id, previous => changeEntry(previous, topic, note)).entry,
+    setStatus: (topic: IdeaTopic, status: WritingStatus) => edit(topic.id, previous => changeEntry(previous, topic, { status })).entry,
+    saveBrief(topic: IdeaTopic, style: AiBriefStyle, brief: AiBrief) {
+      let updated = false;
+      const { persisted } = edit(topic.id, previous => {
+        updated = Boolean(previous?.savedBriefs?.[style]);
+        return saveLibraryBrief(previous, topic, style, brief);
+      });
+      return { updated, persisted };
+    },
+    removeBrief: (topic: IdeaTopic, style: AiBriefStyle) => edit(topic.id, previous => removeLibraryBrief(previous, style), false).persisted,
+    error };
 }
 
 interface LibraryProps {
@@ -123,6 +140,7 @@ interface LibraryProps {
   onSave: (topic: IdeaTopic) => void;
   onNote: (topic: IdeaTopic, note: string) => void;
   onStatus: (topic: IdeaTopic, status: WritingStatus) => void;
+  onRemoveBrief?: (topic: IdeaTopic, style: AiBriefStyle) => boolean;
   onBrowseGolden: () => void;
   onReset: () => void;
 }
@@ -187,7 +205,8 @@ function NotePreview({ note, terms }: { note: string; terms: HighlightTerms }) {
   </span>;
 }
 
-export function Library({ entries, allEntries, query, gap, onQuery, onGap, searchRef, watchwords, onRestore, onClearPublished, onOpen, onSave, onNote, onStatus, onBrowseGolden, onReset }: LibraryProps) {
+export function Library({ entries, allEntries, query, gap, onQuery, onGap, searchRef, watchwords, onRestore, onClearPublished, onOpen,
+  onSave, onNote, onStatus, onRemoveBrief, onBrowseGolden, onReset }: LibraryProps) {
   const type = gap ?? "all";
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const [source, setSource] = useState<SourceId | null>(null);
@@ -288,7 +307,7 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
       <div className="idea-toolbar-group idea-filters">
         <div className="idea-search-sort">
           <label className="search-field idea-search"><Search size={15} aria-hidden="true" />
-            <input ref={searchRef} type="search" aria-label="搜索选题库" placeholder="搜索标题、切入理由或备注"
+            <input ref={searchRef} type="search" aria-label="搜索选题库" placeholder="搜索标题、切入理由、备注或拆解"
               aria-keyshortcuts="/" value={query} onChange={event => onQuery(event.target.value)} />
             <kbd aria-hidden="true">/</kbd>
           </label>
@@ -367,7 +386,7 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
         const matchedSummary = translation?.summaryZh && splitHighlights(translation.summaryZh, highlights).some(part => part.matched)
           ? topicTranslationItem(topic).summary : undefined;
         return <article className="idea-record" key={topic.id} data-topic-id={topic.id} onClick={event => {
-          if (event.target instanceof Element && !event.target.closest("button, a, label, textarea, select")
+          if (event.target instanceof Element && !event.target.closest("button, a, label, textarea, select, details")
             && !window.getSelection()?.toString()) openEntry(topic);
         }}>
           <div className="idea-record-meta">
@@ -409,6 +428,8 @@ export function Library({ entries, allEntries, query, gap, onQuery, onGap, searc
               {note && highlights.literals.size > 0 && topic.id !== editor?.id && <NotePreview note={note} terms={highlights} />}
             </span>
           </label>
+          {entry.savedBriefs && <SavedAiBriefs briefs={entry.savedBriefs} highlight={highlight}
+            onRemove={onRemoveBrief && (style => onRemoveBrief(topic, style))} />}
         </article>;
       })}
     </div> : <div className="idea-empty">

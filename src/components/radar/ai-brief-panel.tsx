@@ -1,22 +1,29 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Copy, Plus, Sparkles } from "lucide-react";
+import { Bookmark, Copy, Plus, Sparkles } from "lucide-react";
 import { aiBriefStyleLabels, aiBriefStyles, defaultAiBriefStyle, type AiBriefStyle } from "@/lib/ai-brief-style";
 import { topicBriefInput, type AiBrief, type AiContentProvider } from "@/lib/ai-content";
 import { addAiBriefToNote, aiBriefMarkdown, aiBriefQuery, hasAiBriefInNote, readAiBriefStyle, writeAiBriefStyle } from "@/lib/client/ai-writing";
 import { copyText } from "@/lib/client/clipboard";
+import type { LibraryEntry } from "@/lib/client/library";
 import type { IdeaTopic } from "@/lib/client/model";
+import { AiBriefContent } from "./ai-brief-content";
 import { aiProviderLabels, readAiBrief, useAiWriting } from "./use-ai-writing";
 import "./ai-writing.css";
 
-type BriefProps = {
+export type AiBriefArchiveProps = {
+  savedBriefs?: LibraryEntry["savedBriefs"];
+  onSaveBrief?: (topic: IdeaTopic, style: AiBriefStyle, brief: AiBrief) => { updated: boolean; persisted: boolean };
+};
+
+type BriefProps = AiBriefArchiveProps & {
   topic: IdeaTopic;
   note: string;
   onNote: (topic: IdeaTopic, note: string) => void;
 };
 
-export function AiBriefCard({ brief, provider, style = defaultAiBriefStyle, topic, note, onNote }: BriefProps & {
+export function AiBriefCard({ brief, provider, style = defaultAiBriefStyle, topic, note, onNote, savedBriefs, onSaveBrief }: BriefProps & {
   brief: AiBrief; provider: Exclude<AiContentProvider, "none">; style?: AiBriefStyle;
 }) {
   const [feedback, setFeedback] = useState("");
@@ -35,12 +42,7 @@ export function AiBriefCard({ brief, provider, style = defaultAiBriefStyle, topi
       <h4>{`AI 深度拆解（${aiBriefStyleLabels[style]}）`}</h4>
       <span className="ai-writing-source">{aiProviderLabels[provider]}</span>
     </header>
-    <div className="ai-brief-content">
-      <section><h5>标题备选</h5><ul>{brief.titles.map((line, index) => <li key={index}>{line}</li>)}</ul></section>
-      <section><h5>差异化切入角度</h5><p>{brief.angle}</p></section>
-      <section><h5>写作大纲</h5><ol>{brief.outline.map((line, index) => <li key={index}>{line}</li>)}</ol></section>
-      <section><h5>事实核查清单</h5><ul>{brief.factChecks.map((line, index) => <li key={index}>{line}</li>)}</ul></section>
-    </div>
+    <AiBriefContent brief={brief} />
     <footer className="ai-writing-actions">
       <button type="button" className="ai-writing-button" onClick={() => void copy()}>
         <Copy size={14} aria-hidden="true" />复制 Markdown
@@ -50,12 +52,19 @@ export function AiBriefCard({ brief, provider, style = defaultAiBriefStyle, topi
       }}>
         <Plus size={14} aria-hidden="true" />{added ? "已写入备注" : "追加到灵感备注"}
       </button>
+      {onSaveBrief && <button type="button" className="ai-writing-button ai-brief-save" onClick={() => {
+        const { updated, persisted } = onSaveBrief(topic, style, brief);
+        const result = updated ? "已更新选题库拆解" : "已存入选题库";
+        setFeedback(persisted ? result : `${result}，仅在当前页面保留。可导出备份留存。`);
+      }}>
+        <Bookmark size={14} aria-hidden="true" />{savedBriefs?.[style] ? "更新选题库拆解" : "存入选题库"}
+      </button>}
       {feedback && <p role="status" className="ai-writing-status">{feedback}</p>}
     </footer>
   </div>;
 }
 
-export function AiBriefPanel({ topic, note, onNote, children }: BriefProps & { children?: ReactNode }) {
+export function AiBriefPanel({ topic, note, onNote, savedBriefs, onSaveBrief, children }: BriefProps & { children?: ReactNode }) {
   const [selectedStyle, setSelectedStyle] = useState<AiBriefStyle | null>(null);
   useEffect(() => { setSelectedStyle(readAiBriefStyle()); }, []);
   const style = selectedStyle ?? defaultAiBriefStyle;
@@ -77,7 +86,8 @@ export function AiBriefPanel({ topic, note, onNote, children }: BriefProps & { c
       onClick={() => void generate({ ...topicBriefInput(topic), style })}>
       <Sparkles size={14} aria-hidden="true" />{checking ? "正在查询缓存…" : pending ? "正在拆解…" : generateLabel}
     </button>}
-    {state.phase === "ready" && <AiBriefCard key={style} brief={state.result.value} provider={state.result.provider} {...{ style, topic, note, onNote }} />}
+    {state.phase === "ready" && <AiBriefCard key={style} brief={state.result.value} provider={state.result.provider}
+      {...{ style, topic, note, onNote, savedBriefs, onSaveBrief }} />}
     {state.phase === "unavailable" && <p role="status" className="ai-writing-status">
       {children ? "未配置或模型暂不可用，已保留下方基础大纲。" : "未配置或模型暂不可用，你仍可查看原帖和关联讨论。"}
     </p>}
