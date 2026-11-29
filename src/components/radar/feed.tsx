@@ -55,8 +55,21 @@ export function GapBadge({ type }: { type: GapType }) {
   </span>;
 }
 
-export function ResonanceBadge({ entity }: { entity: string }) {
-  return <span className="feed-rank-resonance" title={`跨平台共振 · ${entity}`}>共振</span>;
+type Resonance = NonNullable<TopicCluster["resonance"]>;
+
+export function ResonanceBadge({ resonance }: { resonance: Resonance }) {
+  const { entity, kind, semanticReason } = resonance;
+  const semantic = kind === "semantic";
+  const label = semantic ? "语义共振" : "共振";
+  const title = semantic
+    ? [label, entity, semanticReason].filter(Boolean).join(" · ")
+    : `跨平台共振 · ${entity}`;
+  return <span className="feed-rank-resonance" data-kind={kind} title={title}>{label}</span>;
+}
+
+export function SemanticResonanceNote({ resonance }: { resonance?: Resonance }) {
+  if (resonance?.kind !== "semantic" || !resonance.semanticReason) return null;
+  return <p className="semantic-resonance-note"><strong>语义共振</strong>{` · ${resonance.semanticReason}`}</p>;
 }
 
 function NewBadge() {
@@ -126,13 +139,17 @@ export function SourceTimestamp({ item }: { item: SourceItem }) {
 }
 
 function RelatedDiscussion({ topic }: { topic: TopicCluster }) {
+  const { resonance } = topic;
+  const semantic = resonance?.kind === "semantic";
   const others = topic.sourceIds.filter(id => id !== topic.primaryItem.source);
   return <details className="feed-related">
     <summary>
       <span>{others.length ? `另外 ${others.length} 个社区也在讨论` : `同社区还有 ${topic.relatedItems.length} 条讨论`}
-        {topic.resonance && <> {topic.resonance.entity}</>}</span>
+        {!semantic && resonance && <> {resonance.entity}</>}</span>
+      {semantic && <ResonanceBadge resonance={resonance} />}
       <ChevronDown size={13} aria-hidden="true" />
     </summary>
+    <SemanticResonanceNote resonance={resonance} />
     <ul>{topic.relatedItems.map(item => <li key={`${item.source}-${item.id}`}>
       <span>{sources[item.source].name}</span>
       <DiscussionLink url={discussionUrl(item)} iconSize={11}>{discussionLabel(item)}</DiscussionLink>
@@ -335,7 +352,7 @@ export function Ranking({ topics, deltas, savedStatuses, highlights, onOpen, cur
             </span>}
             {(topic.gapType || topic.resonance) && <span className="feed-rank-badges">
               {topic.gapType && <GapBadge type={topic.gapType} />}
-              {topic.resonance && <ResonanceBadge entity={topic.resonance.entity} />}
+              {topic.resonance && <ResonanceBadge resonance={topic.resonance} />}
             </span>}
           </span>
           <span role="cell" className="feed-rank-sources"><SourceDots ids={topic.sourceIds} />{topic.sourceIds.length} 个平台</span>

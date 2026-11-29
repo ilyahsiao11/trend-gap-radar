@@ -79,6 +79,20 @@ describe("digest source names and entity resonance", () => {
     }
   });
 
+  it("shows the archived semantic reason on both cards and removes it when only one platform is selected", () => {
+    const reason = "两边都演示 Codex 同一个工作流的步骤与结果。";
+    const entry = digestTopic({ ...cluster, resonance: { ...resonance, kind: "semantic", semanticReason: reason } }, now);
+    const cards = renderCards(entry);
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card).toContain(`class="semantic-resonance-note"><strong>语义共振</strong> · ${reason}`);
+      expect(card).toContain('data-kind="semantic"');
+    }
+    const singlePlatformCards = renderCards(entry, ["devto"]);
+    expect(singlePlatformCards.length).toBeGreaterThan(0);
+    for (const card of singlePlatformCards) expect(card).not.toContain("语义共振");
+  });
+
   it("labels a multi-source repost without an entity badge", () => {
     for (const card of renderCards(digestTopic(cluster, now))) {
       expect(card).toContain("<span>稀土掘金 等 2 个平台</span>");

@@ -15,7 +15,7 @@ const version = 5;
 const maxCharacters = 750_000;
 type SnapshotStorage = Pick<Storage, "getItem" | "setItem">;
 export type ClientRadarSnapshot = Pick<RadarSnapshot, "topics" | "sourceHealth" | "surgingKeywords"
-  | "fetchedAt" | "checkedAt" | "dataMode" | "itemCount" | "dailyDigest" | "dailyDigests">;
+  | "fetchedAt" | "checkedAt" | "dataMode" | "itemCount" | "dailyDigest" | "dailyDigests" | "semanticPending">;
 type SnapshotCore = Omit<ClientRadarSnapshot, "dailyDigest" | "dailyDigests">;
 type CompactDay = Pick<DailyDigest, "date" | "topTrend" | "topGaps">;
 
@@ -32,6 +32,7 @@ function validHealth(value: unknown): value is SourceHealth {
 
 function validCore(value: Record<string, unknown>): value is Record<string, unknown> & SnapshotCore {
   return timestamp(value.fetchedAt) && timestamp(value.checkedAt) && Number.isSafeInteger(value.itemCount)
+    && (value.semanticPending === undefined || value.semanticPending === true)
     && typeof value.dataMode === "string" && ["live", "partial", "stale", "offline"].includes(value.dataMode)
     && Array.isArray(value.topics) && value.topics.every(validCluster)
     && Array.isArray(value.sourceHealth) && value.sourceHealth.every(validHealth)
@@ -62,8 +63,9 @@ export function parseRadarResponse(value: unknown): ClientRadarSnapshot | null {
   if (!record(value) || !validCore(value) || !fullDay(value.dailyDigest)
     || !Array.isArray(value.dailyDigests) || !value.dailyDigests.every(fullDay)) return null;
   // Pick only client-facing data, including every topic used by source and watchword filters.
-  const { topics, sourceHealth, fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests } = value;
-  return { topics, sourceHealth, surgingKeywords: snapshotKeywords(value), fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests };
+  const { topics, sourceHealth, fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests, semanticPending } = value;
+  return { topics, sourceHealth, surgingKeywords: snapshotKeywords(value), fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests,
+    ...(semanticPending ? { semanticPending } : {}) };
 }
 
 function cacheable(data: SnapshotCore) {
@@ -94,7 +96,7 @@ export function writeRadarSnapshot(data: ClientRadarSnapshot, storage?: Snapshot
     const target = storage ?? window.localStorage;
     const existing = readRadarSnapshot(target);
     if (existing && Date.parse(existing.fetchedAt) > Date.parse(data.fetchedAt)) return false;
-    const { dailyDigest, dailyDigests, ...core } = data;
+    const { dailyDigest, dailyDigests, semanticPending: _, ...core } = data;
     const days = [dailyDigest, ...dailyDigests.filter(day => day.date !== dailyDigest.date)]
       .map(({ date, topTrend, topGaps }) => ({ date, topTrend, topGaps }));
     // The archive already contains the current report; store each day only once.

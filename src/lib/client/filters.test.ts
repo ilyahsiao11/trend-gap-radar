@@ -48,6 +48,17 @@ describe("source and feed filters", () => {
     expect(visibleKeywords([shared])).toContainEqual(expect.objectContaining({ term: "postgres", frequency: 2 }));
     expect(visibleKeywords(projectTopics([shared], ["v2ex"], now))).toEqual([]);
   });
+
+  it("keeps semantic evidence through source projection only while distinct platforms remain visible", () => {
+    const extra = item("lobsters", "PostgreSQL WAL replication options");
+    const resonance = { kind: "semantic" as const, entity: "PostgreSQL WAL 配置",
+      semanticReason: "这些讨论都说明如何在 PostgreSQL 中配置 WAL 复制。",
+      sourceGroups: [["hackernews" as const], ["v2ex" as const], ["lobsters" as const]] };
+    const topic = { ...summarizeTopic(shared.id, [primary, related, extra], now), resonance };
+    const [twoSources] = projectTopics([topic], ["hackernews", "v2ex"], now);
+    expect(twoSources.resonance).toEqual({ ...resonance, sourceGroups: [["hackernews"], ["v2ex"]] });
+    expect(projectTopics([topic], ["v2ex"], now)[0].resonance).toBeUndefined();
+  });
 });
 
 describe("featured and ranking text search", () => {

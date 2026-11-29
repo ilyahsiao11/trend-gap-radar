@@ -67,6 +67,11 @@
 }
 .writing-status-badge[data-status="drafting"] { color: var(--text); }
 .writing-status-badge[data-status="published"] { color: color-mix(in srgb, var(--ok) 65%, var(--text)); }
+.feed-rank-resonance[data-kind="semantic"] { flex: none; background: var(--soft); color: var(--text); }
+.semantic-resonance-note {
+  margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere;
+}
+.semantic-resonance-note strong { color: var(--text); font-weight: 600; white-space: nowrap; }
 .feed-primary-source { gap: 5px; color: var(--text); font-weight: 600; }
 .feed-primary-source i { height: 7px; width: 7px; border-radius: 2px; flex: none; }
 .feed-meta-sep { color: var(--muted); }
@@ -116,7 +121,10 @@
 .feed-related { margin-top: 9px; }
 .feed-related summary { gap: 4px; font-size: 12px; cursor: pointer; color: var(--muted); list-style: none; }
 .feed-related summary::-webkit-details-marker { display: none; }
+.feed-related summary > span:first-child { overflow-wrap: anywhere; }
+.feed-related summary svg { flex: none; }
 .feed-related[open] summary svg { transform: rotate(180deg); }
+.feed-related .semantic-resonance-note { margin-top: 6px; padding-inline-start: 11px; border-inline-start: 1px solid var(--line); }
 .feed-related ul { display: grid; gap: 6px; margin: 6px 0; padding: 4px 0 3px 11px; border-left: 1px solid var(--line); }
 .feed-related li { display: flex; gap: 6px; align-items: baseline; color: var(--muted); font-size: 12px; }
 .feed-related li > span { font-weight: 600; white-space: nowrap; }

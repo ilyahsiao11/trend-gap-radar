@@ -30,6 +30,20 @@ function storage() {
 }
 
 describe("local SWR snapshot", () => {
+  it("round-trips semantic evidence without persisting the instance's pending flag", () => {
+    const merged = { ...topic, resonance: { kind: "semantic" as const, entity: "Postgres 备份",
+      semanticReason: "两帖都在讨论同一备份流程。", sourceGroups: [["devto" as const], ["v2ex" as const]] } };
+    const target = storage();
+    const incoming = { ...snapshot, topics: [merged], semanticPending: true as const };
+    expect(parseRadarResponse(incoming)?.semanticPending).toBe(true);
+    expect(writeRadarSnapshot(incoming, target)).toBe(true);
+    expect(readRadarSnapshot(target)).toMatchObject({ topics: [merged] });
+    expect(readRadarSnapshot(target)?.semanticPending).toBeUndefined();
+    for (const semanticReason of [null, { text: "对象" }, "  ", "字".repeat(241)]) {
+      expect(parseRadarResponse({ ...incoming, topics: [{ ...merged, resonance: { ...merged.resonance, semanticReason } }] })).toBeNull();
+    }
+  });
+
   it("updates a stored Product Hunt topic's domain without discarding its scores or daily archive", () => {
     const tool: SourceItem = {
       ...source, id: "producthunt:servnook", source: "producthunt", title: "ServNook", tags: [],

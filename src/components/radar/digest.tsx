@@ -10,12 +10,12 @@ import { projectDigest } from "@/lib/client/filters";
 import { sources } from "@/config/sources";
 import { gapTypes } from "@/lib/client/gap-distribution";
 import { statusLabels, type LibraryEntry } from "@/lib/client/library";
-import { gapLabels, type IdeaTopic } from "@/lib/client/model";
+import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { useBilingualTranslations } from "@/lib/client/translations";
 import { needsZhTranslation, topicTranslationItem, type Translation } from "@/lib/translation-shared";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import { BilingualText } from "./bilingual-text";
-import { GapBadge, ResonanceBadge, Score, TopicSources } from "./feed";
+import { GapBadge, ResonanceBadge, Score, SemanticResonanceNote, TopicSources } from "./feed";
 import { CopyTopic } from "./copy-topic";
 import { GapDistribution } from "./charts/distribution";
 import { RssSubscription } from "./rss-subscription";
@@ -44,7 +44,7 @@ function DigestCard({ entry, topic, lead = false, saved, onOpen, onSave, summary
   summary?: string; translation?: Translation;
   onOpen: (topic: IdeaTopic) => void;
 } & Pick<DigestProps, "onSave">) {
-  const resonance = entry.snapshot?.topic.resonance;
+  const resonance = isArchived(topic) ? undefined : topic.resonance;
   const status = saved?.status;
   const SaveIcon = status ? BookmarkCheck : Bookmark;
   const saveLabel = status ? statusLabels[status] : "收藏";
@@ -60,12 +60,13 @@ function DigestCard({ entry, topic, lead = false, saved, onOpen, onSave, summary
       </span>}
       {!lead && <span className="digest-pitch">{entry.gapReason}</span>}
     </button>
+    <SemanticResonanceNote resonance={resonance} />
     <footer className="digest-entry-footer">
       <span className={lead ? "digest-lead-meta" : "digest-entry-meta"}>
         <span className="digest-sources">
           <TopicSources topic={topic} />
         </span>
-        {resonance && <ResonanceBadge entity={resonance.entity} />}
+        {resonance && <ResonanceBadge resonance={resonance} />}
         <span className="digest-metric">
           {lead ? <>流速 <Score value={entry.velocityScore} /></> : <>缺口分 <b>{entry.gapScore}</b></>}
         </span>

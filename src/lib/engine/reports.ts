@@ -266,11 +266,13 @@ export function buildDigest(clusters: TopicCluster[], now: number): DailyDigest 
   return renderDigest(reportDate.format(now), topics.sort(byVelocity)[0] ?? null, topGaps);
 }
 
-export function mergeDailyDigests(previous: DailyDigest, current: DailyDigest, observations: readonly TopicCluster[] = []): DailyDigest {
+export function mergeDailyDigests(previous: DailyDigest, current: DailyDigest, observations: readonly TopicCluster[] = [],
+  replaced?: ReadonlySet<string>): DailyDigest {
   if (previous.date !== current.date) return current;
   // A refresh can reclassify a topic even when it drops out of every top-three list.
   const observed = new Map(observations.map(topic => [topic.id, topic]));
   function keepPeak(entry: DigestTopic, type?: GapType) {
+    if (replaced?.has(entry.id)) return false;
     const latest = observed.get(entry.id);
     if (!latest) return true;
     if (entry.snapshot?.scoringVersion !== scoringVersion) return false;

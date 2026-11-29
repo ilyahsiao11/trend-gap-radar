@@ -77,6 +77,26 @@ describe("interaction metrics in the drawer", () => {
   });
 });
 
+it("explains semantic resonance alongside the headline and keeps both source discussions", () => {
+  const primary: SourceItem = {
+    id: "claude-main", source: "hackernews", region: "overseas", title: "Claude Code memory leak in long sessions",
+    description: "Memory climbs during long sessions.", url: "https://example.org/claude-main", publishedAt: null,
+    points: 60, comments: 30, tags: [],
+  };
+  const related: SourceItem = { ...primary, id: "claude-cn", source: "v2ex", region: "cn",
+    title: "用 Claude 写代码上下文一长内存暴涨", url: "https://example.org/claude-cn" };
+  const cluster = summarizeTopic("memory", [primary, related], 0);
+  const reason = "两边都报告 Claude Code 在长会话中持续占用更多内存。";
+  const common = { entity: "Claude Code 长会话内存", sourceGroups: [[primary.source], [related.source]] };
+  const html = renderDrawer(undefined, { ...cluster, resonance: { ...common, kind: "semantic", semanticReason: reason } });
+  expect(html).toContain(`<p class="semantic-resonance-note"><strong>语义共振</strong> · ${reason}</p>`);
+  expect(html.indexOf(reason)).toBeLessThan(html.indexOf('class="idea-breakdown"'));
+  expect(html).toContain("关于 Claude Code 长会话内存 的讨论");
+  expect(html).toContain('href="https://example.org/claude-main"');
+  expect(html).toContain('href="https://example.org/claude-cn"');
+  expect(renderDrawer(undefined, { ...cluster, resonance: common })).not.toContain("语义共振");
+});
+
 describe("publication times on cards and in the drawer", () => {
   function renderBylines(source: SourceId, publishedAt: string | null) {
     const story = summarizeTopic("byline", [{

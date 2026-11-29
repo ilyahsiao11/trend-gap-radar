@@ -10,7 +10,7 @@ import { formatMagnitude, interactionCount, topicInteractions } from "@/lib/clie
 import { useBilingualTranslations } from "@/lib/client/translations";
 import { topicTranslationItem } from "@/lib/translation-shared";
 import type { GapType } from "@/lib/types";
-import { categoryLabels, GapBadge, SourceDots, SourceTimestamp, Sparkline } from "./feed";
+import { categoryLabels, GapBadge, SemanticResonanceNote, SourceDots, SourceTimestamp, Sparkline } from "./feed";
 import { BilingualText } from "./bilingual-text";
 import { AiBriefPanel } from "./ai-brief-panel";
 import { CopyTopic } from "./copy-topic";
@@ -125,6 +125,7 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
             {onKeyword && keywordChoices.map(term => <button key={term} onClick={() => onKeyword(term)}>#{term}</button>)}
           </div>}
         {description && <p className="idea-description"><BilingualText original={description} translation={translation?.summaryZh} /></p>}
+        {!archived && <SemanticResonanceNote resonance={topic.resonance} />}
         <section className="idea-breakdown" aria-label="增速拆解">
           <h3>增速拆解</h3>
           <dl className="idea-metrics">

@@ -1184,3 +1184,24 @@
     - Watchlist Radar matches & highlights Chinese watchwords across cached Chinese titles & summaries (`神经网络教材`, `化简和求解方程`), cleanly exiting translation match when `双语对照` is turned off.
     - Single-topic Markdown brief copy (`复制` & `c` shortcut) exports bilingual Chinese + English titles & summaries when `双语对照` is enabled.
 - **Git Commit**: Committing Round 50 and restarting local preview server for user acceptance review (autonomous dispatch paused at Round 50 per user request).
+
+---
+
+## Round 51 (15-Round Content & Semantic Sprint — 1/15): Cross-Platform LLM Semantic Clustering & Resonance
+
+- **Dispatched At**: 2026-11-30 01:07 CST
+- **Queued Message ID**: `01a22846-9386-7863-8243-67a1547915cc`
+- **Baseline Rollout Lines**: 17323
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Build `src/lib/engine/semantic-cluster.ts` powered by OpenAI → DeepSeek failover + persistent `.radar-data/semantic-clusters.json` cache to merge cross-language, non-lexical-overlap same-story topics among Top 60 high-velocity candidates, with strict anti-false-merge guardrails (2+ distinct sources, 2–4 topics, non-generic entity, 10s timeout, zero-error fallback).
+  2. Surface concise semantic resonance explanations (`语义共振`) in feed cards, ranking badges, daily digest, and detail drawer.
+  3. Add comprehensive Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome light/dark/mobile checks.
+
+
+### Round 51 Verification & Visual Review (Sprint 1/15)
+- **Completed At**: 2026-11-30 01:19 CST (Rollout line 17754, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (60/60 files, **1,402/1,402 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round51-qa/desktop-light-feed-expanded.png` and `mobile-dark-detail.png`:
+    - Non-blocking background semantic refinement (OpenAI → DeepSeek, 10s budget, 15m fingerprint cache) cleanly merged zero-lexical-overlap bilingual discussions (`终端里的编程助手一聊久，占用就一路涨到 3.8 GB` + `Claude Code memory leak in long sessions`) with clear `语义共振` explanation in feed cards & detail drawer.
+- **Git Commit**: Committing Round 51 before dispatching Round 52 (2/15).

@@ -42,7 +42,10 @@ export function validTopic(topic: unknown): topic is IdeaTopic {
   const resonance = topic.resonance;
   if (resonance !== undefined && !(record(resonance) && typeof resonance.entity === "string"
     && Array.isArray(resonance.sourceGroups) && resonance.sourceGroups.every(group =>
-      Array.isArray(group) && group.every(isSource)))) return false;
+      Array.isArray(group) && group.every(isSource))
+    && (resonance.kind === "semantic" ? typeof resonance.semanticReason === "string" && Boolean(resonance.semanticReason.trim())
+      && resonance.semanticReason.length <= 240 && resonance.entity.length <= 96 && Boolean(resonance.entity.trim())
+      : resonance.kind === undefined && resonance.semanticReason === undefined))) return false;
   return validItem(topic.primaryItem) && Array.isArray(topic.relatedItems) && topic.relatedItems.every(validItem)
     && Array.isArray(topic.sparkline) && topic.sparkline.every(Number.isFinite)
     && typeof topic.trendStatus === "string" && ["surging", "rising", "steady", "cooling"].includes(topic.trendStatus)

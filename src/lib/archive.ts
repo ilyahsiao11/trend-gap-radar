@@ -27,10 +27,10 @@ export function createDigestArchive(directory: string) {
     }
   }
 
-  return async (current: DailyDigest, record: boolean, observations: readonly TopicCluster[] = []) => {
+  return async (current: DailyDigest, record: boolean, observations: readonly TopicCluster[] = [], replaced?: ReadonlySet<string>) => {
     let archiveStorage: "disk" | "memory" = "disk";
     const previous = await readDay(current.date);
-    const digest = previous && record ? mergeDailyDigests(previous, current, observations) : previous ?? current;
+    const digest = previous && record ? mergeDailyDigests(previous, current, observations, replaced) : previous ?? current;
     if (record) {
       memory.set(digest.date, digest);
       while (memory.size > historyLimit) memory.delete([...memory.keys()].sort()[0]);

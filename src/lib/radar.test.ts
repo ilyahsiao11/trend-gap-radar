@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDigestArchive } from "./archive";
 import { RETRY_TTL_MS } from "./cache";
 import { renderDigest } from "./engine/reports";
+import { summarizeTopic } from "./engine/summary";
 import { clusterTopics } from "./engine/topics";
 import { createRadarService } from "./radar";
-import type { SourceHealth, SourceItem } from "./types";
+import type { SourceHealth, SourceItem, TopicCluster } from "./types";
 
 let directory: string;
 let now: number;
@@ -20,6 +21,15 @@ const ok: SourceHealth = { source: "hackernews", status: "ok", itemCount: 1, lat
 const error: SourceHealth = { source: "reddit", status: "error", itemCount: 0, latencyMs: 5, error: "HTTP 403" };
 const partial = { items: [item], sourceHealth: [ok, error] };
 const outage = { items: [], sourceHealth: [error] };
+const chinese: SourceItem = { ...item, id: "v2ex:comparison", source: "v2ex", region: "cn",
+  title: "如何把本地文档存进数据库，方便备份？", url: "https://www.v2ex.com/t/300", comments: 8 };
+const twoSources = { items: [item, chinese], sourceHealth: [ok, { ...ok, source: "v2ex" as const }] };
+
+function modelResult() {
+  let resolve!: (topics: TopicCluster[]) => void;
+  const promise = new Promise<TopicCluster[]>(done => { resolve = done; });
+  return { promise, resolve };
+}
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "trend-gap-test-"));
@@ -28,6 +38,94 @@ beforeEach(async () => {
 afterEach(async () => { await rm(directory, { recursive: true, force: true }); });
 
 describe("radar service", () => {
+  it("returns rules immediately, then publishes one refined snapshot and drops replaced daily entries", async () => {
+    const pending = modelResult();
+    const refine = vi.fn(() => pending.promise);
+    const fetcher = vi.fn().mockResolvedValue(twoSources);
+    const digestArchive = createDigestArchive(directory);
+    const read = createRadarService(fetcher, digestArchive, () => now, { refine, enabled: () => true });
+    const tasks: (() => Promise<void>)[] = [];
+    const schedule = (task: () => Promise<void>) => { tasks.push(task); };
+    const initial = await read(false, schedule);
+    expect(initial.value.topics).toHaveLength(2);
+    expect(initial.value.semanticPending).toBe(true);
+    expect(refine).not.toHaveBeenCalled();
+    expect((await read(false, schedule)).value).toBe(initial.value);
+    expect(tasks).toHaveLength(1);
+
+    const [primary, secondary] = initial.value.topics;
+    const topic = summarizeTopic(primary.id, [primary.primaryItem, secondary.primaryItem], now, undefined, true);
+    topic.resonance = { entity: "SQLite 文档索引", kind: "semantic", semanticReason: "两帖讨论使用 SQLite 存储和索引本地文档。",
+      sourceGroups: [["hackernews"], ["v2ex"]] };
+    const background = tasks[0]();
+    expect(refine).toHaveBeenCalledOnce();
+    expect(read.peek()?.value).toBe(initial.value);
+    pending.resolve([topic]);
+    await background;
+
+    const enriched = await read(false, schedule);
+    expect(enriched.expiresAt).toBe(initial.expiresAt);
+    expect(enriched.value.fetchedAt).toBe(initial.value.fetchedAt);
+    expect(enriched.value.semanticPending).toBeUndefined();
+    expect(enriched.value.topics).toEqual([topic]);
+    expect(enriched.value.dailyDigest.topTrend?.snapshot?.topic.resonance).toEqual(topic.resonance);
+    expect(Object.values(enriched.value.dailyDigest.topGaps).flat().map(entry => entry.id)).not.toContain(secondary.id);
+    expect((await createDigestArchive(directory)(enriched.value.dailyDigest, false)).dailyDigest).toEqual(enriched.value.dailyDigest);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(tasks).toHaveLength(1);
+  });
+
+  it("does not schedule a model call without configuration and settles failed refinement in place", async () => {
+    const schedule = vi.fn<(task: () => Promise<void>) => void>();
+    const refine = vi.fn<typeof import("./engine/semantic-cluster").refineSemanticClusters>().mockRejectedValue(new Error("Model unavailable"));
+    const archive = createDigestArchive(directory);
+    const disabled = createRadarService(async () => twoSources, archive, () => now, { refine, enabled: () => false });
+    const base = await disabled(false, schedule);
+    expect(base.value.semanticPending).toBeUndefined();
+    expect(schedule).not.toHaveBeenCalled();
+    const enabled = createRadarService(async () => twoSources, archive, () => now, { refine, enabled: () => true });
+    const initial = await enabled(false, schedule);
+    await schedule.mock.calls[0][0]();
+    expect(enabled.peek()?.value).toEqual(base.value);
+    expect(enabled.peek()?.value.topics).toBe(initial.value.topics);
+    await enabled(false, schedule);
+    expect(schedule).toHaveBeenCalledOnce();
+  });
+
+  it("discards completed background work from an older snapshot after a newer refresh", async () => {
+    const pending = modelResult();
+    const fetcher = vi.fn().mockResolvedValueOnce(twoSources).mockResolvedValueOnce(partial);
+    const archive = createDigestArchive(directory);
+    const read = createRadarService(fetcher, archive, () => now, { refine: () => pending.promise, enabled: () => true });
+    const schedule = vi.fn<(task: () => Promise<void>) => void>();
+    const initial = await read(false, schedule);
+    const background = schedule.mock.calls[0][0]();
+    now += 60_000;
+    const newer = await read(true, schedule);
+    pending.resolve(initial.value.topics.slice(0, 1));
+    await background;
+    expect(read.peek()?.value).toBe(newer.value);
+  });
+
+  it("clears the pending flag when its background task overlaps a failed refresh", async () => {
+    const pending = modelResult();
+    let fail!: (error: Error) => void;
+    const fetcher = vi.fn().mockResolvedValueOnce(twoSources)
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+    const read = createRadarService(fetcher, createDigestArchive(directory), () => now,
+      { refine: () => pending.promise, enabled: () => true });
+    const schedule = vi.fn<(task: () => Promise<void>) => void>();
+    const initial = await read(false, schedule);
+    const background = schedule.mock.calls[0][0]();
+    const forced = read(true);
+    pending.resolve(initial.value.topics.slice(0, 1));
+    await background;
+    fail(new Error("Fetch failed"));
+    await expect(forced).rejects.toThrow("Fetch failed");
+    expect((await read()).value).toMatchObject({ topics: initial.value.topics });
+    expect(read.peek()?.value.semanticPending).toBeUndefined();
+  });
+
   it("returns a marked empty cold outage and retries before the 15-minute interval", async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(outage).mockResolvedValueOnce(partial);
     const read = createRadarService(fetcher, createDigestArchive(directory), () => now);

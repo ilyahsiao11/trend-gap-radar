@@ -4,8 +4,10 @@ import { sources } from "../config/sources";
 import { createDigestArchive } from "./archive";
 import { CACHE_TTL_MS, createCache, RETRY_TTL_MS } from "./cache";
 import { buildReports } from "./engine/reports";
+import { refineSemanticClusters, semanticCandidates } from "./engine/semantic-cluster";
 import { clusterTopics } from "./engine/topics";
 import { fetchAllSources } from "./fetchers";
+import { llmHealth } from "./llm";
 import { radarRuntime } from "./radar-runtime";
 import type { SourceHealth, SourceId, SourceItem, TopicCluster } from "./types";
 import type { DailyDigest, HeatmapRow, SurgingKeyword } from "./engine/reports";
@@ -13,11 +15,6 @@ import type { DailyDigest, HeatmapRow, SurgingKeyword } from "./engine/reports";
 const sourceList = Object.values(sources).map(({ id, name, region, color, type, defaultEnabled }) => ({
   id, name, region, color, type, defaultEnabled,
 }));
-
-function analyze(items: SourceItem[], now: number) {
-  const topics = clusterTopics(items, now);
-  return { topics, ...buildReports(topics, now) };
-}
 
 export interface RadarSnapshot {
   topics: TopicCluster[];
@@ -33,19 +30,35 @@ export interface RadarSnapshot {
   sources: typeof sourceList;
   itemCount: number;
   sparklineBasis: "modeled";
+  semanticPending?: true;
 }
 
 const defaultArchiveDir = process.env.VERCEL === "1"
   ? join(tmpdir(), "trend-gap-radar")
   : join(process.cwd(), ".radar-data");
 
+type BackgroundTask = (task: () => Promise<void>) => void;
+
+function modelConfigured() {
+  const { openaiConfigured, deepseekConfigured } = llmHealth();
+  return openaiConfigured || deepseekConfigured;
+}
+
 export function createRadarService(
   fetchSources = fetchAllSources,
   archive = createDigestArchive(process.env.RADAR_ARCHIVE_DIR ?? defaultArchiveDir),
   clock: () => number = Date.now,
+  semantic = { refine: refineSemanticClusters, enabled: modelConfigured },
 ) {
   const lastSuccess = new Map<SourceId, { items: SourceItem[]; cachedAt: string }>();
-  return createCache<RadarSnapshot>(async (previous) => {
+  let archiveQueue = Promise.resolve();
+  function archiveInOrder<T>(write: () => Promise<T>) {
+    const next = archiveQueue.then(write);
+    archiveQueue = next.then(() => {}, () => {});
+    return next;
+  }
+
+  const cache = createCache<RadarSnapshot>(async (previous) => {
     const { items: fresh, sourceHealth: checkedSources } = await fetchSources();
     const now = clock();
     const checkedAt = new Date(now).toISOString();
@@ -69,12 +82,17 @@ export function createRadarService(
     });
     const allFailed = fresh.length === 0;
     if (allFailed && previous && previous.itemCount > 0) {
-      return { ...previous, sourceHealth, checkedAt, dataMode: "stale" };
+      const { semanticPending: _, ...lastSnapshot } = previous;
+      return { ...lastSnapshot, sourceHealth, checkedAt, dataMode: "stale" };
     }
-    const analysis = analyze(items, now);
+    const topics = clusterTopics(items, now);
+    const reports = buildReports(topics, now);
+    const pending = !allFailed && topics.length >= 2 && semantic.enabled()
+      && new Set(semanticCandidates(topics).map(topic => topic.primaryItem.source)).size >= 2;
     return {
-      ...analysis,
-      ...await archive(analysis.dailyDigest, !allFailed, analysis.topics),
+      topics,
+      ...reports,
+      ...await archiveInOrder(() => archive(reports.dailyDigest, !allFailed, topics)),
       dataMode: allFailed ? "offline" : sourceHealth.some((source) => source.status !== "ok") ? "partial" : "live",
       fetchedAt: checkedAt,
       checkedAt,
@@ -82,8 +100,42 @@ export function createRadarService(
       sources: sourceList,
       itemCount: items.length,
       sparklineBasis: "modeled",
+      ...(pending ? { semanticPending: true as const } : {}),
     };
   }, (snapshot) => ["offline", "stale"].includes(snapshot.dataMode) ? RETRY_TTL_MS : CACHE_TTL_MS, clock);
+
+  const scheduled = new WeakSet<RadarSnapshot>();
+  async function refine(snapshot: RadarSnapshot) {
+    const { semanticPending: _, ...base } = snapshot;
+    try {
+      if (!cache.isCurrent(snapshot)) return;
+      const now = Date.parse(snapshot.fetchedAt);
+      const topics = await semantic.refine(snapshot.topics, now);
+      if (topics === snapshot.topics || !cache.isCurrent(snapshot)) return;
+      const retained = new Set(topics);
+      const replaced = new Set(snapshot.topics.filter(topic => !retained.has(topic)).map(topic => topic.id));
+      const reports = buildReports(topics, now);
+      await archiveInOrder(async () => {
+        if (!cache.isCurrent(snapshot)) return;
+        const history = await archive(reports.dailyDigest, true, topics, replaced);
+        if (cache.isCurrent(snapshot)) cache.replace(snapshot, { ...base, ...reports, ...history, topics });
+      });
+    } catch {
+      // The rule-based data remains usable if enrichment or its storage fails.
+    } finally {
+      cache.replace(snapshot, base);
+    }
+  }
+
+  async function read(refresh = false, schedule?: BackgroundTask) {
+    const result = await cache(refresh);
+    if (schedule && result.value.semanticPending && !scheduled.has(result.value)) {
+      scheduled.add(result.value);
+      schedule(() => refine(result.value));
+    }
+    return result;
+  }
+  return Object.assign(read, { peek: cache.peek });
 }
 
 export const getRadar = radarRuntime.trendGapRadar ??= createRadarService();

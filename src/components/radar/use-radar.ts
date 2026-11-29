@@ -63,6 +63,31 @@ export function useRadar() {
       window.removeEventListener("storage", syncPreference);
     };
   }, [load]);
+  const refinement = !view.local && view.data?.semanticPending ? view.data.fetchedAt : null;
+  useEffect(() => {
+    if (!refinement) return;
+    const controller = new AbortController();
+    const url = "/api/radar?" + new URLSearchParams({ semantic: refinement });
+    let timer: ReturnType<typeof setTimeout>;
+    let attempts = 0;
+    async function poll() {
+      try {
+        const response = await fetch(url, { cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(2500)]) });
+        if (response.status === 200) {
+          const data = parseRadarResponse(await response.json());
+          if (!controller.signal.aborted && data?.fetchedAt === refinement && !data.semanticPending) {
+            setView(previous => previous.data?.fetchedAt === refinement && previous.data.semanticPending
+              ? reconcileRadar(previous, data, previous.cache) : previous);
+            return;
+          }
+        }
+      } catch { /* The initial radar data stays visible. */ }
+      if (!controller.signal.aborted && ++attempts < 7) timer = setTimeout(poll, 1800);
+    }
+    timer = setTimeout(poll, 1500);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [refinement]);
   useEffect(() => {
     if (view.data && !view.local) writeRadarSnapshot(view.data);
     // Another tab may have already compared this response. Prefer its newer observation.

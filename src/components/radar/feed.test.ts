@@ -224,6 +224,32 @@ it("labels entity resonance on ranking rows independently of gap type or platfor
   expect(render(crossPost)).not.toContain("共振");
 });
 
+it("places the semantic reason inside the feed disclosure and on the ranking badge", () => {
+  const post: SourceItem = {
+    id: "claude-hn", title: "Claude Code memory leak in long sessions", source: "hackernews", region: "overseas",
+    url: "https://example.org/claude-memory", description: "", publishedAt: null, tags: [], points: 60, comments: 30,
+  };
+  const crossPost = summarizeTopic("claude-memory", [post, {
+    ...post, id: "claude-v2ex", title: "用 Claude 写代码上下文一长内存暴涨", source: "v2ex", region: "cn",
+    url: "https://example.org/claude-long-session",
+  }], 0);
+  const reason = "两边都讨论 Claude Code 长会话的内存增长与 <退出后释放>。";
+  const topic: TopicCluster = { ...crossPost, resonance: {
+    kind: "semantic", entity: "Claude Code 长会话内存", sourceGroups: [["hackernews"], ["v2ex"]], semanticReason: reason,
+  } };
+  const common = { topics: [topic], cursor: null, deltas: new Map(), savedStatuses: new Map(),
+    highlights: highlightTerms("", "", null, []), onOpen: vi.fn() };
+  const feed = renderToStaticMarkup(createElement(Feed, { ...common, onSave: vi.fn() }));
+  const disclosure = feed.match(/<details class="feed-related">([\s\S]*?)<\/details>/u)?.[1];
+  expect(disclosure).toContain('data-kind="semantic"');
+  expect(disclosure).toContain('</summary><p class="semantic-resonance-note"><strong>语义共振</strong> · 两边都讨论');
+  expect(disclosure).toContain("&lt;退出后释放&gt;");
+  expect(disclosure).toContain("用 Claude 写代码上下文一长内存暴涨");
+
+  const ranking = renderToStaticMarkup(createElement(Ranking, { ...common, sort: defaultRankingSort, onSort: vi.fn() }));
+  expect(ranking).toContain('data-kind="semantic" title="语义共振 · Claude Code 长会话内存 · 两边都讨论 Claude Code 长会话的内存增长与 &lt;退出后释放&gt;。">语义共振</span>');
+});
+
 it.each(["feed", "ranking"])("makes the next page's %s title available for focus when the drawer closes", view => {
   const topic = summarizeTopic("example", [{
     id: "post", source: "devto", region: "overseas", publishedAt: null, title: "SQLite indexes",

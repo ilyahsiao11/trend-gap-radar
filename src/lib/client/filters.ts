@@ -94,7 +94,7 @@ function projectTopic(topic: TopicCluster, enabled: Set<SourceId>, now: number) 
   if (topic.resonance) {
     const sourceGroups = topic.resonance.sourceGroups
       .map(group => group.filter(source => enabled.has(source))).filter(group => group.length);
-    if (sourceGroups.length >= 2) visible.resonance = { entity: topic.resonance.entity, sourceGroups };
+    if (sourceGroups.length >= 2) visible.resonance = { ...topic.resonance, sourceGroups };
   }
   return visible;
 }

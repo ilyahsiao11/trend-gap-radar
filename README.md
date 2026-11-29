@@ -61,6 +61,8 @@ DEEPSEEK_MODEL=deepseek-chat
 
 「AI 深度拆解」和「生成今日主编导语」沿用同一组 OpenAI、DeepSeek 配置。页面加载只查询缓存，手动点击才可能调用模型。成功结果按话题或日报日期分别存于 `.radar-data/ai-briefs.json` 和 `.radar-data/ai-digests.json`，也支持 `RADAR_ARCHIVE_DIR`。模型暂不可用时，详情继续提供基础大纲和原帖，日报仍可正常浏览和复制。
 
+配置任一模型后，雷达先返回规则快照，再在后台精校最多 60 条尚未聚合的热点。语义建议须跨信源并指向同一具体产品、事件或议题。单批模型请求总预算为 10 秒，结果按候选指纹缓存 15 分钟，保存在内存和 `.radar-data/semantic-clusters.json`。Vercel 使用实例临时目录。模型缺失、超时或无有效建议时继续使用规则快照。
+
 ### Reddit 官方 OAuth
 
 先向 Reddit 申请应用访问授权。符合资格的应用可使用官方免费配额。将获批应用的两项凭据放在本地 `.env.local`，部署时放在 Vercel 项目环境变量中。User-Agent 可按 Reddit 的要求填写应用名、版本和联系账号。[Reddit 访问政策](https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy) · [Data API 配额与 User-Agent 格式](https://support.reddithelp.com/hc/en-us/articles/16160319875092-Reddit-Data-API-Wiki)

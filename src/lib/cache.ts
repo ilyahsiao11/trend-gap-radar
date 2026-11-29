@@ -27,5 +27,12 @@ export function createCache<T>(
     }).finally(() => { inFlight = undefined; });
     return { ...(await inFlight), status: "miss" as const };
   }
-  return Object.assign(read, { peek: (): Readonly<CacheEntry<T>> | undefined => entry });
+  return Object.assign(read, {
+    peek: (): Readonly<CacheEntry<T>> | undefined => entry,
+    isCurrent(expected: T) { return !inFlight && entry !== undefined && entry.value === expected; },
+    replace(expected: T, value: T) {
+      if (!entry || entry.value !== expected) return;
+      entry = { ...entry, value };
+    },
+  });
 }

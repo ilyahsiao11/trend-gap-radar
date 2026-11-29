@@ -16,7 +16,9 @@ export function aiCachePath(file: string) {
 type Generated<T> = { value: T; provider: LlmProvider };
 type Cached<T> = { value: T; provider: "cache" };
 
-export function createAiArtifactCache<T>(file: string | null, parseEntry: (value: unknown) => T | null) {
+export function createAiArtifactCache<T>(file: string | null, parseEntry: (value: unknown) => T | null,
+  expired?: (value: T) => boolean,
+) {
   const entries = new Map<string, T>();
   const inFlight = new Map<string, Promise<Generated<T> | Cached<T> | null>>();
   let ready: Promise<void> | undefined;
@@ -29,7 +31,7 @@ export function createAiArtifactCache<T>(file: string | null, parseEntry: (value
       if (!record(data) || data.version !== 1 || !record(data.entries)) return;
       for (const [key, raw] of Object.entries(data.entries)) {
         const value = parseEntry(raw);
-        if (value !== null) entries.set(key, value);
+        if (value !== null && !expired?.(value)) entries.set(key, value);
       }
     } catch {
       // A missing, corrupt, or unavailable file leaves the in-memory path usable.
@@ -40,7 +42,12 @@ export function createAiArtifactCache<T>(file: string | null, parseEntry: (value
     ready ??= read();
     await ready;
     const value = entries.get(key);
-    return value === undefined ? null : { value, provider: "cache" };
+    if (value === undefined) return null;
+    if (expired?.(value)) {
+      entries.delete(key);
+      return null;
+    }
+    return { value, provider: "cache" };
   }
 
   function persist(): Promise<void> {
@@ -59,7 +66,7 @@ export function createAiArtifactCache<T>(file: string | null, parseEntry: (value
     return writes;
   }
 
-  async function generate(key: string, produce: () => Promise<Generated<T> | null>) {
+  async function generate(key: string, produce: () => Promise<Generated<T> | Cached<T> | null>) {
     const cached = await get(key);
     if (cached) return cached;
     const pending = inFlight.get(key);
@@ -67,6 +74,7 @@ export function createAiArtifactCache<T>(file: string | null, parseEntry: (value
     if (inFlight.size >= 3) return null;
     const next = Promise.resolve().then(produce).then(async result => {
       if (result) {
+        if (expired) for (const [id, value] of entries) if (expired(value)) entries.delete(id);
         entries.set(key, result.value);
         await persist();
       }
