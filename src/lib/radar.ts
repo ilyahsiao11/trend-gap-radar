@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sources } from "../config/sources";
+import type { AiGenerationLimit } from "./ai-route";
 import { createDigestArchive } from "./archive";
 import { CACHE_TTL_MS, createCache, RETRY_TTL_MS } from "./cache";
 import { buildReports } from "./engine/reports";
@@ -105,12 +106,12 @@ export function createRadarService(
   }, (snapshot) => ["offline", "stale"].includes(snapshot.dataMode) ? RETRY_TTL_MS : CACHE_TTL_MS, clock);
 
   const scheduled = new WeakSet<RadarSnapshot>();
-  async function refine(snapshot: RadarSnapshot) {
+  async function refine(snapshot: RadarSnapshot, limit?: AiGenerationLimit) {
     const { semanticPending: _, ...base } = snapshot;
     try {
       if (!cache.isCurrent(snapshot)) return;
       const now = Date.parse(snapshot.fetchedAt);
-      const topics = await semantic.refine(snapshot.topics, now);
+      const topics = await semantic.refine(snapshot.topics, now, limit);
       if (topics === snapshot.topics || !cache.isCurrent(snapshot)) return;
       const retained = new Set(topics);
       const replaced = new Set(snapshot.topics.filter(topic => !retained.has(topic)).map(topic => topic.id));
@@ -127,11 +128,11 @@ export function createRadarService(
     }
   }
 
-  async function read(refresh = false, schedule?: BackgroundTask) {
+  async function read(refresh = false, schedule?: BackgroundTask, limit?: AiGenerationLimit) {
     const result = await cache(refresh);
     if (schedule && result.value.semanticPending && !scheduled.has(result.value)) {
       scheduled.add(result.value);
-      schedule(() => refine(result.value));
+      schedule(() => refine(result.value, limit));
     }
     return result;
   }

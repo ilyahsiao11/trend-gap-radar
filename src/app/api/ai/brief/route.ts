@@ -1,7 +1,8 @@
 import { aiBrief } from "@/lib/ai-brief";
 import { parseAiBriefStyle } from "@/lib/ai-brief-style";
 import { parseAiBriefRequest, validAiTopicId } from "@/lib/ai-content";
-import { aiResponse, parseAiRequest } from "@/lib/ai-route";
+import { aiGenerationResponse, aiResponse, parseAiRequest } from "@/lib/ai-route";
+import { record } from "@/lib/client/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,6 +16,18 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const parsed = await parseAiRequest(request, parseAiBriefRequest);
-  return parsed instanceof Response ? parsed : aiResponse(await aiBrief.generate(parsed.input, parsed.style));
+  const parsed = await parseAiRequest(request, value => {
+    if (!record(value) || (Object.hasOwn(value, "cacheOnly") && typeof value.cacheOnly !== "boolean")) return null;
+    const { cacheOnly, ...payload } = value;
+    if (cacheOnly && validAiTopicId(payload.id) && Object.keys(payload).every(key => key === "id" || key === "style")) {
+      return { cacheOnly: true as const, id: payload.id, style: parseAiBriefStyle(payload.style) };
+    }
+    const brief = parseAiBriefRequest(payload);
+    if (!brief) return null;
+    return cacheOnly ? { cacheOnly: true as const, id: brief.input.id, style: brief.style }
+      : { cacheOnly: false as const, ...brief };
+  });
+  if (parsed instanceof Response) return parsed;
+  return aiGenerationResponse(() => parsed.cacheOnly ? aiBrief.read(parsed.id, parsed.style)
+    : aiBrief.generate(parsed.input, parsed.style, request));
 }

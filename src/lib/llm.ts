@@ -16,7 +16,7 @@ const providers = [
 
 type Env = Readonly<Record<string, string | undefined>>;
 type Options = { fetcher?: typeof fetch; env?: Env; now?: () => number; timeoutMs?: number };
-type CompletionOptions = { maxTokens?: number; signal?: AbortSignal; timeoutPerProviderMs?: number };
+type CompletionOptions = { maxTokens?: number; signal?: AbortSignal; timeoutPerProviderMs?: number; beforeRequest?: () => void };
 
 function completionUrl(base: string) {
   try {
@@ -43,7 +43,7 @@ export function createLlmClient({ fetcher, env = process.env, now = Date.now, ti
 
   return async function requestJson<T>(
     messages: readonly ChatMessage[], parse: (json: unknown) => T | null,
-    { maxTokens = maxOutputTokens, signal: deadline, timeoutPerProviderMs = timeoutMs }: CompletionOptions = {},
+    { maxTokens = maxOutputTokens, signal: deadline, timeoutPerProviderMs = timeoutMs, beforeRequest }: CompletionOptions = {},
   ) {
     for (const provider of providers) {
       if (deadline?.aborted) return null;
@@ -51,6 +51,7 @@ export function createLlmClient({ fetcher, env = process.env, now = Date.now, ti
       if (!apiKey || (coolingUntil.get(provider.id) ?? 0) > now()) continue;
       const url = completionUrl(env[provider.base]?.trim() || provider.defaultBase);
       if (!url) continue;
+      beforeRequest?.();
 
       try {
         const timeout = AbortSignal.timeout(timeoutPerProviderMs);

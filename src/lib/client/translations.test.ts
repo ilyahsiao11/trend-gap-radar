@@ -67,4 +67,32 @@ describe("browser translations", () => {
     await vi.runAllTimersAsync();
     expect(fetcher).not.toHaveBeenCalled();
   });
+
+  it("preserves cached content and waits for Retry-After without sending queued or new requests", async () => {
+    vi.useFakeTimers();
+    const example = { id: "first", title: "Open a project" };
+    let finish!: (response: Response) => void;
+    const fetcher = vi.fn<typeof fetch>()
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(Response.json({ translations: { first: { titleZh: "打开项目" } } }));
+    const store = createClientTranslationStore(fetcher);
+    const target = storage({ [translationCacheKey]: '[["Known cached text","已经保存"]]' });
+    store.restore(target);
+    store.load([example]);
+    await vi.advanceTimersByTimeAsync(45);
+    store.load([{ id: "queued", title: "Translate another heading" }]);
+    finish(Response.json({ error: "请求过于频繁，请 5 秒后再试。" }, { status: 429, headers: { "Retry-After": "5" } }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...store.getCache()]).toEqual([["Known cached text", "已经保存"]]);
+    expect(translationsFor([example], store.getCache())).toEqual({});
+    store.load([example, { id: "new", title: "A totally different text" }]);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    store.load([example]);
+    await vi.advanceTimersByTimeAsync(45);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({ items: [example] });
+    expect([...store.getCache()]).toEqual([["Known cached text", "已经保存"], ["Open a project", "打开项目"]]);
+  });
 });

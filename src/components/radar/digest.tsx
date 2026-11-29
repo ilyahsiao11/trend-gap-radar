@@ -196,13 +196,17 @@ function DigestDay({ report, filtered, latest, subscription, savedById, onOpen, 
             </div>
           </header>
           <p>{introState.result.value}</p>
-          {introState.refreshFailed && <p role="status" className="ai-writing-status">重新生成暂不可用，当前仍显示上次导语。</p>}
+          {(introState.refreshFailed || introState.rateLimitMessage) && <p role="status" className="ai-writing-status">
+            {introState.rateLimitMessage ?? "重新生成暂不可用，当前仍显示上次导语。"}
+          </p>}
         </section> : <button type="button" className="ai-writing-button ai-digest-generate"
           disabled={introState.phase === "pending"} onClick={() => void introRequest.generate({ date: report.date })}>
           <Sparkles size={14} aria-hidden="true" />
           {introState.phase === "pending" ? "正在生成导语…" : latest ? "生成今日主编导语" : "生成当日主编导语"}
         </button>}
-        {introState.phase === "unavailable" && <p role="status" className="ai-writing-status">未配置或模型暂不可用，仍可浏览并复制原有日报。</p>}
+        {introState.phase === "unavailable" && <p role="status" className="ai-writing-status">
+          {introState.rateLimitMessage ?? "未配置或模型暂不可用，仍可浏览并复制原有日报。"}
+        </p>}
       </div>
       {feedback?.state === "manual" && <label className="digest-manual">
         {feedback.format === "brief" ? "请选择并复制速报" : "请选择并复制日报 Markdown"}

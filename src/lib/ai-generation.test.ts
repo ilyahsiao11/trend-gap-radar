@@ -1,13 +1,14 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAiBriefService } from "./ai-brief";
 import { aiBriefStyleLabels, aiBriefStyles, parseAiBriefStyle } from "./ai-brief-style";
 import { parseAiBrief, parseAiBriefInput, parseAiBriefRequest, parseAiDigestIntro, topicBriefInput, validAiDigestDate } from "./ai-content";
 import { createAiDigestService } from "./ai-digest";
 import { resolveAiBriefInput } from "./ai-radar-data";
 import { createLlmClient } from "./llm";
+import { assertRateLimit, RateLimitError, resetRateLimits } from "./rate-limit";
 import { buildDigest, digestTopic, renderDigest } from "./engine/reports";
 import { summarizeTopic } from "./engine/summary";
 import type { RadarSnapshot } from "./radar";
@@ -363,5 +364,107 @@ describe("AI editorial generation", () => {
     await expect(createAiDigestService({ cacheFile: null, complete, configured: keys, readSnapshot }).generate(date))
       .resolves.toEqual({ intro: null, provider: "none" });
     expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("admission to new AI generation", () => {
+  const first = new Request("https://radar.example/", { headers: { "X-Forwarded-For": "203.0.113.1" } });
+  const second = new Request("https://radar.example/", { headers: { "X-Forwarded-For": "203.0.113.2" } });
+
+  beforeEach(() => {
+    resetRateLimits();
+    vi.stubEnv("TRENDGAP_RATE_LIMIT_BRIEF", "1");
+    vi.stubEnv("TRENDGAP_RATE_LIMIT_DIGEST", "1");
+    vi.stubEnv("TRENDGAP_RATE_LIMIT_WINDOW_SECONDS", "600");
+  });
+
+  afterEach(() => {
+    resetRateLimits();
+    vi.unstubAllEnvs();
+  });
+
+  it("charges only one brief attempt across provider fallback and serves cached content to exhausted IPs", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+      .mockImplementation(async () => completion(brief));
+    const complete = createLlmClient({ fetcher, env: { OPENAI_API_KEY: "mock", DEEPSEEK_API_KEY: "mock" } });
+    const service = createAiBriefService({ cacheFile: null, complete, configured: keys, readSnapshot: async () => snapshot });
+    await expect(service.generate(request, "wechat", first)).resolves.toEqual({ brief, provider: "deepseek" });
+    await expect(service.generate(request, "video", first)).rejects.toBeInstanceOf(RateLimitError);
+    await expect(service.generate(request, "wechat", first)).resolves.toEqual({ brief, provider: "cache" });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await expect(service.generate(request, "video", second)).resolves.toEqual({ brief, provider: "openai" });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("coalesces requests from different IPs and never charges the waiting IP", async () => {
+    let finish!: (value: Response) => void;
+    const fetcher = vi.fn<typeof fetch>().mockImplementationOnce(
+      () => new Promise<Response>(resolve => { finish = resolve; }),
+    ).mockImplementation(async () => completion(brief));
+    const complete = createLlmClient({ fetcher, env: { OPENAI_API_KEY: "mock" } });
+    const service = createAiBriefService({ cacheFile: null, complete, configured: keys, readSnapshot: async () => snapshot });
+    const primary = service.generate(request, "wechat", first);
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+    const follower = service.generate(request, "wechat", second);
+    // Give the second invocation time to join the in-progress request.
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    finish(completion(brief));
+    await expect(Promise.all([primary, follower])).resolves.toEqual([
+      { brief, provider: "openai" }, { brief, provider: "openai" },
+    ]);
+    expect(fetcher).toHaveBeenCalledOnce();
+    await expect(service.generate(request, "video", second)).resolves.toEqual({ brief, provider: "openai" });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries a shared cache miss for an admitted IP after its first owner is rate-limited", async () => {
+    assertRateLimit("brief", first);
+    let finishSnapshot!: (value: RadarSnapshot) => void;
+    const readSnapshot = vi.fn<() => Promise<RadarSnapshot | null>>()
+      .mockImplementationOnce(() => new Promise<RadarSnapshot>(resolve => { finishSnapshot = resolve; }))
+      .mockResolvedValue(snapshot);
+    const fetcher = vi.fn(async () => completion(brief));
+    const complete = createLlmClient({ fetcher, env: { OPENAI_API_KEY: "mock" } });
+    const service = createAiBriefService({ cacheFile: null, complete, configured: keys, readSnapshot });
+    const denied = expect(service.generate(request, "wechat", first)).rejects.toBeInstanceOf(RateLimitError);
+    await vi.waitFor(() => expect(readSnapshot).toHaveBeenCalledOnce());
+    const sameIp = expect(service.generate(request, "wechat", first)).rejects.toBeInstanceOf(RateLimitError);
+    const allowed = service.generate(request, "wechat", second);
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    finishSnapshot(snapshot);
+    await Promise.all([denied, sameIp]);
+    await expect(allowed).resolves.toEqual({ brief, provider: "openai" });
+    expect(readSnapshot).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a readable digest when a forced refresh is limited and keeps quotas separate by endpoint", async () => {
+    const fetcher = vi.fn(async () => completion({ intro }));
+    const complete = createLlmClient({ fetcher, env: { OPENAI_API_KEY: "mock" } });
+    const service = createAiDigestService({ cacheFile: null, complete, configured: keys, readSnapshot: async () => snapshot });
+    assertRateLimit("brief", first);
+    await expect(service.generate(date, false, first)).resolves.toEqual({ intro, provider: "openai" });
+    await expect(service.generate(date, true, first)).rejects.toBeInstanceOf(RateLimitError);
+    await expect(service.generate(date, false, first)).resolves.toEqual({ intro, provider: "cache" });
+    await expect(service.read(date)).resolves.toEqual({ intro, provider: "cache" });
+    expect(fetcher).toHaveBeenCalledOnce();
+    await expect(service.generate(date, true, second)).resolves.toEqual({ intro, provider: "openai" });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves quota intact when no model can be reached or the input is untrusted", async () => {
+    const fetcher = vi.fn(async () => completion(brief));
+    const unusable = createLlmClient({ fetcher, env: { OPENAI_API_KEY: "mock", OPENAI_BASE_URL: "http://internal.example" } });
+    const valid = createLlmClient({ fetcher, env: { OPENAI_API_KEY: "mock" } });
+    const readSnapshot = async () => snapshot;
+    const unavailable = { brief: null, provider: "none" };
+    const service = createAiBriefService({ cacheFile: null, complete: unusable, configured: keys, readSnapshot });
+    await expect(service.generate(request, "wechat", first)).resolves.toEqual(unavailable);
+    const trusted = createAiBriefService({ cacheFile: null, complete: valid, configured: keys, readSnapshot });
+    await expect(trusted.generate({ ...request, id: "missing" }, "wechat", first)).resolves.toEqual(unavailable);
+    expect(fetcher).not.toHaveBeenCalled();
+    await expect(trusted.generate(request, "wechat", first)).resolves.toEqual({ brief, provider: "openai" });
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 });

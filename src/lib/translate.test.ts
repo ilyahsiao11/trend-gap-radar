@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createLlmClient } from "./llm";
+import { RateLimitError } from "./rate-limit";
 import { createTranslationService } from "./translate";
 
 const known = { id: "item", title: "Claude Code and Git worktrees", summary: "Use a worktree to isolate changes in parallel." };
@@ -49,15 +50,17 @@ describe("translation service", () => {
     const fetcher = modelFixture();
     const translate = createTranslationService({ cacheFile: null, fetcher,
       complete: createLlmClient({ fetcher, env: vendorConfig }) });
+    const consume = vi.fn();
     const result = await translate(Array.from({ length: 24 }, (_, n) => ({
       id: String(n), title: "A guide to writing a parser, part " + n,
-    })));
+    })), undefined, consume);
     const batchSizes = fetcher.mock.calls.map(([, options]) => {
       const { messages } = JSON.parse(String(options?.body));
       return JSON.parse(messages[1].content).items.length;
     });
     expect(batchSizes).toEqual([20, 4]);
     expect(Object.keys(result.translations)).toHaveLength(24);
+    expect(consume).toHaveBeenCalledOnce();
   });
 
   it("uses one in-flight request for a normalized segment, then serves it from disk after restart", async () => {
@@ -68,9 +71,11 @@ describe("translation service", () => {
       const complete = createLlmClient({ fetcher, env: vendorConfig });
       const translate = createTranslationService({ cacheFile, fetcher, complete });
       const permission = vi.fn(() => () => true);
+      const consume = vi.fn();
+      const joinerConsume = vi.fn();
       const [left, right] = await Promise.all([
-        translate([known], permission),
-        translate([{ id: "different", title: "　Ｃｌａｕｄｅ　Code and Git worktrees", summary: known.summary }], permission),
+        translate([known], permission, consume),
+        translate([{ id: "different", title: "　Ｃｌａｕｄｅ　Code and Git worktrees", summary: known.summary }], permission, joinerConsume),
       ]);
       expect(left.translations.item).toEqual(right.translations.different);
       expect(permission).toHaveBeenCalledTimes(1);
@@ -80,12 +85,48 @@ describe("translation service", () => {
       expect(Object.keys(disk.entries)).toHaveLength(2);
       for (const key of Object.keys(disk.entries)) expect(key).toMatch(/^[a-f0-9]{64}$/u);
       const reopened = createTranslationService({ cacheFile, fetcher, complete });
-      expect(await reopened([known], permission)).toEqual({ provider: "cache", translations: left.translations });
+      expect(await reopened([known], permission, consume)).toEqual({ provider: "cache", translations: left.translations });
       expect(fetcher).toHaveBeenCalledTimes(1);
       expect(permission).toHaveBeenCalledTimes(1);
+      expect(consume).toHaveBeenCalledTimes(1);
+      expect(joinerConsume).not.toHaveBeenCalled();
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
+  });
+
+  it("applies the joining IP's quota instead of inheriting a denied owner's quota", async () => {
+    const fetcher = vi.fn(async () => freeResponse());
+    const translate = createTranslationService({ cacheFile: null, fetcher });
+    let signalStarted!: () => void;
+    let unblock!: (allow: (text: string) => boolean) => void;
+    const permissionStarted = new Promise<void>(resolve => { signalStarted = resolve; });
+    const permission = new Promise<(text: string) => boolean>(resolve => { unblock = resolve; });
+    const firstConsume = vi.fn(() => { throw new RateLimitError(12); });
+    const otherConsume = vi.fn();
+    const denied = expect(translate([known], () => { signalStarted(); return permission; }, firstConsume))
+      .rejects.toMatchObject({ retryAfterSeconds: 12 });
+    await permissionStarted;
+    const joined = translate([known], () => () => false, otherConsume);
+    unblock(() => false);
+    await denied;
+    expect(await joined).toMatchObject({ provider: "free" });
+    expect(firstConsume).toHaveBeenCalledOnce();
+    expect(otherConsume).toHaveBeenCalledOnce();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not consume for skipped text or for providers that cannot send a request", async () => {
+    const fetcher = vi.fn(async () => new Response(null, { status: 429 }));
+    const complete = createLlmClient({ fetcher, env: {} });
+    const translate = createTranslationService({ cacheFile: null, fetcher, complete });
+    const consume = vi.fn();
+    await translate([{ id: "zh", title: "中文原文" }], undefined, consume);
+    expect(consume).not.toHaveBeenCalled();
+    await translate([known], undefined, consume);
+    expect(consume).toHaveBeenCalledOnce();
+    await translate([{ id: "new", title: "A completely new title for a cached page" }], undefined, consume);
+    expect(consume).toHaveBeenCalledOnce();
   });
 
   it("falls through malformed OpenAI JSON to valid DeepSeek output", async () => {

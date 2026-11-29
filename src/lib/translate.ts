@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { decode } from "he";
 import { requestLlmJson } from "./llm";
+import { RateLimitError } from "./rate-limit";
 import {
   limitTranslationText, needsZhTranslation, translationBatchSize, translationFields,
   validZhTranslation, type Translation, type TranslationItem, type TranslationProviderName,
@@ -14,7 +15,9 @@ import {
 type Field = (typeof translationFields)[number][0];
 type OriginProvider = Exclude<TranslationProviderName, "cache" | "none">;
 type Translated = { text: string; provider: OriginProvider | "cache" };
-type Segment = { key: string; source: string; field: Field; finish: (result?: Translated) => void };
+const deniedOwner = Symbol("translation owner rate limited");
+type PendingTranslation = Translated | typeof deniedOwner | undefined;
+type Segment = { key: string; source: string; field: Field; finish: (result?: PendingTranslation) => void };
 type TranslationGroup = { id: string; segments: Segment[] };
 type ModelPermission = (text: string) => boolean;
 type GetModelPermission = () => ModelPermission | Promise<ModelPermission>;
@@ -89,7 +92,7 @@ export function createTranslationService({
   cacheFile = defaultCacheFile(), fetcher = fetch, complete = requestLlmJson, now = Date.now,
 }: TranslationServiceOptions = {}) {
   const cache = new Map<string, string>();
-  const pending = new Map<string, Promise<Translated | undefined>>();
+  const pending = new Map<string, Promise<PendingTranslation>>();
   let loaded: Promise<void> | undefined;
   let writeQueue = Promise.resolve();
   let modelActive = 0;
@@ -133,7 +136,7 @@ export function createTranslationService({
     return writeQueue;
   }
 
-  async function translateModel(groups: readonly TranslationGroup[]) {
+  async function translateModel(groups: readonly TranslationGroup[], beforeRequest: () => void) {
     if (modelActive >= modelConcurrency) return null;
     const time = now();
     if (time >= resetModelBudgetAt) {
@@ -141,22 +144,28 @@ export function createTranslationService({
       modelBatchesLeft = 60;
     }
     if (modelBatchesLeft <= 0) return null;
-    modelBatchesLeft--;
     modelActive++;
+    let started = false;
     try {
       const rows = groups.map(({ id, segments }) => ({ id, ...Object.fromEntries(segments.map(segment => [segment.field, segment.source])) }));
       return await complete([
         { role: "system", content: translationPrompt },
         { role: "user", content: JSON.stringify({ items: rows }) },
-      ], value => parseModelOutput(value, groups));
-    } catch {
+      ], value => parseModelOutput(value, groups), { beforeRequest() {
+        if (started) return;
+        beforeRequest();
+        started = true;
+        modelBatchesLeft--;
+      } });
+    } catch (error) {
+      if (error instanceof RateLimitError) throw error;
       return null;
     } finally {
       modelActive--;
     }
   }
 
-  async function translateFree(source: string, signal: AbortSignal) {
+  async function translateFree(source: string, signal: AbortSignal, beforeRequest: () => void) {
     const time = now();
     if (signal.aborted || freeActive >= freeConcurrency || time < freePauseUntil) return undefined;
     if (time >= resetFreeBudgetAt) {
@@ -165,6 +174,7 @@ export function createTranslationService({
     }
     const bytes = Buffer.byteLength(source);
     if (bytes > 500 || source.length > freeLeft) return undefined;
+    beforeRequest();
     freeLeft -= source.length;
     freeActive++;
     try {
@@ -190,13 +200,13 @@ export function createTranslationService({
     }
   }
 
-  async function processGroups(groups: readonly TranslationGroup[], allowModel: ModelPermission) {
+  async function processGroups(groups: readonly TranslationGroup[], allowModel: ModelPermission, beforeRequest: () => void) {
     const results = new Map<string, Translated>();
     const modelGroups = groups.map(group => ({ ...group, segments: group.segments.filter(segment => allowModel(segment.source)) }))
       .filter(group => group.segments.length > 0);
     const modelReplies = await Promise.all(
       Array.from({ length: Math.ceil(modelGroups.length / translationBatchSize) }, (_, index) =>
-        translateModel(modelGroups.slice(index * translationBatchSize, (index + 1) * translationBatchSize))),
+        translateModel(modelGroups.slice(index * translationBatchSize, (index + 1) * translationBatchSize), beforeRequest)),
     );
     for (const reply of modelReplies) {
       if (!reply) continue;
@@ -211,7 +221,7 @@ export function createTranslationService({
       const translateNext = async () => {
         while (index < remaining.length && !deadline.aborted) {
           const { key, source } = remaining[index++];
-          const text = await translateFree(source, deadline);
+          const text = await translateFree(source, deadline, beforeRequest);
           if (text) results.set(key, { text, provider: "free" });
         }
       };
@@ -220,14 +230,14 @@ export function createTranslationService({
     return results;
   }
 
-  return async function translate(
-    items: readonly TranslationItem[], getModelPermission: GetModelPermission = () => () => true,
+  async function resolveTranslations(
+    items: readonly TranslationItem[], getModelPermission: GetModelPermission, beforeRequest: () => void, retryDeniedOwner: boolean,
   ): Promise<TranslationResponse> {
     loaded ??= load();
     await loaded;
 
     const groups: TranslationGroup[] = [];
-    const assignments: { id: string; field: Field; value: Promise<Translated | undefined> }[] = [];
+    const assignments: { id: string; field: Field; value: Promise<PendingTranslation> }[] = [];
     for (const item of items) {
       const segments: Segment[] = [];
       for (const [field] of translationFields) {
@@ -237,7 +247,7 @@ export function createTranslationService({
         if (!needsZhTranslation(source)) continue;
         const key = hash(source);
         const cached = cache.get(key);
-        let value: Promise<Translated | undefined> | undefined = pending.get(key);
+        let value = pending.get(key);
         if (cached) value = Promise.resolve({ text: cached, provider: "cache" });
         if (!value && pending.size < maxPendingSegments) {
           let finish!: Segment["finish"];
@@ -251,28 +261,54 @@ export function createTranslationService({
     }
     if (groups.length) {
       const allowModel = await Promise.resolve().then(getModelPermission).catch(() => () => false);
-      const results = await processGroups(groups, allowModel).catch(() => new Map<string, Translated>());
+      let denial: RateLimitError | undefined;
+      const results = await processGroups(groups, allowModel, beforeRequest).catch(error => {
+        if (error instanceof RateLimitError) denial = error;
+        return new Map<string, Translated>();
+      });
       for (const { segments } of groups) {
         for (const segment of segments) {
           const result = results.get(segment.key);
           if (result) cache.set(segment.key, result.text);
           pending.delete(segment.key);
-          segment.finish(result);
+          segment.finish(denial ? deniedOwner : result);
         }
       }
+      if (denial) throw denial;
       if (results.size) await persist();
     }
 
     const translations: Record<string, Translation> = Object.create(null);
     let provider: TranslationProviderName = "none";
+    let ownerWasDenied = false;
     await Promise.all(assignments.map(async ({ id, field, value }) => {
       const result = await value;
+      if (result === deniedOwner) { ownerWasDenied = true; return; }
       if (!result) return;
       translations[id] ??= {};
       translations[id][outputKey(field)] = result.text;
       if (providerOrder.indexOf(result.provider) < providerOrder.indexOf(provider)) provider = result.provider;
     }));
+    // A request that joined a denied owner's work can attempt it under its own IP quota.
+    if (ownerWasDenied && retryDeniedOwner) return resolveTranslations(items, getModelPermission, beforeRequest, false);
     return { translations, provider };
+  }
+
+  return function translate(
+    items: readonly TranslationItem[], getModelPermission: GetModelPermission = () => () => true, consume?: () => void,
+  ) {
+    let admitted = false;
+    let denial: RateLimitError | undefined;
+    return resolveTranslations(items, getModelPermission, () => {
+      if (denial) throw denial;
+      if (admitted) return;
+      try { consume?.(); }
+      catch (error) {
+        if (error instanceof RateLimitError) denial = error;
+        throw error;
+      }
+      admitted = true;
+    }, true);
   };
 }
 

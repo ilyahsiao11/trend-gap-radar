@@ -2,8 +2,10 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { aiCachePath, createAiArtifactCache } from "../ai-artifact-cache";
+import type { AiGenerationLimit } from "../ai-route";
 import { record } from "../client/validation";
 import { llmHealth, requestLlmJson, type ChatMessage } from "../llm";
+import { RateLimitError } from "../rate-limit";
 import type { TopicCluster } from "../types";
 import { newsEntities } from "./aliases";
 import { broadTerms, resonanceSignals } from "./resonance";
@@ -154,7 +156,7 @@ export function createSemanticClusterer({
     return elapsed < 0 || elapsed >= semanticClusterTtlMs;
   });
 
-  return async function refine(topics: TopicCluster[], now: number): Promise<TopicCluster[]> {
+  return async function refine(topics: TopicCluster[], now: number, limit?: AiGenerationLimit): Promise<TopicCluster[]> {
     const credentials = configured();
     if (!credentials.openaiConfigured && !credentials.deepseekConfigured) return topics;
     const candidates = semanticCandidates(topics);
@@ -179,15 +181,20 @@ export function createSemanticClusterer({
           if (!record(input) || !Array.isArray(input.merges)) return null;
           return eligibleMerges(parseMerges(input.merges), topicsById).map(({ topicIds, entity, reason }) => ({ topicIds, entity, reason }));
         }, {
-          signal: controller.signal, maxTokens: 1800,
+          signal: controller.signal, maxTokens: 1800, beforeRequest: limit?.beforeRequest,
           timeoutPerProviderMs: credentials.openaiConfigured && credentials.deepseekConfigured ? timeoutMs / 2 : timeoutMs,
         })]);
-      } catch {
+      } catch (error) {
+        // A later caller with quota can still request this batch.
+        if (error instanceof RateLimitError) throw error;
         // Failed attempts are also cached so a refresh does not retry the same paid batch.
       } finally {
         clearTimeout(timer);
       }
       return { value: { completedAt: clock(), merges: outcome?.value ?? [] }, provider: outcome?.provider ?? "cache" };
+    }, false, limit?.client).catch(error => {
+      if (error instanceof RateLimitError) return null;
+      throw error;
     });
     return decision ? mergeTopics(topics, decision.value.merges, topicsById, now) : topics;
   };

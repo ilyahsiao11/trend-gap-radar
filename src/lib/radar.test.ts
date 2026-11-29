@@ -8,6 +8,7 @@ import { renderDigest } from "./engine/reports";
 import { summarizeTopic } from "./engine/summary";
 import { clusterTopics } from "./engine/topics";
 import { createRadarService } from "./radar";
+import { RateLimitError } from "./rate-limit";
 import type { SourceHealth, SourceItem, TopicCluster } from "./types";
 
 let directory: string;
@@ -90,6 +91,26 @@ describe("radar service", () => {
     expect(enabled.peek()?.value.topics).toBe(initial.value.topics);
     await enabled(false, schedule);
     expect(schedule).toHaveBeenCalledOnce();
+  });
+
+  it("settles a rate-limited background refinement without changing the original rules or cache lifetime", async () => {
+    const schedule = vi.fn<(task: () => Promise<void>) => void>();
+    const beforeRequest = vi.fn(() => { throw new RateLimitError(30); });
+    const refine = vi.fn<typeof import("./engine/semantic-cluster").refineSemanticClusters>(async (topics, _now, limit) => {
+      limit?.beforeRequest();
+      return topics;
+    });
+    const read = createRadarService(async () => twoSources, createDigestArchive(directory), () => now, { refine, enabled: () => true });
+    const initial = await read(true, schedule, { client: "203.0.113.7", beforeRequest });
+    expect(initial.value.semanticPending).toBe(true);
+    expect(beforeRequest).not.toHaveBeenCalled();
+    await expect(schedule.mock.calls[0][0]()).resolves.toBeUndefined();
+    expect(beforeRequest).toHaveBeenCalledOnce();
+    const settled = read.peek();
+    expect(settled?.value.semanticPending).toBeUndefined();
+    expect(settled?.value.topics).toBe(initial.value.topics);
+    expect(settled?.value.dailyDigest).toBe(initial.value.dailyDigest);
+    expect(settled?.expiresAt).toBe(initial.expiresAt);
   });
 
   it("discards completed background work from an older snapshot after a newer refresh", async () => {

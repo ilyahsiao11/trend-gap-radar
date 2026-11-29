@@ -88,7 +88,8 @@ export function AiBriefPanel({ topic, note, onNote, savedBriefs, onSaveBrief, ch
     </button>}
     {state.phase === "ready" && <AiBriefCard key={style} brief={state.result.value} provider={state.result.provider}
       {...{ style, topic, note, onNote, savedBriefs, onSaveBrief }} />}
-    {state.phase === "unavailable" && <p role="status" className="ai-writing-status">
+    {state.rateLimitMessage && <p role="status" className="ai-writing-status">{state.rateLimitMessage}</p>}
+    {state.phase === "unavailable" && !state.rateLimitMessage && <p role="status" className="ai-writing-status">
       {children ? "未配置或模型暂不可用，已保留下方基础大纲。" : "未配置或模型暂不可用，你仍可查看原帖和关联讨论。"}
     </p>}
     {children && <h4 className="ai-brief-base">{state.phase === "ready" ? "基础大纲" : "建议内容大纲"}</h4>}

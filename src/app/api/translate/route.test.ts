@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetRateLimits } from "@/lib/rate-limit";
 import type { TranslationItem } from "@/lib/translation-shared";
 
 const mocks = vi.hoisted(() => ({
@@ -7,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   peek: vi.fn(),
 }));
 vi.mock("@/lib/translate", () => ({ translateItems: mocks.translate }));
-vi.mock("@/lib/llm", () => ({ llmHealth: mocks.health }));
+vi.mock("@/lib/llm", () => ({ llmHealth: mocks.health, requestLlmJson: vi.fn() }));
 vi.mock("@/lib/radar-runtime", () => ({ radarRuntime: { trendGapRadar: { peek: mocks.peek } } }));
 
 import { POST } from "./route";
@@ -17,7 +18,7 @@ function json(request: unknown, headers: Record<string, string> = {}) {
     headers: { "Content-Type": "application/json", ...headers } });
 }
 
-afterEach(() => vi.resetAllMocks());
+afterEach(() => { vi.resetAllMocks(); vi.unstubAllEnvs(); vi.useRealTimers(); resetRateLimits(); });
 
 describe("POST /api/translate", () => {
   it.each([
@@ -82,5 +83,36 @@ describe("POST /api/translate", () => {
     const response = await POST(json({ items: [{ id: "item", summary: "English summary" }] }));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ translations: {}, provider: "none" });
+  });
+
+  it("charges once for new work, serves cache during 429, and isolates IPs until the window expires", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = Date.now();
+    vi.stubEnv("TRENDGAP_RATE_LIMIT_TRANSLATE", "1");
+    vi.stubEnv("TRENDGAP_RATE_LIMIT_WINDOW_SECONDS", "5");
+    const { createTranslationService } = await vi.importActual<typeof import("@/lib/translate")>("@/lib/translate");
+    const fetcher = vi.fn(async () => Response.json({ responseStatus: 200, responseData: { translatedText: "示例译文" } }));
+    const translate = createTranslationService({ cacheFile: null, fetcher });
+    mocks.health.mockReturnValue({ openaiConfigured: false, deepseekConfigured: false });
+    mocks.translate.mockImplementation(translate);
+    const cached = { id: "cached", title: "Practical indexing examples", summary: "Query planning examples and tradeoffs" };
+    const fresh = { id: "fresh", title: "Troubleshooting distributed systems" };
+    const post = (items: TranslationItem[], ip = "203.0.113.7") => POST(json({ items }, { "x-forwarded-for": ip }));
+
+    expect((await post([cached])).status).toBe(200);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(await (await post([cached])).json()).toMatchObject({ provider: "cache" });
+    const blocked = await post([cached, fresh]);
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("retry-after")).toBe("5");
+    expect(blocked.headers.get("cache-control")).toBe("no-store");
+    expect(await blocked.json()).toEqual({ error: "请求过于频繁，请 5 秒后再试。", retryAfterSeconds: 5 });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    expect((await post([fresh], "203.0.113.8")).status).toBe(200);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    vi.setSystemTime(now + 5_000);
+    expect((await post([{ id: "next", title: "Measuring cold start latency" }])).status).toBe(200);
+    expect(fetcher).toHaveBeenCalledTimes(4);
   });
 });

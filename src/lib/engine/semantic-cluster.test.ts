@@ -2,7 +2,9 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { aiGenerationLimit } from "../ai-route";
 import { createLlmClient } from "../llm";
+import { resetRateLimits } from "../rate-limit";
 import type { SourceId } from "../types";
 import { extractKeywords } from "./keywords";
 import { createSemanticClusterer, semanticCandidates, semanticClusterTtlMs, semanticFingerprint } from "./semantic-cluster";
@@ -38,7 +40,7 @@ function model(response: unknown) {
   });
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); resetRateLimits(); });
 
 describe("semantic candidate selection", () => {
   const overseas = Array.from({ length: 70 }, (_, index) => topic(`over-${index}`, "hackernews", `Topic ${index}`, 100 - index));
@@ -94,6 +96,27 @@ describe("semantic candidate selection", () => {
 });
 
 describe("semantic cluster refinement", () => {
+  it("charges before the first provider only and excludes fingerprint cache hits and rejected batches from quota", async () => {
+    vi.stubEnv("TRENDGAP_RATE_LIMIT_SEMANTIC", "1");
+    const first = new Request("https://radar.example/api/radar", { headers: { "X-Real-IP": "203.0.113.1" } });
+    const second = new Request("https://radar.example/api/radar", { headers: { "X-Real-IP": "203.0.113.2" } });
+    const generate = () => Response.json({ choices: [{ message: { content: JSON.stringify({ merges: [validMerge] }) } }] });
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({}, { status: 503 }))
+      .mockImplementation(async () => generate());
+    const complete = createLlmClient({ fetcher, env: { OPENAI_API_KEY: "mock", DEEPSEEK_API_KEY: "mock" } });
+    const refine = createSemanticClusterer({ cacheFile: null, complete, configured });
+    const originals = [english, chinese];
+    const merged = await refine(originals, now, aiGenerationLimit("semantic-cluster", first));
+    expect(merged).toHaveLength(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await expect(refine(originals, now, aiGenerationLimit("semantic-cluster", first))).resolves.toEqual(merged);
+    const newBatch = [...originals, otherCN];
+    await expect(refine(newBatch, now, aiGenerationLimit("semantic-cluster", first))).resolves.toBe(newBatch);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await expect(refine(newBatch, now, aiGenerationLimit("semantic-cluster", second))).resolves.toHaveLength(2);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
   it("omits low-signal topics from the paid window and rejects suggestions that mention their IDs", async () => {
     const noisy = { ...otherCN, velocityScore: 100, lowSignal: true as const };
     const complete = model({ merges: [{ ...validMerge, topicIds: [english.id, noisy.id] }] });

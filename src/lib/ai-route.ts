@@ -1,9 +1,36 @@
 import "server-only";
 
+import { assertRateLimit, clientIp, rateLimitResponse } from "./rate-limit";
+
 const bodyLimit = 20 * 1024;
 
 export function aiResponse(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+export type AiGenerationLimit = { client: string; beforeRequest: () => void };
+
+export function aiGenerationLimit(scope: "brief" | "digest-intro" | "semantic-cluster", request?: Request): AiGenerationLimit | undefined {
+  if (!request) return undefined;
+  let charged = false;
+  return {
+    client: clientIp(request),
+    beforeRequest() {
+      if (charged) return;
+      assertRateLimit(scope, request);
+      charged = true;
+    },
+  };
+}
+
+export async function aiGenerationResponse(generate: () => Promise<unknown>) {
+  try {
+    return aiResponse(await generate());
+  } catch (error) {
+    const response = rateLimitResponse(error);
+    if (response) return response;
+    throw error;
+  }
 }
 
 export async function parseAiRequest<T>(request: Request, parse: (body: unknown) => T | null) {

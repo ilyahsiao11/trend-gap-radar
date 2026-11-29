@@ -147,6 +147,35 @@ describe("brief preferences and on-demand requests", () => {
       result: { value: intro, provider: "cache" } });
   });
 
+  it("keeps the previous editor intro and exposes the server's 429 message during a forced refresh", async () => {
+    const message = "请求过于频繁，请 19 秒后再试。";
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ intro, provider: "cache" }))
+      .mockResolvedValueOnce(Response.json({ error: message, retryAfterSeconds: 19 }, { status: 429, headers: { "Retry-After": "19" } }))
+      .mockResolvedValueOnce(Response.json({ intro: intro + "补充实测。", provider: "deepseek" }));
+    const store = createAiWritingStore("/api/ai/digest-intro", readAiDigestIntro, fetcher, true);
+    const query = "date=2026-11-29";
+    await store.read(query);
+    await store.generate(query, { date: "2026-11-29", force: true }, true);
+    expect(store.get(query)).toEqual({ phase: "ready", rateLimitMessage: message, result: { value: intro, provider: "cache" } });
+    expect(store.read(query)).toBeUndefined();
+    await store.generate(query, { date: "2026-11-29", force: true }, true);
+    expect(store.get(query)).toEqual({ phase: "ready", result: { value: intro + "补充实测。", provider: "deepseek" } });
+  });
+
+  it("shows a brief-specific retry message instead of dropping another style's cached draft", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ brief, provider: "cache" }))
+      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "7" } }));
+    const store = createAiWritingStore("/api/ai/brief", readAiBrief, fetcher);
+    const cachedQuery = aiBriefQuery(topic.id, "wechat");
+    const deniedQuery = aiBriefQuery(topic.id, "video");
+    await store.read(cachedQuery);
+    await store.generate(deniedQuery, { id: topic.id, style: "video" });
+    expect(store.get(deniedQuery)).toEqual({ phase: "unavailable", rateLimitMessage: "请求过于频繁，请 7 秒后再试。" });
+    expect(store.get(cachedQuery)).toEqual({ phase: "ready", result: { value: brief, provider: "cache" } });
+  });
+
   it("remembers the last style, defaulting to WeChat for missing or inaccessible storage", () => {
     const entries = new Map<string, string>();
     const storage = { getItem: (key: string) => entries.get(key) ?? null,

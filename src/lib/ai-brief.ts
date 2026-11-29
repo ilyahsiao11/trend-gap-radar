@@ -4,6 +4,7 @@ import { aiCachePath, createAiArtifactCache } from "./ai-artifact-cache";
 import { aiBriefStyleLabels, defaultAiBriefStyle, type AiBriefStyle } from "./ai-brief-style";
 import { parseAiBrief, type AiBriefInput, type AiBriefResponse } from "./ai-content";
 import { readAiRadar, resolveAiBriefInput } from "./ai-radar-data";
+import { aiGenerationLimit } from "./ai-route";
 import { llmHealth, requestLlmJson } from "./llm";
 
 const styleDirections: Record<AiBriefStyle, string> = {
@@ -55,9 +56,10 @@ export function createAiBriefService({
     return { brief: result?.value ?? null, provider: result?.provider ?? "none" };
   }
 
-  async function generate(input: AiBriefInput, style: AiBriefStyle = defaultAiBriefStyle): Promise<AiBriefResponse> {
+  async function generate(input: AiBriefInput, style: AiBriefStyle = defaultAiBriefStyle, request?: Request): Promise<AiBriefResponse> {
     const cached = await read(input.id, style);
     if (cached.brief) return cached;
+    const limit = aiGenerationLimit("brief", request);
     const result = await cache.generate(briefCacheKey(input.id, style), async () => {
       const credentials = configured();
       if (!credentials.openaiConfigured && !credentials.deepseekConfigured) return null;
@@ -67,8 +69,8 @@ export function createAiBriefService({
       return complete([
         { role: "system", content: briefPrompt(style) },
         { role: "user", content: JSON.stringify(trusted) },
-      ], style === "jike" ? parseShortBrief : parseAiBrief, { maxTokens: 1700 });
-    });
+      ], style === "jike" ? parseShortBrief : parseAiBrief, { maxTokens: 1700, beforeRequest: limit?.beforeRequest });
+    }, false, limit?.client);
     return { brief: result?.value ?? null, provider: result?.provider ?? "none" };
   }
 

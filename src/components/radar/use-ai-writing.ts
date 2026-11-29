@@ -4,8 +4,8 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { parseAiBrief, parseAiDigestIntro, type AiContentProvider } from "@/lib/ai-content";
 
 type Result<T> = { value: T; provider: Exclude<AiContentProvider, "none"> };
-type State<T> = { phase: "idle" | "checking" | "pending" | "unavailable" }
-  | { phase: "ready"; result: Result<T>; refreshing?: boolean; refreshFailed?: boolean };
+type State<T> = ({ phase: "idle" | "checking" | "pending" | "unavailable" }
+  | { phase: "ready"; result: Result<T>; refreshing?: boolean; refreshFailed?: boolean }) & { rateLimitMessage?: string };
 const idle = { phase: "idle" } as const;
 
 export const aiProviderLabels = { openai: "OpenAI", deepseek: "DeepSeek", cache: "缓存" } as const;
@@ -25,6 +25,15 @@ export function readAiBrief(body: unknown) {
 
 export function readAiDigestIntro(body: unknown) {
   return resultOf(body, value => parseAiDigestIntro({ intro: value.intro }));
+}
+
+async function readRateLimitMessage(response: Response) {
+  try {
+    const body: unknown = await response.json();
+    if (body && typeof body === "object" && "error" in body && typeof body.error === "string" && body.error.trim()) return body.error;
+  } catch { /* The Retry-After header still describes the wait. */ }
+  const seconds = Number(response.headers.get("Retry-After"));
+  return Number.isSafeInteger(seconds) && seconds > 0 ? `请求过于频繁，请 ${seconds} 秒后再试。` : "请求过于频繁，请稍后再试。";
 }
 
 export function createAiWritingStore<T>(endpoint: string, parse: (body: unknown) => Result<T> | null,
@@ -48,6 +57,7 @@ export function createAiWritingStore<T>(endpoint: string, parse: (body: unknown)
     publish(query, previous ? { phase: "ready", result: previous, refreshing: true } : { phase });
     let result: Result<T> | null = null;
     let cacheRead = false;
+    let rateLimitMessage: string | undefined;
     try {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(lookup ? 5000 : 40_000)]);
       const response = lookup
@@ -56,12 +66,15 @@ export function createAiWritingStore<T>(endpoint: string, parse: (body: unknown)
       if (response.ok) {
         result = parse(await response.json());
         cacheRead = lookup;
-      }
+      } else if (response.status === 429) rateLimitMessage = await readRateLimitMessage(response);
     } catch { /* Keep the existing editorial content usable. */ }
     if (requests.get(query) !== controller) return;
     requests.delete(query);
     if (cacheRead && rememberCacheMisses) checked.add(query);
     if (result) publish(query, { phase: "ready", result });
+    else if (rateLimitMessage) publish(query, previous
+      ? { phase: "ready", result: previous, rateLimitMessage }
+      : { phase: "unavailable", rateLimitMessage });
     else if (previous) publish(query, { phase: "ready", result: previous, refreshFailed: true });
     else publish(query, lookup ? idle : { phase: "unavailable" });
   }

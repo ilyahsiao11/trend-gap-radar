@@ -1445,3 +1445,25 @@
   - Visually inspected `/tmp/trendgap-round62-qa/desktop-dark-library-wechat.png` and `mobile-dark-library-xiaohongshu.png`:
     - `已存 AI 拆解 · 2 份` expands cleanly inside `选题库` cards on both desktop and 390px mobile with local style switching (0 network requests), copy/remove actions, search indexing, Markdown export, and backward-compatible JSON backup/restore.
 - **Git Commit**: Committing Round 62 before dispatching Round 63 (13/15).
+
+---
+
+## Round 63 (15-Round Content & Semantic Sprint — 13/15): Per-IP Sliding-Window Rate Limiting on AI & Translation Endpoints + Graceful 429 UI
+
+- **Dispatched At**: 2026-11-30 02:53 CST
+- **Queued Message ID**: `01a228a7-de46-7461-b6ed-3fbb1438b463`
+- **Baseline Rollout Lines**: 21056
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Add memory-bounded per-IP sliding-window rate limiter (`src/lib/rate-limit.ts`) protecting uncached LLM calls on `/api/ai/brief` (12/10m), `/api/ai/digest-intro` (6/10m), and `/api/translate` (30/10m) while letting cache hits bypass rate-limit consumption completely, returning HTTP 429 with `Retry-After` and Chinese error copy.
+  2. Gracefully display 429 Chinese guidance in Detail Drawer AI Brief and Daily Digest Editor Intro (preserving existing cached briefs/intros), and fall back quietly to original text on translate 429 without console errors.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome 4-group visual QA (`/tmp/trendgap-round63-qa/`).
+
+
+### Round 63 Verification & Visual Review (Sprint 13/15)
+- **Completed At**: 2026-11-30 03:02 CST (Rollout line 21410, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (71/71 files, **1,884/1,884 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round63-qa/desktop-dark-brief-limit.png` and `mobile-dark-digest-limit.png`:
+    - Per-IP sliding-window rate limiter (`rate-limit.ts`) protects `/api/ai/brief` (12/10m), `/api/ai/digest-intro` (6/10m), `/api/translate` (30/10m), and background semantic clustering while letting cache hits and in-flight deduplication bypass quota.
+    - 429 responses include `Retry-After` and clean Chinese guidance (`请求过于频繁，请 60 秒后再试。`), preserving existing briefs/intros/original text cleanly on desktop and 390px mobile.
+- **Git Commit**: Committing Round 63 before dispatching Round 64 (14/15).

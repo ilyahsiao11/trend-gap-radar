@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { aiDigest } from "@/lib/ai-digest";
+import { RateLimitError } from "@/lib/rate-limit";
 import { GET, POST } from "./route";
 
 vi.mock("@/lib/ai-digest", () => ({ aiDigest: { read: vi.fn(), generate: vi.fn() } }));
@@ -31,10 +32,26 @@ describe("AI digest introduction requests", () => {
   });
 
   it.each([undefined, false, true])("accepts explicit boolean force %s and defaults to cached generation", async force => {
-    const response = await POST(json({ date, force }));
+    const request = json({ date, force });
+    const response = await POST(request);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(cached);
-    expect(aiDigest.generate).toHaveBeenCalledExactlyOnceWith(date, force ?? false);
+    expect(aiDigest.generate).toHaveBeenCalledExactlyOnceWith(date, force ?? false, request);
+  });
+
+  it("exposes 429 and Retry-After for new or forced generation, while GET stays cache-only", async () => {
+    for (const force of [false, true]) {
+      vi.mocked(aiDigest.generate).mockRejectedValueOnce(new RateLimitError(52));
+      const response = await POST(json({ date, force }));
+      expect(response.status).toBe(429);
+      expect(response.headers.get("retry-after")).toBe("52");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.json()).toEqual({ error: "请求过于频繁，请 52 秒后再试。", retryAfterSeconds: 52 });
+    }
+    const cachedResponse = await GET(new Request(endpoint + `?date=${date}`));
+    expect(cachedResponse.status).toBe(200);
+    expect(await cachedResponse.json()).toEqual(cached);
+    expect(aiDigest.generate).toHaveBeenCalledTimes(2);
   });
 
   it.each([

@@ -1,6 +1,6 @@
 import { validAiDigestDate } from "@/lib/ai-content";
 import { aiDigest } from "@/lib/ai-digest";
-import { aiResponse, parseAiRequest } from "@/lib/ai-route";
+import { aiGenerationResponse, aiResponse, parseAiRequest } from "@/lib/ai-route";
 import { record } from "@/lib/client/validation";
 
 export const runtime = "nodejs";
@@ -19,5 +19,5 @@ export async function POST(request: Request) {
       || ("force" in input && typeof input.force !== "boolean")) return null;
     return { date: input.date, force: input.force === true };
   });
-  return body instanceof Response ? body : aiResponse(await aiDigest.generate(body.date, body.force));
+  return body instanceof Response ? body : aiGenerationResponse(() => aiDigest.generate(body.date, body.force, request));
 }

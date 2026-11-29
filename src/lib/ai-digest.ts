@@ -4,6 +4,7 @@ import { sources } from "../config/sources";
 import { aiCachePath, createAiArtifactCache } from "./ai-artifact-cache";
 import { parseAiDigestIntro, type AiDigestResponse } from "./ai-content";
 import { findRadarDigest, readAiRadar } from "./ai-radar-data";
+import { aiGenerationLimit } from "./ai-route";
 import { categoryLabels, gapLabels } from "./client/model";
 import { rankGaps, type DigestTopic, type HeatmapRow } from "./engine/reports";
 import { llmHealth, requestLlmJson } from "./llm";
@@ -60,7 +61,8 @@ export function createAiDigestService({
     return { intro: result?.value ?? null, provider: result?.provider ?? "none" };
   }
 
-  async function generate(date: string, force = false): Promise<AiDigestResponse> {
+  async function generate(date: string, force = false, request?: Request): Promise<AiDigestResponse> {
+    const limit = aiGenerationLimit("digest-intro", request);
     const result = await cache.generate(date, async () => {
       const credentials = configured();
       if (!credentials.openaiConfigured && !credentials.deepseekConfigured) return null;
@@ -93,8 +95,8 @@ export function createAiDigestService({
       return complete([
         { role: "system", content: digestPrompt },
         { role: "user", content: JSON.stringify(input) },
-      ], parseAiDigestIntro, { maxTokens: 420 });
-    }, force);
+      ], parseAiDigestIntro, { maxTokens: 420, beforeRequest: limit?.beforeRequest });
+    }, force, limit?.client);
     return { intro: result?.value ?? null, provider: result?.provider ?? "none" };
   }
 

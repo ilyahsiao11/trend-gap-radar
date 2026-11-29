@@ -17,6 +17,13 @@ const storedLengthLimit = 500_000;
 const retryDelayMs = 120_000;
 type TranslationStorage = Pick<Storage, "getItem" | "setItem">;
 
+function translationRetryDelay(response: Response, now: number) {
+  const retryAfter = response.headers.get("Retry-After")?.trim();
+  if (!retryAfter) return retryDelayMs;
+  const delay = /^\d+$/u.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - now;
+  return Number.isFinite(delay) && delay > 0 ? delay : retryDelayMs;
+}
+
 export function readBilingualPreference(storage: Pick<Storage, "getItem">): boolean {
   try { return storage.getItem(bilingualKey) !== "false"; }
   catch { return true; }
@@ -94,6 +101,7 @@ export function createClientTranslationStore(fetcher: typeof fetch = fetch) {
   let waiting: TranslationItem[] = [];
   const pending = new Set<string>();
   const retryAt = new Map<string, number>();
+  let pausedUntil = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let active: AbortController | undefined;
 
@@ -120,6 +128,7 @@ export function createClientTranslationStore(fetcher: typeof fetch = fetch) {
     const controller = new AbortController();
     active = controller;
     let values: Record<string, unknown> | undefined;
+    let rateLimitedUntil = 0;
     try {
       const response = await fetcher("/api/translate", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -129,9 +138,20 @@ export function createClientTranslationStore(fetcher: typeof fetch = fetch) {
       if (response.ok) {
         const body = await response.json();
         if (body && typeof body.translations === "object" && body.translations !== null) values = body.translations;
+      } else if (response.status === 429) {
+        const now = Date.now();
+        rateLimitedUntil = now + translationRetryDelay(response, now);
+        void response.body?.cancel().catch(() => {});
       }
     } catch { /* The original remains visible if the network is unavailable. */ }
     if (active !== controller) return;
+    if (rateLimitedUntil) {
+      pausedUntil = rateLimitedUntil;
+      waiting = [];
+      pending.clear();
+      active = undefined;
+      return;
+    }
     const next = new Map(cache);
     for (const item of batch) {
       const result = values && Object.hasOwn(values, item.id) ? values[item.id] : null;
@@ -155,6 +175,7 @@ export function createClientTranslationStore(fetcher: typeof fetch = fetch) {
 
   function load(items: readonly TranslationItem[]) {
     const now = Date.now();
+    if (now < pausedUntil) return;
     for (const [text, time] of retryAt) if (time <= now) retryAt.delete(text);
     for (const item of items) {
       const missing: TranslationItem = { id: item.id };

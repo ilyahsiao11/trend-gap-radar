@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { aiGenerationLimit } from "@/lib/ai-route";
 import { getRadar } from "@/lib/radar";
 import { radarCacheHeaders } from "../cache-headers";
 
@@ -18,6 +19,6 @@ export async function GET(request: Request) {
     return Response.json(entry.value, { headers: { ...headers, "X-Radar-Cache": "hit" } });
   }
   const refresh = params.get("refresh") === "1";
-  const result = await getRadar(refresh, task => after(task));
+  const result = await getRadar(refresh, task => after(task), aiGenerationLimit("semantic-cluster", request));
   return Response.json(result.value, { headers: radarCacheHeaders(result, refresh || result.value.semanticPending) });
 }

@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiBrief } from "@/lib/ai-brief";
 import { aiBriefStyles } from "@/lib/ai-brief-style";
+import { assertRateLimit, RateLimitError, resetRateLimits } from "@/lib/rate-limit";
 import { GET, POST } from "./route";
 
 vi.mock("@/lib/ai-brief", () => ({ aiBrief: { read: vi.fn(), generate: vi.fn() } }));
@@ -22,6 +23,11 @@ beforeEach(() => {
   vi.mocked(aiBrief.generate).mockResolvedValue(unavailable);
 });
 
+afterEach(() => {
+  resetRateLimits();
+  vi.unstubAllEnvs();
+});
+
 describe("platform-specific AI brief requests", () => {
   it.each(aiBriefStyles)("reads or generates %s without changing the response shape", async style => {
     const query = new URLSearchParams({ id: input.id, style });
@@ -32,10 +38,11 @@ describe("platform-specific AI brief requests", () => {
     expect(aiBrief.read).toHaveBeenCalledExactlyOnceWith(input.id, style);
     expect(aiBrief.generate).not.toHaveBeenCalled();
 
-    const generated = await POST(json({ ...input, style }));
+    const request = json({ ...input, style });
+    const generated = await POST(request);
     expect(generated.status).toBe(200);
     expect(await generated.json()).toEqual(unavailable);
-    expect(aiBrief.generate).toHaveBeenCalledExactlyOnceWith(input, style);
+    expect(aiBrief.generate).toHaveBeenCalledExactlyOnceWith(input, style, request);
   });
 
   it.each([undefined, "unknown", "__proto__"])("uses the default style for missing or invalid input %s", async style => {
@@ -49,15 +56,46 @@ describe("platform-specific AI brief requests", () => {
     expect(aiBrief.read).toHaveBeenCalledExactlyOnceWith(input.id, "wechat");
     expect(aiBrief.generate).not.toHaveBeenCalled();
 
-    const generated = await POST(json({ ...input, style }));
+    const request = json({ ...input, style });
+    const generated = await POST(request);
     expect(generated.status).toBe(200);
-    expect(aiBrief.generate).toHaveBeenCalledExactlyOnceWith(input, "wechat");
+    expect(aiBrief.generate).toHaveBeenCalledExactlyOnceWith(input, "wechat", request);
+  });
+
+  it("returns cache-only results (including misses) after the caller exhausts its quota", async () => {
+    vi.stubEnv("TRENDGAP_RATE_LIMIT_BRIEF", "1");
+    const headers = { "X-Forwarded-For": "203.0.113.45" };
+    assertRateLimit("brief", json({}, headers));
+    const cached = { brief: { titles: ["旧稿"], angle: "旧稿切入角度", outline: [], factChecks: [] }, provider: "cache" as const };
+    vi.mocked(aiBrief.read).mockResolvedValueOnce(cached);
+    const hit = await POST(json({ id: input.id, style: "video", cacheOnly: true }, headers));
+    const miss = await POST(json({ ...input, style: "jike", cacheOnly: true }, headers));
+    expect(hit.status).toBe(200);
+    expect(await hit.json()).toEqual(cached);
+    expect(miss.status).toBe(200);
+    expect(await miss.json()).toEqual(unavailable);
+    expect(aiBrief.read).toHaveBeenNthCalledWith(1, input.id, "video");
+    expect(aiBrief.read).toHaveBeenNthCalledWith(2, input.id, "jike");
+    expect(aiBrief.generate).not.toHaveBeenCalled();
+  });
+
+  it("returns a localized 429 with an explicit Retry-After header", async () => {
+    const request = json({ ...input, style: "wechat", cacheOnly: false }, { "X-Real-IP": "198.51.100.55" });
+    vi.mocked(aiBrief.generate).mockRejectedValueOnce(new RateLimitError(73));
+    const response = await POST(request);
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("73");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ error: "请求过于频繁，请 73 秒后再试。", retryAfterSeconds: 73 });
+    expect(aiBrief.generate).toHaveBeenCalledExactlyOnceWith(input, "wechat", request);
   });
 
   it("still rejects unsafe IDs, malformed source data and cross-site generation", async () => {
     expect((await GET(new Request(endpoint + "?id=bad%20id&style=video"))).status).toBe(400);
     expect((await POST(json({ ...input, sourceNames: [], style: "invalid" }))).status).toBe(400);
     expect((await POST(json({ ...input, extra: "unexpected", style: "video" }))).status).toBe(400);
+    expect((await POST(json({ ...input, cacheOnly: "true" }))).status).toBe(400);
+    expect((await POST(json({ id: input.id, cacheOnly: true, extra: "unexpected" }))).status).toBe(400);
     expect((await POST(json({ ...input, style: "video" }, { "sec-fetch-site": "cross-site" }))).status).toBe(403);
     expect(aiBrief.read).not.toHaveBeenCalled();
     expect(aiBrief.generate).not.toHaveBeenCalled();

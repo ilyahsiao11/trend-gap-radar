@@ -68,6 +68,8 @@ DEEPSEEK_MODEL=deepseek-chat
 
 生成后的拆解可按风格存入选题库。未收藏的话题会一并收藏，同风格可更新。选题库直接从本地回看、搜索、复制和移除已存拆解，Markdown 导出和版本 1 的 JSON 备份都包含归档内容。
 
+拆解、日报导语和翻译按客户端 IP 分别限流，默认每 10 分钟可发起 12、6、30 个新任务。缓存命中和只读查询不会扣配额。超限返回 HTTP `429` 与 `Retry-After`，界面保留旧稿和原文。雷达的后台语义精校每 IP 每窗口最多发起 6 次新任务，超限时继续提供规则快照。可用 `TRENDGAP_RATE_LIMIT_BRIEF`、`TRENDGAP_RATE_LIMIT_DIGEST`、`TRENDGAP_RATE_LIMIT_TRANSLATE`、`TRENDGAP_RATE_LIMIT_SEMANTIC` 和 `TRENDGAP_RATE_LIMIT_WINDOW_SECONDS` 覆盖默认值。计数保存在当前服务实例内，部署时由可信入口设置转发 IP 头。
+
 配置任一模型后，雷达先返回规则快照，再在后台精校最多 60 条尚未聚合的非低质热点。海外和中文信源优先各取 30 条，空余名额由另一侧补齐。语义建议须跨信源并指向同一具体产品、事件或议题。单批模型请求总预算为 10 秒，结果按候选指纹缓存 15 分钟，保存在内存和 `.radar-data/semantic-clusters.json`。Vercel 使用实例临时目录。模型缺失、超时或无有效建议时继续使用规则快照。
 
 ### Reddit 官方 OAuth

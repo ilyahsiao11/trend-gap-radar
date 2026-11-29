@@ -1,5 +1,6 @@
 import { llmHealth } from "@/lib/llm";
 import { radarRuntime } from "@/lib/radar-runtime";
+import { assertRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import type { RadarSnapshot } from "@/lib/radar";
 import { translateItems, type TranslationResponse } from "@/lib/translate";
 import {
@@ -133,8 +134,10 @@ export async function POST(request: Request) {
 
   let result: TranslationResponse = { translations: {}, provider: "none" };
   try {
-    result = await translateItems(items, modelPermission);
-  } catch {
+    result = await translateItems(items, modelPermission, () => assertRateLimit("translate", request));
+  } catch (error) {
+    const throttled = rateLimitResponse(error);
+    if (throttled) return throttled;
     // Keep the original page readable if translation fails.
   }
   return Response.json(result, { headers });
