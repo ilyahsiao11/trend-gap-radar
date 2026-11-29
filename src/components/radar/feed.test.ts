@@ -5,8 +5,9 @@ import { defaultRankingSort, projectTopics } from "@/lib/client/filters";
 import { highlightTerms } from "@/lib/client/highlight";
 import type { SavedStatuses } from "@/lib/client/library";
 import { summarizeTopic } from "@/lib/engine/summary";
+import { topicTranslationItem } from "@/lib/translation-shared";
 import type { SourceItem, TopicCluster } from "@/lib/types";
-import { Feed, Ranking, RightRail } from "./feed";
+import { Feed, Ranking, RightRail, TopicExcerptText } from "./feed";
 
 describe("headline-only source summaries", () => {
   const baidu: SourceItem = {
@@ -22,35 +23,57 @@ describe("headline-only source summaries", () => {
       topics, cursor: null, deltas: new Map(), savedStatuses: new Map(),
       highlights: highlightTerms("", "", null, []), onOpen: vi.fn(), onSave: vi.fn(),
     }));
-    return html.match(/<p class="feed-summary">([^<]*)<\/p>/u)?.[1];
+    return html.match(/<p class="feed-summary"[^>]*>.*?<\/p>/su)?.[0];
   }
 
-  it("describes the original Baidu position and switches to Douyin's own position when projected", () => {
-    expect(summary([baidu, douyin])).toBe("百度实时热搜第 1 位，点击查看相关讨论与资讯。");
-    expect(summary([baidu, douyin], ["douyin"])).toBe("抖音实时热榜第 7 位，点击查看相关视频与讨论。");
+  it("labels generated copy and recomputes it using only the projected platforms", () => {
+    const crossSource = summary([baidu, douyin]);
+    const projected = summary([baidu, douyin], ["douyin"]);
+    expect(crossSource).toContain('data-excerpt-kind="highlight"');
+    expect(crossSource).toContain('class="topic-excerpt-label">看点：</span>');
+    expect(crossSource).toMatch(/2 个(?:中文)?平台/u);
+    expect(projected).toContain('data-excerpt-kind="highlight"');
+    expect(projected).not.toMatch(/2 个(?:中文)?平台|百度|点击查看/u);
   });
 
-  it.each([undefined, 0, -1, 1.5])("uses the unranked board caption for unavailable rank %s", feedRank => {
-    expect(summary([{ ...baidu, feedRank }])).toBe("收录于百度热搜实时榜，点击查看相关讨论与资讯。");
-    expect(summary([{ ...douyin, feedRank }])).toBe("收录于抖音实时热榜，点击查看相关视频与讨论。");
+  it.each([undefined, 0, -1, 1.5])("keeps template calls to action out of a board with unavailable rank %s", feedRank => {
+    const html = summary([{ ...baidu, feedRank, description: "收录于百度热搜实时榜，点击查看相关讨论与资讯。" }]);
+    expect(html).toContain('data-excerpt-kind="highlight"');
+    expect(html).not.toMatch(/点击查看|第 (?:0|-1|1\.5) 位/u);
   });
 
   it("keeps a native summary and treats a repeated headline as missing copy", () => {
-    expect(summary([{ ...baidu, description: "  海温上升，\n影响持续。 " }])).toBe("海温上升， 影响持续。");
-    expect(summary([{ ...douyin, description: douyin.title }])).toBe("抖音实时热榜第 7 位，点击查看相关视频与讨论。");
+    expect(summary([{ ...baidu, description: "  大洋温度继续上升，\n沿岸降雨影响预计持续数周。 " }]))
+      .toContain('data-excerpt-kind="source" data-excerpt-source="baidu">大洋温度继续上升， 沿岸降雨影响预计持续数周。');
+    expect(summary([{ ...douyin, description: douyin.title }])).toContain('data-excerpt-kind="highlight"');
   });
 
-  it.each(["www.example.org", "m.example.org", "www.m.example.org", "m.www.example.org"])(
-    "strips only leading Web and mobile prefixes from %s", host => {
-      const news: SourceItem = { ...baidu, source: "ithome", url: `https://${host}/post` };
-      expect(summary([news])).toBe("来自 example.org，收录于 IT之家。");
-      expect(summary([{ ...news, tags: ["科技"] }])).toBe("来自 example.org，主题涉及科技。");
-    },
-  );
+  it("attributes the selected source excerpt and removes it when that source is excluded", () => {
+    const secondary: SourceItem = { ...baidu, source: "ithome", id: "ithome:2", url: "https://ithome.com/tech",
+      description: "监测显示海温连续三个月偏高，东太平洋沿岸降雨可能继续偏多。" };
+    expect(summary([baidu, secondary])).toContain('data-excerpt-kind="source" data-excerpt-source="ithome">'
+      + '<span class="topic-excerpt-label">IT之家摘要：</span>' + secondary.description);
+    expect(summary([baidu, secondary], ["baidu"])).not.toContain(secondary.description);
+  });
 
-  it("keeps meaningful subdomains in a generic fallback", () => {
-    expect(summary([{ ...baidu, source: "ithome", url: "https://news.m.example.org/tech" }]))
-      .toBe("来自 news.m.example.org，收录于 IT之家。");
+  it("translates the selected English excerpt and protects generated copy from stale translations", () => {
+    const secondary: SourceItem = { ...baidu, region: "overseas", source: "arstechnica", id: "ars:2", url: "https://arstechnica.com/weather/",
+      description: "Researchers recorded warmer Pacific waters for three consecutive months." };
+    const picked = summarizeTopic("en-linked", [baidu, secondary], 0);
+    const input = topicTranslationItem(picked);
+    expect(input.summary).toBe(secondary.description);
+    const html = renderToStaticMarkup(createElement(TopicExcerptText, { topic: picked, compact: true,
+      translationInput: input.summary, translation: "研究人员连续三个月记录到太平洋海水升温。" }));
+    expect(html).toContain('class="bilingual-translation"');
+    expect(html).toContain('class="topic-excerpt-label">Ars Technica摘要：</span>');
+    expect(html).toContain('class="bilingual-original" lang="en">' + secondary.description);
+
+    const thin = summarizeTopic("zh-thin", [baidu], 0);
+    expect(topicTranslationItem(thin).summary).toBeUndefined();
+    const highlight = renderToStaticMarkup(createElement(TopicExcerptText, { topic: thin,
+      translationInput: secondary.description, translation: "已过期的英文摘要译文。" }));
+    expect(highlight).toContain('data-excerpt-kind="highlight"');
+    expect(highlight).not.toMatch(/bilingual-original|已过期/u);
   });
 });
 

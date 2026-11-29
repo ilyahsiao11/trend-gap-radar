@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
+import { itemDescription } from '../client/model';
 import type { SourceId, SourceItem, TopicCluster } from '../types';
+import { isSubstantiveExcerpt } from './excerpt';
 import { broadTerms, isDistinctiveNewsTerm, resonanceLabel, resonanceSignals } from './resonance';
 import { summarizeTopic } from './summary';
 import { conflictingTitleActions, conflictingTitleModels, prepareTitle, titleSimilarity } from './title-match';
@@ -36,6 +38,7 @@ function prepare(item: SourceItem, now: number) {
     title: prepareTitle(item.title),
     tokens: new Set(extractKeywords(item.title)),
     versions: new Set(Array.from(item.title.normalize('NFKC').matchAll(/\bv?(\d+\.\d+(?:\.\d+)*)\b/giu), match => match[1])),
+    substantiveExcerpt: isSubstantiveExcerpt(itemDescription(item), item.title),
     rank: calculateVelocity([item], now).velocityScore,
     engagement: item.points + 2 * item.comments,
   };
@@ -177,11 +180,14 @@ function takePanel(remaining: Entry[]) {
   const members = [primary];
   const sources = new Set<SourceId>([primary.item.source]);
   while (members.length < 6 && remaining.length) {
+    // Keep an excerpt available when using the last slot with equal platform coverage.
+    const preferExcerpt = members.length === 5 && !members.some(member => member.substantiveExcerpt);
     let best = 0;
     for (let i = 1; i < remaining.length; i++) {
       const a = remaining[i], b = remaining[best];
       const fresh = Number(!sources.has(a.item.source)) - Number(!sources.has(b.item.source));
-      if (fresh > 0 || (fresh === 0 && a.engagement > b.engagement)) best = i;
+      const excerpt = preferExcerpt ? Number(a.substantiveExcerpt) - Number(b.substantiveExcerpt) : 0;
+      if ((fresh || excerpt || a.engagement - b.engagement) > 0) best = i;
     }
     const [entry] = remaining.splice(best, 1);
     members.push(entry);

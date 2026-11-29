@@ -1,4 +1,5 @@
 import { isArchived, itemDescription, type IdeaTopic } from "./client/model";
+import { isPlaceholderExcerpt, selectSourceExcerpt } from "./engine/excerpt";
 import type { SourceItem } from "./types";
 
 export interface TranslationItem {
@@ -46,17 +47,21 @@ export function limitTranslationText(text: string, field: keyof typeof translati
   return (boundary > result.length * 0.85 ? result.slice(0, boundary) : result).trimEnd();
 }
 
-export function sourceTranslationItem(item: SourceItem, id = item.id): TranslationItem {
-  const title = limitTranslationText(item.title, "title");
-  const summary = limitTranslationText(itemDescription(item), "summary");
+function translationItem(id: string, originalTitle: string, originalSummary?: string): TranslationItem {
+  const title = limitTranslationText(originalTitle, "title");
+  const summary = originalSummary && limitTranslationText(originalSummary, "summary");
   return { id, ...(needsZhTranslation(title) ? { title } : {}),
-    ...(summary !== title && needsZhTranslation(summary) ? { summary } : {}) };
+    ...(summary && summary !== title && needsZhTranslation(summary) ? { summary } : {}) };
+}
+
+export function sourceTranslationItem(item: SourceItem, id = item.id): TranslationItem {
+  const summary = itemDescription(item);
+  return translationItem(id, item.title, isPlaceholderExcerpt(summary, item.title) ? undefined : summary);
 }
 
 export function topicTranslationItem(topic: IdeaTopic): TranslationItem {
-  if (!isArchived(topic)) return sourceTranslationItem({ ...topic.primaryItem, title: topic.title });
-  const title = limitTranslationText(topic.title, "title");
-  return { id: topic.id, ...(needsZhTranslation(title) ? { title } : {}) };
+  if (isArchived(topic)) return translationItem(topic.id, topic.title);
+  return translationItem(topic.primaryItem.id, topic.title, selectSourceExcerpt(topic)?.text);
 }
 
 export function validZhTranslation(value: unknown): value is string {

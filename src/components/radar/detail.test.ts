@@ -182,10 +182,21 @@ it("cleans the stored Product Hunt summary in the drawer body and the original-p
     url: "https://www.producthunt.com/products/claude-mem", publishedAt: null, tags: [], points: 0, comments: 0,
   }], 0);
   const html = renderDrawer(undefined, stored);
-  expect(html).toContain('class="idea-description">Switch devices.');
+  expect(html).toContain('class="idea-description" data-excerpt-kind="source" data-excerpt-source="producthunt">Switch devices.');
   expect(html).toContain("memory.</p>");
   expect(html).toContain("Claude-Mem Cloud Sync · Switch devices.");
   expect(html).not.toContain("Discussion | Link");
+});
+
+it("shows the related source excerpt while retaining the main post link", () => {
+  const primary: SourceItem = { source: "baidu", region: "cn", id: "baidu:1", title: "海温预警", description: "https://example.org/a",
+    url: "https://www.baidu.com/s?wd=weather", publishedAt: null, tags: [], points: 0, comments: 0 };
+  const secondary: SourceItem = { ...primary, source: "ithome", id: "ithome:2", url: "https://ithome.com/weather/",
+    description: "研究团队比较了多个海域的同期记录，发现表层水温持续偏离长期平均值。" };
+  const html = renderDrawer(undefined, summarizeTopic("weather", [primary, secondary], 0));
+  expect(html).toContain('class="idea-original-post" href="' + primary.url + '"');
+  expect(html).toContain('data-excerpt-source="ithome"><span class="topic-excerpt-label">IT之家摘要：</span>' + secondary.description);
+  expect(html).not.toContain(primary.description);
 });
 
 describe("writing status in the topic drawer", () => {

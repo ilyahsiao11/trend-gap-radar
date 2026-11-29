@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { projectTopics } from '../client/filters';
+import { sourceTranslationItem, topicTranslationItem } from '../translation-shared';
 import type { SourceItem } from '../types';
+import { topicExcerpt } from './excerpt';
 import { classifyGap, HIGH_GAP_SCORE } from './gaps';
 import { categorizeKeywords, extractKeywords } from './keywords';
 import { clusterTopics } from './topics';
@@ -142,6 +145,48 @@ describe('near-duplicate headlines', () => {
     const older = item({ id: '17-3', title: 'Postgres 17.3 improves incremental backup checks', url });
     const newer = item({ id: '17-4', title: 'PostgreSQL 17.4 improves incremental backup checks', url });
     expect(clusterTopics([older, newer], now)).toHaveLength(2);
+  });
+});
+
+describe('excerpts of clustered topics', () => {
+  const title = 'AtlasFS adds incremental backups with restore verification';
+  const primary = item({ title, description: 'Read more', points: 1200 });
+  const thin = item({ id: 'lob', source: 'lobsters', title, description: title,
+    url: 'https://lobste.rs/s/atlas-fs/', comments: 200 });
+  const real = item({ id: 'ars', source: 'arstechnica', title,
+    description: 'Each backup now includes an integrity manifest checked on restore.',
+    url: 'https://arstechnica.com/atlas-fs/', points: 0, comments: 0 });
+
+  it('uses the first substantive related excerpt and leaves the primary post intact', () => {
+    const [topic] = clusterTopics([real, thin, primary], now);
+    expect(topic.primaryItem).toBe(primary);
+    expect(topic.relatedItems).toEqual([thin, real]);
+    expect(topicExcerpt(topic)).toEqual({ kind: 'source', source: 'arstechnica', text: real.description });
+    expect(topicTranslationItem(topic)).toEqual({ id: primary.id, title, summary: real.description });
+    expect(sourceTranslationItem(primary)).toEqual({ id: primary.id, title });
+  });
+
+  it('falls back to a highlight if source filtering removes the borrowed excerpt', () => {
+    const [topic] = clusterTopics([real, thin, primary], now);
+    const [visible] = projectTopics([topic], ['hackernews'], now);
+    expect(topicExcerpt(visible)).toMatchObject({ kind: 'highlight' });
+    expect(topicTranslationItem(visible)).toEqual({ id: primary.id, title });
+    expect(topicExcerpt(topic)).toMatchObject({ kind: 'source', source: 'arstechnica' });
+  });
+
+  it('keeps one substantive excerpt near the display cap without dropping original posts', () => {
+    const copies = Array.from({ length: 5 }, (_, i) => item({ id: 'copy-' + i, title,
+      url: 'https://example.org/repost/' + i, points: 60 - i, comments: 0 }));
+    const useful = item({ id: 'useful', title, url: 'https://example.org/real/',
+      description: real.description, points: 0, comments: 0 });
+    const posts = [primary, thin, ...copies, useful];
+    const topics = clusterTopics(posts, now);
+    const lead = topics.find(topic => topic.primaryItem === primary)!;
+    expect(lead.relatedItems).toHaveLength(5);
+    expect(lead.sourceIds).toEqual(['hackernews', 'lobsters']);
+    expect(topicExcerpt(lead)).toMatchObject({ text: useful.description, kind: 'source' });
+    expect(topics.flatMap(topic => [topic.primaryItem, ...topic.relatedItems]).map(post => post.id).sort())
+      .toEqual(posts.map(post => post.id).sort());
   });
 });
 

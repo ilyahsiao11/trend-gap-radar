@@ -101,6 +101,8 @@
   display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   margin: 0; color: var(--muted);
 }
+.feed-summary[data-excerpt-kind="highlight"] { display: block; }
+.topic-excerpt-label { margin-inline-end: .22em; color: var(--text); font-weight: 600; }
 .feed-opportunity {
   margin-top: 13px;
   padding: 10px 12px;

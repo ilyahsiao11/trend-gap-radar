@@ -4,14 +4,14 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, ExternalLink, Flame, MessageSquare, PencilLine, ThumbsUp, X } from "lucide-react";
 import { sources } from "@/config/sources";
 import { statusLabels, writingStatuses, type WritingStatus } from "@/lib/client/library";
-import { discussionLabel, discussionUrl, gapLabels, isArchived, itemDescription, originalPostUrl, trendLabels, type IdeaTopic } from "@/lib/client/model";
+import { discussionLabel, discussionUrl, gapLabels, isArchived, originalPostUrl, trendLabels, type IdeaTopic } from "@/lib/client/model";
 import { contentOutline } from "@/lib/client/outline";
 import { formatMagnitude, interactionCount, topicInteractions } from "@/lib/client/interactions";
 import { useBilingualTranslations } from "@/lib/client/translations";
 import { editorialRatingLabels, evaluateEditorialValue } from "@/lib/engine/editorial-value";
 import { topicTranslationItem } from "@/lib/translation-shared";
 import type { GapType } from "@/lib/types";
-import { categoryLabels, GapBadge, SemanticResonanceNote, SourceDots, SourceTimestamp, Sparkline } from "./feed";
+import { categoryLabels, GapBadge, SemanticResonanceNote, SourceDots, SourceTimestamp, Sparkline, TopicExcerptText } from "./feed";
 import { BilingualText } from "./bilingual-text";
 import { AiBriefPanel } from "./ai-brief-panel";
 import { CopyTopic } from "./copy-topic";
@@ -98,8 +98,6 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
   const originalUrl = originalPostUrl(topic);
   const input = topicTranslationItem(topic);
   const translation = useBilingualTranslations([input])[input.id];
-  const description = translation?.summaryZh && input.summary
-    ? input.summary : archived ? "" : itemDescription(topic.primaryItem);
   const items = archived ? [] : [topic.primaryItem, ...topic.relatedItems];
   const { points, comments, heat } = topicInteractions(items);
   const saved = status !== undefined;
@@ -149,7 +147,7 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
             {type && onGap && <button onClick={() => onGap(type)}>筛选缺口 · {gapLabels[type]}</button>}
             {onKeyword && keywordChoices.map(term => <button key={term} onClick={() => onKeyword(term)}>#{term}</button>)}
           </div>}
-        {description && <p className="idea-description"><BilingualText original={description} translation={translation?.summaryZh} /></p>}
+        <TopicExcerptText topic={topic} translationInput={input.summary} translation={translation?.summaryZh} />
         {!archived && <SemanticResonanceNote resonance={topic.resonance} />}
         <section className="idea-breakdown" aria-label="增速拆解">
           <h3>增速拆解</h3>

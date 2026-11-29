@@ -1381,3 +1381,24 @@
     - `title-match.ts` + `topics.ts` cleanly deduplicate cross-source rewrites across IT之家/知乎热榜/百度热搜/抖音热榜 and overseas RSS/HN while choosing the cleanest prefix-free canonical headline and preserving original titles in expandable sibling discussions.
     - Version/model-number conflict guard keeps `iPhone 16` vs `iPhone 17`, `GPT-4` vs `GPT-5`, `M4` vs `M5`, and `Claude 3.5` vs `Claude 4` strictly separate across all clustering entry points.
 - **Git Commit**: Committing Round 59 before dispatching Round 60 (10/15).
+
+---
+
+## Round 60 (15-Round Content & Semantic Sprint — 10/15): Boilerplate Excerpt Replacement, Cross-Source Real Excerpt Promotion & Structured Highlights
+
+- **Dispatched At**: 2026-11-30 02:29 CST
+- **Queued Message ID**: `01a22891-beff-7403-ad48-88e7148e4cae`
+- **Baseline Rollout Lines**: 20216
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Add `src/lib/engine/excerpt.ts` to detect boilerplate/template summaries (Baidu/Douyin rank placeholders, `来自 xxx，收录于 xxx`, bare URLs, title duplicates), promote real excerpts from sibling posts inside merged clusters, and generate transparent zero-Token structured `看点：` context lines when all sources lack real excerpts (without wasting translation quota on Chinese synthesized lines).
+  2. Integrate seamlessly into `topics.ts`, `feed.tsx`, and `detail.tsx`.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome 4-group visual QA (`/tmp/trendgap-round60-qa/`).
+
+
+### Round 60 Verification & Visual Review (Sprint 10/15)
+- **Completed At**: 2026-11-30 02:37 CST (Rollout line 20567, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (70/70 files, **1,815/1,815 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round60-qa/desktop-light-feed.png` and `mobile-dark-feed.png`:
+    - `excerpt.ts` replaces boilerplate rank/URL placeholders with attributed real sibling excerpts (`IT之家摘要：...`, `Ars Technica摘要：...`) when available, and synthesizes factual zero-Token `看点：` summaries otherwise without wasting translation quota on Chinese synthesized text.
+- **Git Commit**: Committing Round 60 before dispatching Round 61 (11/15).

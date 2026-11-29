@@ -7,13 +7,14 @@ import {
   MessageSquare, Minus, ThumbsUp, TrendingUp, TriangleAlert,
 } from "lucide-react";
 import { isBoardSource, sources } from "@/config/sources";
+import { topicExcerpt } from "@/lib/engine/excerpt";
 import { getLowSignalReason, lowSignalReasonLabels } from "@/lib/engine/quality";
 import type { SurgingKeyword } from "@/lib/engine/reports";
 import type { GapType, SourceId, SourceItem, TopicCluster } from "@/lib/types";
 import type { TopicDelta, TopicDeltas } from "@/lib/client/deltas";
 import { nextRankingSort, type RankingSort, type RankingSortKey } from "@/lib/client/filters";
 import { saveButtonLabel, statusLabels, type SavedStatuses, type WritingStatus } from "@/lib/client/library";
-import { categoryLabels, discussionLabel, discussionUrl, gapLabels, isArchived, itemDescription, trendLabels, type IdeaTopic } from "@/lib/client/model";
+import { categoryLabels, discussionLabel, discussionUrl, gapLabels, isArchived, trendLabels, type IdeaTopic } from "@/lib/client/model";
 import { splitHighlights, type HighlightTerms } from "@/lib/client/highlight";
 import { formatMagnitude, interactionCount, topicInteractions } from "@/lib/client/interactions";
 import { useBilingualTranslations } from "@/lib/client/translations";
@@ -158,27 +159,27 @@ function RelatedDiscussion({ topic }: { topic: TopicCluster }) {
   </details>;
 }
 
-function compactSummary(item: SourceItem) {
-  const { title, source, feedRank } = item;
-  const description = itemDescription(item).trim().replace(/\s+/g, " ");
-  if (description && description.toLowerCase() !== title.toLowerCase()) {
-    return description.length > 210 ? description.slice(0, 209).trimEnd() + "…" : description;
-  }
-  const ranked = feedRank !== undefined && Number.isSafeInteger(feedRank) && feedRank > 0;
-  if (source === "baidu") {
-    const lead = ranked ? `百度实时热搜第 ${feedRank} 位` : "收录于百度热搜实时榜";
-    return `${lead}，点击查看相关讨论与资讯。`;
-  }
-  if (source === "douyin") {
-    const lead = ranked ? `抖音实时热榜第 ${feedRank} 位` : "收录于抖音实时热榜";
-    return `${lead}，点击查看相关视频与讨论。`;
-  }
-  // Some feeds only publish headlines. The origin is still useful context.
-  try {
-    const origin = new URL(item.url).hostname.replace(/^(?:(?:www|m)\.)+/u, "");
-    const tags = item.tags.slice(0, 3).join("、");
-    return tags ? `来自 ${origin}，主题涉及${tags}。` : `来自 ${origin}，收录于 ${sources[source].name}。`;
-  } catch { return ""; }
+export function TopicExcerptText({ topic, compact = false, translationInput, translation, highlight }: {
+  topic: IdeaTopic;
+  compact?: boolean;
+  translationInput?: string;
+  translation?: string;
+  highlight?: (text: string) => ReactNode;
+}) {
+  const excerpt = topicExcerpt(topic);
+  if (!excerpt) return null;
+
+  const primarySource = isArchived(topic) ? topic.sourceIds[0] : topic.primaryItem.source;
+  const source = excerpt.kind === "source" ? excerpt.source : undefined;
+  const label = excerpt.kind === "highlight" ? "看点："
+    : source && source !== primarySource ? `${sources[source].name}摘要：` : undefined;
+  const translatedOriginal = excerpt.kind === "source" && translation ? translationInput : undefined;
+  const original = translatedOriginal ?? (compact && excerpt.text.length > 210 ? excerpt.text.slice(0, 209).trimEnd() + "…" : excerpt.text);
+  return <p className={compact ? "feed-summary" : "idea-description"} data-excerpt-kind={excerpt.kind}
+    data-excerpt-source={source}>
+    <BilingualText original={original} translation={translatedOriginal ? translation : undefined} highlight={highlight}
+      before={label && <span className="topic-excerpt-label">{label}</span>} />
+  </p>;
 }
 
 export function HighlightedText({ text, terms }: { text: string; terms: HighlightTerms }) {
@@ -201,20 +202,19 @@ function CardInteractions({ topic }: { topic: TopicCluster }) {
   </>;
 }
 
-function TopicCard({ topic, delta, status, highlights, focused, editorialValue, onOpen, onSave, onHideLowSignal, cursorRef, description, translation }: {
+function TopicCard({ topic, delta, status, highlights, focused, editorialValue, onOpen, onSave, onHideLowSignal, cursorRef, translationInput, translation }: {
   topic: TopicCluster; status?: WritingStatus; highlights: HighlightTerms; onOpen: TopicAction; onSave: TopicAction;
   delta?: TopicDelta;
   focused: boolean;
   editorialValue?: number;
   onHideLowSignal?: () => void;
   cursorRef?: RefObject<HTMLButtonElement | null>;
-  description?: string;
+  translationInput?: string;
   translation?: Translation;
 }) {
   const primary = topic.primaryItem;
   const saveLabel = saveButtonLabel(status);
   const saveAction = status ? `已收藏 · ${statusLabels[status]}，从选题库移除` : "收藏到选题库";
-  const summary = translation?.summaryZh && description ? description : compactSummary(primary);
   const highlight = (value: string) => <HighlightedText text={value} terms={highlights} />;
   const lowSignalReason = topic.lowSignal && onHideLowSignal ? getLowSignalReason(topic) : undefined;
   const lowSignalLabel = lowSignalReason ? `低质 · ${lowSignalReasonLabels[lowSignalReason]}` : "低质";
@@ -239,8 +239,7 @@ function TopicCard({ topic, delta, status, highlights, focused, editorialValue, 
     </div>
     <h2 className="feed-title"><button className="feed-open-topic" ref={cursorRef} type="button" aria-current={cursorRef ? true : undefined}
       onClick={() => onOpen(topic)}><BilingualText original={topic.title} translation={translation?.titleZh} highlight={highlight} /></button></h2>
-    {summary && <p className="feed-summary"><BilingualText original={summary}
-      translation={translation?.summaryZh} highlight={highlight} /></p>}
+    <TopicExcerptText topic={topic} compact translationInput={translationInput} translation={translation?.summaryZh} highlight={highlight} />
     {topic.gapType && <div className="feed-opportunity" data-priority={topic.gapScore >= 80 ? "high" : undefined}>
       <div className="feed-opportunity-head"><Lightbulb size={14} aria-hidden="true" />
         <strong>选题切入点</strong><GapBadge type={topic.gapType} />
@@ -309,7 +308,7 @@ export function Feed({ topics, deltas, savedStatuses, highlights, focusTopicIds,
     {entries.map(({ topic, input }) => <TopicCard key={topic.id} topic={topic} delta={deltas.get(topic.id)} status={savedStatuses.get(topic.id)}
       highlights={highlights} onOpen={onOpen} onSave={onSave} cursorRef={topic.id === cursor?.id ? cursorRef : undefined}
       focused={Boolean(!topic.lowSignal && focusTopicIds?.has(topic.id))} editorialValue={editorialValues?.get(topic.id)}
-      onHideLowSignal={onHideLowSignal} description={input.summary} translation={translations[input.id]} />)}
+      onHideLowSignal={onHideLowSignal} translationInput={input.summary} translation={translations[input.id]} />)}
     <More remaining={topics.length - limit} onClick={showMore} />
   </div>;
 }

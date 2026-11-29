@@ -99,11 +99,16 @@ describe("bilingual radar text", () => {
     expect(html).not.toContain('class="bilingual-original"');
   });
 
-  it("preserves the generated Chinese caption for an English headline without a source summary", () => {
-    const html = render("feed", { ...english, description: "" });
-    expect(html).toContain('<p class="feed-summary">来自 example.org，收录于 Dev.to。</p>');
-    expect(html).not.toContain(summaryZh);
-  });
+  it.each([["feed", "feed-summary"], ["detail", "idea-description"]] as const)(
+    "keeps the generated highlight in Chinese when %s has no source excerpt", (view, className) => {
+      const html = render(view, { ...english, description: "" });
+      expect(html).toContain(`<p class="${className}" data-excerpt-kind="highlight">`);
+      expect(html).toContain("看点：</span>Dev.to收录");
+      expect(html).toContain(titleZh);
+      expect(html).not.toContain(summaryZh);
+      expect(html).not.toContain("来自 example.org");
+    },
+  );
 
   it("keeps markup in a translation visible as text", () => {
     const html = renderToStaticMarkup(createElement(BilingualText, {
