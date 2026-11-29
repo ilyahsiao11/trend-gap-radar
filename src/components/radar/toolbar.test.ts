@@ -14,11 +14,29 @@ function renderToolbar(state: RadarUrlState, overrides: Partial<ComponentProps<t
     shareState: state, counts: { golden: 12, resonance: 4, new: 3 }, hasNewTopics: true,
     enabled: sourcesForPreset("all"), total: 37, searchRef: { current: null }, chartFilters: [],
     watch: { words: [], add: vi.fn() }, onClear: vi.fn(), onQuery: vi.fn(), onMode: vi.fn(),
-    onFilter: vi.fn(), onHidePublished: vi.fn(), hideLowSignal: false, lowSignalCount: 0, onHideLowSignal: vi.fn(), onInfoGap: vi.fn(), ...overrides,
+    onFilter: vi.fn(), onHidePublished: vi.fn(), hideLowSignal: false, lowSignalCount: 0, onHideLowSignal: vi.fn(), onInfoGap: vi.fn(),
+    onFocusChange: vi.fn(), ...overrides,
   }));
 }
 
 describe("shared topic toolbar", () => {
+  it("offers five focus options on the featured page, with a removable summary chip only when a focus is active", () => {
+    const feed = { ...ranking, view: "feed" as const };
+    const defaultMarkup = renderToolbar(feed, { feedSorting: { value: "combined", change: vi.fn() } });
+    expect(defaultMarkup).toMatch(/aria-label="搜索话题"[\s\S]*aria-label="精选排序"[\s\S]*aria-label="主攻赛道"/u);
+    expect(defaultMarkup).toContain('<option value="all" selected="">全部均衡</option>');
+    for (const [value, label] of [["ai", "AI 与大模型"], ["dev", "开发与开源"], ["biz", "商业与财经"], ["tech", "硬核科技"]]) {
+      expect(defaultMarkup).toContain(`<option value="${value}">${label}</option>`);
+    }
+    expect(defaultMarkup).not.toContain('class="filter-summary"');
+    const focusedMarkup = renderToolbar({ ...feed, focus: "ai", mode: "overseas", q: "model" });
+    expect(focusedMarkup).toContain('<option value="ai" selected="">AI 与大模型</option>');
+    expect(focusedMarkup).toContain('aria-label="移除筛选 主攻 AI 与大模型"');
+    expect(focusedMarkup).toContain("海外社区 / 搜索「model」");
+    expect(focusedMarkup).toContain("复制当前筛选链接");
+    expect(renderToolbar({ ...ranking, focus: "ai" })).not.toContain("主攻");
+  });
+
   it("exposes an independently shareable info-gap toggle only in the featured view", () => {
     expect(renderToolbar({ ...ranking, infoGap: true })).not.toContain("信息差");
     const feed = { ...ranking, view: "feed" as const };

@@ -44,6 +44,27 @@ describe("shareable radar views", () => {
     expect(urlForState(shared, { ...state, view: "ranking" }).searchParams.has("infogap")).toBe(false);
   });
 
+  it.each(["ai", "dev", "biz", "tech"] as const)("shares the featured preference %s with other controls", focus => {
+    const url = new URL(`?focus=${focus}&filter=cn&q=芯片&infogap=1&ref=editor#topics`, home);
+    const state = parseUrlState(url);
+    expect(state).toEqual({ ...defaults, focus, mode: "cn", q: "芯片", infoGap: true });
+    const shared = urlForState(url, state, "share");
+    expect(parseUrlState(shared)).toEqual(state);
+    expect(shared.searchParams.get("ref")).toBe("editor");
+    expect(shared.hash).toBe("#topics");
+    expect(urlForState(shared, { ...state, focus: "all" }).searchParams.has("focus")).toBe(false);
+    expect(urlForState(shared, { ...state, view: "ranking" }).searchParams.has("focus")).toBe(false);
+  });
+
+  it.each(["?focus=all", "?focus=unknown", "?focus=", "?tab=ranking&focus=ai", "?tab=digest&focus=dev"])(
+    "ignores a default, invalid or non-featured focus in %s", query => {
+      const url = new URL(query, home);
+      const state = parseUrlState(url);
+      expect(state.focus).toBeUndefined();
+      expect(urlForState(url, state).searchParams.has("focus")).toBe(false);
+    },
+  );
+
   it.each(["?infogap=0", "?infogap=true", "?infogap=", "?tab=ranking&infogap=1", "?tab=digest&infogap=1"])(
     "drops an invalid or out-of-scope information-gap switch %s", query => {
       const input = new URL(query, home);

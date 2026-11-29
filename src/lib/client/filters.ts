@@ -75,8 +75,12 @@ const sortValue = {
   latest: publishedTime,
 };
 
-export function sortFeaturedTopics(topics: TopicCluster[], sort: FeaturedSort) {
+export function sortFeaturedTopics(topics: TopicCluster[], sort: FeaturedSort, boost?: (topic: TopicCluster) => number) {
   const value = sortValue[sort];
+  if (sort === "combined" && boost) {
+    const adjustment = (topic: TopicCluster) => topic.lowSignal ? 0 : boost(topic);
+    return [...topics].sort((a, b) => value(b) - value(a) + (adjustment(b) - adjustment(a)) || compareDefaultRank(a, b));
+  }
   return [...topics].sort((a, b) => value(b) - value(a) || compareDefaultRank(a, b));
 }
 

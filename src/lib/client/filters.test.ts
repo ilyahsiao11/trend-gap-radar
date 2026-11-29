@@ -4,11 +4,12 @@ import { detailNeighbors, moveTopicCursor } from "./shortcuts";
 import type { TopicDeltas } from "./deltas";
 import type { WritingStatus } from "./library";
 import type { TopicTranslationLookup } from "../translation-shared";
-import type { SourceId, SourceItem } from "../types";
+import type { SourceId, SourceItem, TopicCluster } from "../types";
 import { buildHeatmap, buildReports } from "../engine/reports";
 import { pickInfoGapHighlights } from "../engine/info-gap";
 import { summarizeTopic } from "../engine/summary";
 import { mutedTopicIds } from "./mutewords";
+import { matchesVerticalFocus, verticalFocusBoost } from "./vertical-focus";
 import {
   defaultRankingSort, featuredCounts, filterFeaturedTopics, filterInfoGapTopics, filterPublishedTopics, filterTopicNoise, filterTopics, nextRankingSort, projectDigest,
   projectTopics, sortFeaturedTopics, sortRankingTopics, topFiveTopics, visibleKeywords,
@@ -355,6 +356,23 @@ describe("featured sorting", () => {
     const unknown = { ...gap, id: "unknown", primaryItem: { ...primary, publishedAt: "invalid" } };
     expect(sortFeaturedTopics([unknown, fast, gap], "latest").map(t => t.id)).toEqual(["fast", "gap", "unknown"]);
     expect(sortFeaturedTopics([unknown, gap], "gap").map(t => t.id)).toEqual(["gap", "unknown"]);
+  });
+
+  it("promotes relevant topics by 18 points without hiding other topics or displacing overwhelming signals", () => {
+    const leading = { ...solo, id: "leading", category: "science", velocityScore: 100, gapScore: 100, heatIndex: 100 };
+    const close = { ...solo, id: "close", category: "general", velocityScore: 78, gapScore: 50, heatIndex: 75 };
+    const focused = { ...solo, id: "focus", category: "ai", velocityScore: 70, gapScore: 48, heatIndex: 60 };
+    const noise = { ...focused, id: "noise", lowSignal: true as const, velocityScore: 66 };
+    const topics = [focused, close, leading, noise];
+    const boost = (topic: TopicCluster) => matchesVerticalFocus(topic, "ai") ? verticalFocusBoost : 0;
+
+    expect(sortFeaturedTopics(topics, "combined")).toEqual([leading, close, focused, noise]);
+    expect(sortFeaturedTopics(topics, "combined", boost)).toEqual([leading, focused, close, noise]);
+    expect(sortFeaturedTopics(topics, "combined", topic => topic === noise ? verticalFocusBoost : 0)).toEqual([leading, close, focused, noise]);
+    for (const sort of ["velocity", "gap", "latest"] as const) {
+      expect(sortFeaturedTopics(topics, sort, boost)).toEqual(sortFeaturedTopics(topics, sort));
+    }
+    expect(topics).toEqual([focused, close, leading, noise]);
   });
 });
 

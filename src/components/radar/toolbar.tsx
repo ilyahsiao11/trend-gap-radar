@@ -5,6 +5,7 @@ import { ArrowDownWideNarrow, ChevronDown, Search } from "lucide-react";
 import type { FeaturedFilter, FeaturedSort, QuickFilter } from "@/lib/client/filters";
 import { sourceSelectionLabel } from "@/lib/client/source-presets";
 import type { RadarUrlState } from "@/lib/client/url-state";
+import { parseVerticalFocus, verticalFocuses, verticalFocusLabels, type VerticalFocus } from "@/lib/client/vertical-focus";
 import type { SourceId } from "@/lib/types";
 import { FilterSummary, type NoiseSummary, type SearchWatchwords } from "./filter-summary";
 
@@ -29,6 +30,7 @@ interface ToolbarProps {
   onHidePublished: (enabled: boolean) => void;
   onHideLowSignal: (enabled: boolean) => void;
   onInfoGap: (enabled: boolean) => void;
+  onFocusChange: (focus: VerticalFocus) => void;
   onFilter: (filter: FeaturedFilter | null) => void;
   onMode: (value: QuickFilter) => void;
   onQuery: (value: string) => void;
@@ -36,10 +38,15 @@ interface ToolbarProps {
 }
 
 export function Toolbar({ searchRef, chartFilters, enabled, total, shareState, watch, counts, hasNewTopics,
-  feedSorting, hidePublished, hideLowSignal, lowSignalCount, muted, onHidePublished, onHideLowSignal, onInfoGap, onFilter, onMode, onQuery, onClear }: ToolbarProps) {
+  feedSorting, hidePublished, hideLowSignal, lowSignalCount, muted, onHidePublished, onHideLowSignal, onInfoGap, onFocusChange, onFilter, onMode, onQuery, onClear }: ToolbarProps) {
   const { mode, featured, q: query } = shareState;
   const feed = shareState.view === "feed";
   const infoGap = feed && Boolean(shareState.infoGap);
+  const focus = feed ? shareState.focus ?? "all" : "all";
+  const chips = focus === "all" ? chartFilters : [...chartFilters, {
+    label: `主攻 ${verticalFocusLabels[focus]}`,
+    clear: () => onFocusChange("all"),
+  }];
   const active = [mode === "all" ? "" : quickLabels[mode], featured && featuredLabels[featured],
     hidePublished && "隐藏已发布", infoGap && "信息差", query.trim() && "搜索「" + query.trim() + "」", sourceSelectionLabel(enabled),
   ].filter((label): label is string => Boolean(label));
@@ -75,8 +82,16 @@ export function Toolbar({ searchRef, chartFilters, enabled, total, shareState, w
         </select>
         <ChevronDown size={12} aria-hidden="true" />
       </label>}
+      {feed && <label className="stream-sort stream-focus" data-active={focus !== "all" || undefined}
+        title="主攻赛道影响综合排序与跨区信息差亮点">
+        <span aria-hidden="true">赛道</span>
+        <select aria-label="主攻赛道" value={focus} onChange={event => onFocusChange(parseVerticalFocus(event.currentTarget.value))}>
+          {verticalFocuses.map(option => <option key={option} value={option}>{verticalFocusLabels[option]}</option>)}
+        </select>
+        <ChevronDown size={12} aria-hidden="true" />
+      </label>}
     </div></div>
-    <FilterSummary labels={active} chips={chartFilters} total={total} shareState={shareState} watch={watch} onClear={onClear}
+    <FilterSummary labels={active} chips={chips} total={total} shareState={shareState} watch={watch} onClear={onClear}
       noise={{ lowSignal: hideLowSignal ? { count: lowSignalCount, clear: () => onHideLowSignal(false) } : undefined, muted }}/>
   </div>;
 }

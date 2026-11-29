@@ -200,9 +200,10 @@ function CardInteractions({ topic }: { topic: TopicCluster }) {
   </>;
 }
 
-function TopicCard({ topic, delta, status, highlights, onOpen, onSave, cursorRef, description, translation }: {
+function TopicCard({ topic, delta, status, highlights, focused, onOpen, onSave, cursorRef, description, translation }: {
   topic: TopicCluster; status?: WritingStatus; highlights: HighlightTerms; onOpen: TopicAction; onSave: TopicAction;
   delta?: TopicDelta;
+  focused: boolean;
   cursorRef?: RefObject<HTMLButtonElement | null>;
   description?: string;
   translation?: Translation;
@@ -222,7 +223,10 @@ function TopicCard({ topic, delta, status, highlights, onOpen, onSave, cursorRef
       {delta?.kind === "new" && <NewBadge />}
       <span className="feed-primary-source"><i style={{ backgroundColor: sources[primary.source].color }} />{sources[primary.source].name}</span>
       <SourceTimestamp item={primary} />
-      <span className="feed-domain">{categoryLabels[topic.category] ?? topic.category}</span>
+      <div className="feed-tags">
+        <span className="feed-domain">{categoryLabels[topic.category] ?? topic.category}</span>
+        {focused && <span className="feed-focus" title="符合主攻赛道">主攻</span>}
+      </div>
     </div>
     <h2 className="feed-title"><button className="feed-open-topic" ref={cursorRef} type="button" aria-current={cursorRef ? true : undefined}
       onClick={() => onOpen(topic)}><BilingualText original={topic.title} translation={translation?.titleZh} highlight={highlight} /></button></h2>
@@ -283,15 +287,16 @@ function useVisibleListTranslations(topics: TopicCluster[], limit: number) {
   return { list, entries, translations };
 }
 
-export function Feed({ topics, deltas, savedStatuses, highlights, onOpen, onSave, cursor, suspendCursorFocus = false }: TopicList & CursorProps & {
+export function Feed({ topics, deltas, savedStatuses, highlights, focusTopicIds, onOpen, onSave, cursor, suspendCursorFocus = false }: TopicList & CursorProps & {
   deltas: TopicDeltas; savedStatuses: SavedStatuses; highlights: HighlightTerms; onSave: TopicAction;
+  focusTopicIds?: ReadonlySet<string>;
 }) {
   const { limit, cursorRef, showMore } = useCursorPage(topics, cursor, suspendCursorFocus);
   const { list, entries, translations } = useVisibleListTranslations(topics, limit);
   return <div className="feed-stream" ref={list}>
     {entries.map(({ topic, input }) => <TopicCard key={topic.id} topic={topic} delta={deltas.get(topic.id)} status={savedStatuses.get(topic.id)}
       highlights={highlights} onOpen={onOpen} onSave={onSave} cursorRef={topic.id === cursor?.id ? cursorRef : undefined}
-      description={input.summary} translation={translations[input.id]} />)}
+      focused={Boolean(!topic.lowSignal && focusTopicIds?.has(topic.id))} description={input.summary} translation={translations[input.id]} />)}
     <More remaining={topics.length - limit} onClick={showMore} />
   </div>;
 }

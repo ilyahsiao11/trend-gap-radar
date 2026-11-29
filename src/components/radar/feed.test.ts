@@ -186,6 +186,24 @@ it("shows the saved topic's status in both lists and leaves a matching unsaved t
   }
 });
 
+it("marks only matching non-low-signal cards as focused without removing any articles", () => {
+  const topic = summarizeTopic("focused", [{
+    id: "post", title: "SQLite indexes", source: "devto", region: "overseas", publishedAt: null,
+    url: "https://example.org/post", points: 0, comments: 0, description: "", tags: [],
+  }], 0);
+  const topics: TopicCluster[] = [topic, { ...topic, id: "elsewhere" }, { ...topic, id: "low-signal", lowSignal: true }];
+  const props = { topics, deltas: new Map(), savedStatuses: new Map(), cursor: null,
+    highlights: highlightTerms("", "", null, []), onOpen: vi.fn(), onSave: vi.fn() };
+  const render = (focusTopicIds?: ReadonlySet<string>) => renderToStaticMarkup(createElement(Feed, { ...props, focusTopicIds }));
+  expect(render()).not.toContain('class="feed-focus"');
+  const focusedMarkup = render(new Set(["focused", "low-signal"]));
+  const articles = focusedMarkup.match(/<article[^>]*>[\s\S]+?<\/article>/gu) ?? [];
+  expect(articles).toHaveLength(3);
+  expect(articles[0]).toContain('<span class="feed-focus" title="符合主攻赛道">主攻</span>');
+  expect(articles[1]).not.toContain('class="feed-focus"');
+  expect(articles[2]).not.toContain('class="feed-focus"');
+});
+
 it.each(["claude agent", "Ｃｌａｕｄｅ　ａｇｅｎｔ"])("marks title and summary terms under the list query %s", query => {
   const topic = summarizeTopic("found", [{
     id: "post", source: "devto", region: "overseas", publishedAt: null, url: "https://example.org/post",

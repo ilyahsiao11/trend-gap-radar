@@ -5,6 +5,7 @@ import { categoryLabels } from "./model";
 import { sourcesForPreset } from "./source-presets";
 import { urlForView, viewFromUrl, type WorkspaceView } from "./tabs";
 import { isSource } from "./validation";
+import { parseVerticalFocus, type VerticalFocus } from "./vertical-focus";
 import { normalizeWatchword, type WatchFilter } from "./watchwords";
 
 const allSources = sourcesForPreset("all");
@@ -21,6 +22,7 @@ export interface RadarUrlState {
   watch?: WatchFilter;
   hidePublished?: boolean;
   infoGap?: boolean;
+  focus?: VerticalFocus;
 }
 
 function isListView(view: WorkspaceView) {
@@ -65,6 +67,8 @@ export function parseUrlState(url: URL): RadarUrlState {
   }
   if (view === "feed") {
     if (params.get("infogap") === "1") state.infoGap = true;
+    const focus = parseVerticalFocus(params.get("focus"));
+    if (focus !== "all") state.focus = focus;
     const word = normalizeWatchword(params.get("watch") ?? "");
     if (word) state.watch = { word };
     else if (params.get("watchlist") === "1") state.watch = "any";
@@ -75,7 +79,7 @@ export function parseUrlState(url: URL): RadarUrlState {
 export function urlForState(url: URL, state: RadarUrlState, destination: "address" | "share" = "address"): URL {
   const next = urlForView(url, state.view);
   const params = next.searchParams;
-  for (const key of ["filter", "gap", "keyword", "q", "category", "source", "sources", "watch", "watchlist", "hidePublished", "infogap"]) params.delete(key);
+  for (const key of ["filter", "gap", "keyword", "q", "category", "source", "sources", "watch", "watchlist", "hidePublished", "infogap", "focus"]) params.delete(key);
   // A region or gap filter can coexist with a topic filter in either list.
   if (isListView(state.view) && state.mode !== "all") params.append("filter", state.mode);
   if (acceptsTopicFilter(state.view, state.featured)) params.append("filter", state.featured);
@@ -98,5 +102,6 @@ export function urlForState(url: URL, state: RadarUrlState, destination: "addres
   }
   if (isListView(state.view) && state.hidePublished) params.set("hidePublished", "1");
   if (state.view === "feed" && state.infoGap) params.set("infogap", "1");
+  if (state.view === "feed" && state.focus && state.focus !== "all") params.set("focus", state.focus);
   return next;
 }

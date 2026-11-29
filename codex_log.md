@@ -1294,3 +1294,25 @@
     - `semantic-cluster.ts` now excludes `lowSignal` topics and balances up to 30 overseas + 30 CN candidates (backfilling up to 60).
     - Daily Digest automatically excludes `lowSignal` topics, displays `跨区观察` (`海外→国内`, `国内→海外`, `语义共振`), and passes that context into `POST /api/ai/digest-intro` with click-only `重新生成` (`force: true`) preserving old copy on failure.
 - **Git Commit**: Committing Round 55 before dispatching Round 56 (6/15).
+
+---
+
+## Round 56 (15-Round Content & Semantic Sprint — 6/15): Vertical Focus Presets (主攻赛道偏好加权)
+
+- **Dispatched At**: 2026-11-30 01:56 CST
+- **Queued Message ID**: `01a22873-5580-7a63-a478-515c8abf55d6`
+- **Baseline Rollout Lines**: 18897
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Add zero-Token vertical focus matcher & soft boost (`all` | `ai` | `dev` | `biz` | `tech`) matching category + EN/ZH title/summary keywords while strictly denying boost to `lowSignal` topics.
+  2. Soft-boost matching topics in `精选` composite sort and `跨区信息差亮点` selection without hard-hiding major breaking news; surface a compact `赛道` selector next to the sort dropdown, subtle `主攻` badge on matched cards, filter summary reset, `localStorage` persistence, and `?focus=` URL deep-link sync.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome 4-group visual QA (`/tmp/trendgap-round56-qa/`).
+
+
+### Round 56 Verification & Visual Review (Sprint 6/15)
+- **Completed At**: 2026-11-30 02:02 CST (Rollout line 19157, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (67/67 files, **1,578/1,578 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round56-qa/desktop-light-ai.png` and `mobile-dark-tech.png`:
+    - Compact `赛道` selector sits cleanly alongside `综合` sort and search on both 1440px desktop and 390px mobile with 0px horizontal overflow.
+    - Soft +18 boost reorders `精选` and `跨区信息差亮点` without hiding major breaking news, strictly excludes `lowSignal` posts (even when containing track keywords like "Claude"), renders a subtle `主攻` badge on matched cards, and syncs to `?focus=` + `localStorage`.
+- **Git Commit**: Committing Round 56 before dispatching Round 57 (7/15).

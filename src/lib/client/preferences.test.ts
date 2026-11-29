@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { autoRefreshKey, hideLowSignalKey, hidePublishedKey, readHideLowSignal, readHidePublished, readInfoGapHighlightsCollapsed, writeHideLowSignal, writeHidePublished, writeInfoGapHighlightsCollapsed } from "./preferences";
+import { autoRefreshKey, hideLowSignalKey, hidePublishedKey, readHideLowSignal, readHidePublished, readInfoGapHighlightsCollapsed, readVerticalFocus, verticalFocusKey, writeHideLowSignal, writeHidePublished, writeInfoGapHighlightsCollapsed, writeVerticalFocus } from "./preferences";
+
+describe("vertical focus preference", () => {
+  it("stores each selection and resets to a balanced default independently", () => {
+    const values = new Map<string, string>([[hideLowSignalKey, "1"]]);
+    const storage = { getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); } };
+    expect(readVerticalFocus(storage)).toBe("all");
+    for (const focus of ["ai", "dev", "biz", "tech", "all"] as const) {
+      writeVerticalFocus(focus, storage);
+      expect(values.get(verticalFocusKey)).toBe(focus);
+      expect(readVerticalFocus(storage)).toBe(focus);
+    }
+    expect(readHideLowSignal(storage)).toBe(true);
+  });
+
+  it("falls back safely on invalid values and unavailable storage", () => {
+    expect(readVerticalFocus({ getItem: () => "all balanced" })).toBe("all");
+    expect(readVerticalFocus({ getItem() { throw new Error("denied"); } })).toBe("all");
+    expect(() => writeVerticalFocus("ai", { setItem() { throw new Error("denied"); } })).not.toThrow();
+  });
+});
 
 it("stores the info gap highlight expansion preference independently", () => {
   const values = new Map<string, string>([[hideLowSignalKey, "1"]]);

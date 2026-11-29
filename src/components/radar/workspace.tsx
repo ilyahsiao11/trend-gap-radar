@@ -14,12 +14,13 @@ import { detailNeighbors, detailReturnId, moveTopicCursor, openOriginalPost, wor
 import { copyText } from "@/lib/client/clipboard";
 import { savedStatusesById, topicBriefMarkdown } from "@/lib/client/library";
 import { mutedTopicIds } from "@/lib/client/mutewords";
-import { hideLowSignalKey, hidePublishedKey, readHideLowSignal, readHidePublished, writeHideLowSignal, writeHidePublished } from "@/lib/client/preferences";
+import { hideLowSignalKey, hidePublishedKey, readHideLowSignal, readHidePublished, readVerticalFocus, writeHideLowSignal, writeHidePublished, writeVerticalFocus } from "@/lib/client/preferences";
 import { historyWithSources, sourcesFromHistory } from "@/lib/client/source-history";
 import { restoreSourceSelection, writeSourcePreference } from "@/lib/client/source-presets";
 import { tabLink } from "@/lib/client/tabs";
 import { useCachedTranslationLookup, useCachedTranslationReader } from "@/lib/client/translations";
 import { parseUrlState, urlForState, type RadarUrlState } from "@/lib/client/url-state";
+import { matchesVerticalFocus, verticalFocusBoost, type VerticalFocus } from "@/lib/client/vertical-focus";
 import { highlightTerms } from "@/lib/client/highlight";
 import { filterWatchedTopics, watchwordMatches } from "@/lib/client/watchwords";
 import { HIGH_GAP_SCORE } from "@/lib/engine/gaps";
@@ -105,6 +106,7 @@ export function RadarWorkspace() {
   const [feedChoice, setFeedFilter] = useState<FeaturedFilter | "prefer-golden" | null>(null);
   const [onlyInfoGap, setOnlyInfoGap] = useState(false);
   const [feedSort, setFeedSort] = useState<FeaturedSort>("combined");
+  const [verticalFocus, setVerticalFocus] = useState<VerticalFocus>("all");
   const [rankMode, setRankMode] = useState<QuickFilter>("all");
   const [rankFilter, setRankFilter] = useState<FeaturedFilter | null>(null);
   const [rankSort, setRankSort] = useState<RankingSort>(defaultRankingSort);
@@ -128,7 +130,7 @@ export function RadarWorkspace() {
   const watchSelection = onFeed ? watch.selection : null;
   const lookupTranslation = useCachedTranslationLookup(
     (listView && (Boolean(query.trim()) || mute.words.length > 0))
-      || (onFeed && (watch.words.length > 0 || watchSelection !== null)),
+      || (onFeed && (watch.words.length > 0 || watchSelection !== null || verticalFocus !== "all")),
   );
   useEffect(() => {
     function restore() {
@@ -138,6 +140,8 @@ export function RadarWorkspace() {
       const restoredSources = restoreSourceSelection(state.enabledSources ?? sourcesFromHistory(window.history.state));
       setSourceSelection(restoredSources);
       setHidePublished(state.hidePublished ?? readHidePublished());
+      const focus = state.focus ?? readVerticalFocus();
+      setVerticalFocus(focus);
       switch (state.view) {
         case "feed":
         case "ranking":
@@ -164,7 +168,7 @@ export function RadarWorkspace() {
           setLibraryQuery(state.q);
           break;
       }
-      replaceViewUrl({ ...state, enabledSources: restoredSources });
+      replaceViewUrl({ ...state, focus, enabledSources: restoredSources });
     }
     restore();
     setUrlReady(true);
@@ -208,14 +212,21 @@ export function RadarWorkspace() {
   const shareState = useMemo<RadarUrlState>(() => ({
     view, mode, featured: filter, gap: activeGap, keyword, q: activeQuery,
     category, enabledSources: sourceSelection, watch: watchSelection, hidePublished: hidingPublished, infoGap: filteringInfoGap,
-  }), [view, mode, filter, activeGap, keyword, activeQuery, category, sourceSelection, watchSelection, hidingPublished, filteringInfoGap]);
+    focus: onFeed ? verticalFocus : undefined,
+  }), [view, mode, filter, activeGap, keyword, activeQuery, category, sourceSelection, watchSelection, hidingPublished, filteringInfoGap, onFeed, verticalFocus]);
   useEffect(() => {
     if (urlReady) replaceViewUrl(shareState);
   }, [urlReady, shareState]);
   const filteredBase = useMemo(() => filterFeaturedTopics(base, filter, deltas), [base, filter, deltas]);
   const slices = useMemo(() => insightSlices(filteredBase, chartSelection), [filteredBase, chartSelection]);
   const shown = slices.shown;
-  const infoGapHighlights = useMemo(() => onFeed ? pickInfoGapHighlights(shown) : [], [onFeed, shown]);
+  const focusTopicIds = useMemo(() => {
+    if (!onFeed || verticalFocus === "all") return;
+    return new Set(shown.filter(topic => matchesVerticalFocus(topic, verticalFocus, lookupTranslation)).map(topic => topic.id));
+  }, [onFeed, verticalFocus, shown, lookupTranslation]);
+  const focusBoost = useMemo(() => focusTopicIds?.size
+    ? (topic: TopicCluster) => focusTopicIds.has(topic.id) ? verticalFocusBoost : 0 : undefined, [focusTopicIds]);
+  const infoGapHighlights = useMemo(() => onFeed ? pickInfoGapHighlights(shown, 3, focusBoost) : [], [onFeed, shown, focusBoost]);
   const counts = useMemo(() => {
     // Counts preview each pill under the other active constraints.
     const eligible = filteredBase === base ? shown : insightSlices(base, chartSelection).shown;
@@ -226,9 +237,9 @@ export function RadarWorkspace() {
     return visibleKeywords(slices.keywords);
   }, [category, gap, filteredBase, topics, enabled.length, data, slices.keywords]);
   const orderedTopics = useMemo(() => {
-    if (view === "feed") return sortFeaturedTopics(shown, feedSort);
+    if (view === "feed") return sortFeaturedTopics(shown, feedSort, focusBoost);
     return view === "ranking" ? sortRankingTopics(shown, rankSort) : shown;
-  }, [shown, view, feedSort, rankSort]);
+  }, [shown, view, feedSort, rankSort, focusBoost]);
   const topTopics = useMemo(() => topFiveTopics(shown), [shown]);
   const railCursor = cursor?.origin === "rail";
   const readingOrder = reader?.sequence ?? (listView ? (railCursor ? topTopics : orderedTopics) : null);
@@ -315,6 +326,7 @@ export function RadarWorkspace() {
   function reset() {
     if (hidingPublished) changeHidePublished(false);
     if (listView && hideLowSignal) changeHideLowSignal(false);
+    if (onFeed && verticalFocus !== "all") changeVerticalFocus("all");
     if (view !== "ranking") {
       setFeedFilter(null); setFeedMode("all"); setFeedQuery("");
       setOnlyInfoGap(false);
@@ -326,6 +338,10 @@ export function RadarWorkspace() {
     setKeyword("");
     setGap(null); setDigestGap(null); setCategory(null);
     resetLibraryFilters();
+  }
+  function changeVerticalFocus(focus: VerticalFocus) {
+    setVerticalFocus(focus);
+    writeVerticalFocus(focus);
   }
   function chooseSources(ids: SourceId[]) {
     setSourceSelection(ids.length === sourceIds.length ? undefined : ids);
@@ -493,6 +509,7 @@ export function RadarWorkspace() {
             hidePublished={hasPublished ? hidePublished : undefined} onHidePublished={changeHidePublished}
             hideLowSignal={hideLowSignal} lowSignalCount={lowSignalCount} onHideLowSignal={changeHideLowSignal}
             onInfoGap={setOnlyInfoGap}
+            onFocusChange={changeVerticalFocus}
             muted={mutedCount ? { count: mutedCount, manage: manageMuted } : undefined}
             counts={counts} hasNewTopics={hasNewTopics} onFilter={chooseFeaturedFilter}
             feedSorting={onFeed ? { value: feedSort, change: setFeedSort } : undefined}
@@ -516,7 +533,8 @@ export function RadarWorkspace() {
                 event.preventDefault();
                 navigate("digest");
               }}>查看最近日报</a>}</section> :
-            onFeed ? <Feed topics={orderedTopics} deltas={deltas} cursor={cursor} suspendCursorFocus={!!detail || railCursor} highlights={highlights} savedStatuses={savedStatuses} onOpen={openListTopic} onSave={save}/> :
+            onFeed ? <Feed topics={orderedTopics} deltas={deltas} cursor={cursor} suspendCursorFocus={!!detail || railCursor} highlights={highlights}
+              focusTopicIds={focusTopicIds} savedStatuses={savedStatuses} onOpen={openListTopic} onSave={save}/> :
               <Ranking topics={orderedTopics} deltas={deltas} cursor={cursor} suspendCursorFocus={!!detail} highlights={highlights} savedStatuses={savedStatuses} sort={rankSort} onSort={changeRankSort} onOpen={openListTopic}/>}
         </div>
         {onFeed && <div className="right-column" data-expanded={railOpen}>

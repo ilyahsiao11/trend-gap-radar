@@ -32,7 +32,9 @@ export function isInfoGapTopic(topic: TopicSignals) {
   return isDirection(classifyInfoGap(topic));
 }
 
-export function pickInfoGapHighlights<T extends TopicSignals & { readonly id: string }>(topics: readonly T[], limit = 3) {
+export function pickInfoGapHighlights<T extends TopicSignals & { readonly id: string }>(
+  topics: readonly T[], limit = 3, boost?: (topic: T) => number,
+) {
   const size = Math.max(0, Math.min(3, Math.trunc(limit)));
   if (!size) return [];
 
@@ -44,7 +46,9 @@ export function pickInfoGapHighlights<T extends TopicSignals & { readonly id: st
     const kind = classifyInfoGap(topic);
     if (isDirection(kind)) {
       // Lead with momentum while still giving a strong writing angle substantial weight.
-      highlights[kind].push({ topic, kind, score: 2 * topic.velocityScore + topic.gapScore, platformCount: new Set(topic.sourceIds).size });
+      // The optional boost is in 0–100 score units, while this score is out of 300.
+      const score = 2 * topic.velocityScore + topic.gapScore + 3 * (boost?.(topic) ?? 0);
+      highlights[kind].push({ topic, kind, score, platformCount: new Set(topic.sourceIds).size });
     }
   }
   const overseas = highlights["overseas-to-cn"];

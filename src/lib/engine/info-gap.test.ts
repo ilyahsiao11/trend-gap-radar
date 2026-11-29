@@ -80,4 +80,19 @@ describe("info gap highlights", () => {
       expect(pickInfoGapHighlights(input).map(entry => entry.topic.id)).toEqual([broad.id, singleA.id, singleB.id]);
     }
   });
+
+  it("applies the focus boost within each direction while retaining quotas and eligibility", () => {
+    const leading = topic("leading", ["reddit"], 95, 90);
+    const close = topic("close", ["producthunt"], 75, 70);
+    const focused = topic("focus", ["lobsters"], 65, 56);
+    const noise = topic("noise", ["reddit"], 100, 100, true);
+    const quiet = topic("quiet", ["v2ex"], 44, 54);
+    const list = [leading, close, focused, noise, quiet, domestic[0]];
+    const boost = (entry: typeof leading) => [focused, noise, quiet].includes(entry) ? 18 : 0;
+    expect(pickInfoGapHighlights(list).map(entry => entry.topic.id)).toEqual([leading.id, close.id, domestic[0].id]);
+    expect(pickInfoGapHighlights(list, 3, boost)).toEqual([
+      { topic: leading, kind: "overseas-to-cn" }, { topic: focused, kind: "overseas-to-cn" },
+      { topic: domestic[0], kind: "cn-to-overseas" },
+    ]);
+  });
 });
