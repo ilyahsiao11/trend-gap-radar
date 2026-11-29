@@ -81,6 +81,16 @@ describe("semantic candidate selection", () => {
     expect(semanticFingerprint([{ ...english, id: "new" }, chinese])).not.toBe(hash);
     expect(semanticFingerprint([{ ...english, title: "Changed title" }, chinese])).not.toBe(hash);
   });
+
+  it("reserves the semantic window for threads left unmatched by deterministic headline deduplication", () => {
+    const copies = [
+      topic("wrapped", "hackernews", "Show HN: WaveForge releases incremental backups for large PostgreSQL clusters!"),
+      topic("clean", "arstechnica", "WaveForge releases incremental backups for large PostgreSQL clusters, with restore verification"),
+    ];
+    const clustered = clusterTopics([copies[0].primaryItem, copies[1].primaryItem, otherCN.primaryItem], now);
+    expect(clustered).toHaveLength(2);
+    expect(semanticCandidates(clustered).map(candidate => candidate.title)).toEqual([otherCN.title]);
+  });
 });
 
 describe("semantic cluster refinement", () => {
@@ -165,6 +175,17 @@ describe("semantic cluster refinement", () => {
     const complete = model({ merges: [{ topicIds: topics.map(topic => topic.id), entity: "谷歌手机新机上市", reason: "两帖讨论同一款新机。" }] });
     const refine = createSemanticClusterer({ cacheFile: null, configured, complete });
     await expect(refine(topics, now)).resolves.toBe(topics);
+  });
+
+  it.each([
+    ["GPT-4 adds cached inference batches and supports MCP", "GPT-5 adds cached inference batches and supports MCP"],
+    ["Claude 3.5 adjusts cache pricing", "Claude 4 adjusts cache pricing"],
+    ["Apple 在美国上调年度订阅价格", "Apple 在美国下调年度订阅价格"],
+  ])("rejects conflicting headlines even if the model proposes a merge: %s", async (title, otherTitle) => {
+    const originals = [topic("a", "hackernews", title), topic("b", "v2ex", otherTitle)];
+    const complete = model({ merges: [{ topicIds: ["a", "b"], entity: "订阅与缓存调整", reason: "讨论同一项调整。" }] });
+    const refine = createSemanticClusterer({ cacheFile: null, configured, complete });
+    await expect(refine(originals, now)).resolves.toBe(originals);
   });
 
   it("ignores a real snapshot topic ID which was outside the submitted candidate set", async () => {

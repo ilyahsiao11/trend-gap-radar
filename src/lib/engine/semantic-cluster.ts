@@ -8,6 +8,7 @@ import type { TopicCluster } from "../types";
 import { newsEntities } from "./aliases";
 import { broadTerms, resonanceSignals } from "./resonance";
 import { summarizeTopic } from "./summary";
+import { conflictingTitleActions, conflictingTitleModels, prepareTitle } from "./title-match";
 
 const candidateLimit = 60;
 const regionalReserve = candidateLimit / 2;
@@ -98,7 +99,10 @@ function parseBatch(input: unknown): CachedBatch | null {
   return { completedAt: input.completedAt, merges: parseMerges(input.merges) };
 }
 
-function conflictingModels(topics: TopicCluster[]) {
+function conflictingHeadlines(topics: TopicCluster[]) {
+  const titles = topics.map(({ primaryItem }) => prepareTitle(primaryItem.title));
+  if (titles.some((title, index) => titles.slice(index + 1)
+    .some(other => conflictingTitleModels(title, other) || conflictingTitleActions(title, other)))) return true;
   const models = topics.map(({ primaryItem }) => [...resonanceSignals(primaryItem).models]);
   const family = (model: string) => model.endsWith("nm") ? "nm" : model.split("-")[0];
   return models.some((identities, index) => models.slice(index + 1).some(other =>
@@ -114,7 +118,7 @@ function eligibleMerges(merges: readonly SemanticMerge[], topicsById: ReadonlyMa
       return topic && !used.has(id) ? [topic] : [];
     });
     if (members.length !== merge.topicIds.length || new Set(members.map(topic => topic.primaryItem.source)).size < 2
-      || conflictingModels(members)) return [];
+      || conflictingHeadlines(members)) return [];
     for (const id of merge.topicIds) used.add(id);
     return [{ ...merge, members }];
   });

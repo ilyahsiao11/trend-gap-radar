@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { SourceId, SourceItem, TopicCluster } from '../types';
 import { broadTerms, isDistinctiveNewsTerm, resonanceLabel, resonanceSignals } from './resonance';
 import { summarizeTopic } from './summary';
+import { conflictingTitleActions, conflictingTitleModels, prepareTitle, titleSimilarity } from './title-match';
 import { extractKeywords } from './keywords';
 import { calculateVelocity } from './velocity';
 
@@ -32,8 +33,7 @@ function prepare(item: SourceItem, now: number) {
   }
   return {
     item, key: item.source + ':' + item.id, url, domain: url.split(/[/?#]/u)[0], evidence, signals,
-    title: item.title.normalize('NFKC').toLowerCase().replace(/^(?:(?:show|ask|tell) hn\s*:)\s*/u, '')
-      .replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim(),
+    title: prepareTitle(item.title),
     tokens: new Set(extractKeywords(item.title)),
     versions: new Set(Array.from(item.title.normalize('NFKC').matchAll(/\bv?(\d+\.\d+(?:\.\d+)*)\b/giu), match => match[1])),
     rank: calculateVelocity([item], now).velocityScore,
@@ -43,16 +43,24 @@ function prepare(item: SourceItem, now: number) {
 type Entry = ReturnType<typeof prepare>;
 
 function sameArticle(a: Entry, b: Entry) {
-  return Boolean(a.url && a.url === b.url) || (a.title.length >= 8 && a.title === b.title
+  return Boolean(a.url && a.url === b.url) || (!a.title.isShort && a.title.normalized === b.title.normalized
     && [...a.tokens].some(token => !broadTerms.has(token)));
 }
 
+function canGroup(left: readonly Entry[], right: readonly Entry[]) {
+  // Check all members so a repost without a model cannot bridge conflicting versions.
+  return left.every(a => right.every(b => !conflictingTitleModels(a.title, b.title)
+    && ((a.url && a.url === b.url) || !conflictingTitleActions(a.title, b.title))
+    && (!a.signals.models.size || !b.signals.models.size || intersection(a.signals.models, b.signals.models).size > 0)));
+}
+
 function headlineSimilarity(a: Entry, b: Entry, weights: Map<string, number>) {
+  if (a.title.isShort || b.title.isShort) return 0;
   if (a.versions.size && b.versions.size && !intersection(a.versions, b.versions).size) return 0;
-  // Tokenization omits single digits and letters. Model 3 and Model Y should
-  // remain distinct even when the rest of two recall headlines is identical.
-  if (a.signals.models.size && b.signals.models.size && !intersection(a.signals.models, b.signals.models).size) return 0;
   if (a.signals.facet !== b.signals.facet && intersection(a.signals.newsAnchors, b.signals.newsAnchors).size) return 0;
+  const sameSource = a.item.source === b.item.source;
+  const near = titleSimilarity(a.title, b.title, sameSource);
+  if (near || sameSource) return near;
   const shared = [...a.tokens].filter(token => b.tokens.has(token));
   if (shared.length < 2 || !shared.some(token => !broadTerms.has(token))) return 0;
   // Removing boilerplate can reduce unrelated headlines to the same product
@@ -77,11 +85,12 @@ function headlineSimilarity(a: Entry, b: Entry, weights: Map<string, number>) {
 function findEvents(entries: Entry[]) {
   const direct: Entry[][] = [];
   for (const entry of entries) {
-    const matches = direct.filter(group => group.some(other => sameArticle(entry, other)));
+    const matches = direct.filter(group => group.some(other => sameArticle(entry, other)) && canGroup([entry], group));
     if (!matches.length) { direct.push([entry]); continue; }
     matches[0].push(entry);
     // A repost's headline and URL can connect two previously separate copies.
     for (const group of matches.slice(1)) {
+      if (!canGroup(matches[0], group)) continue;
       matches[0].push(...group);
       direct.splice(direct.indexOf(group), 1);
     }
@@ -102,7 +111,7 @@ function findEvents(entries: Entry[]) {
     for (const event of events) {
       // Fuzzy reposts must match the representative rather than extend a chain.
       const score = Math.max(...copies.map(copy => headlineSimilarity(copy, event[0], weights)));
-      if (score > bestScore) { bestScore = score; best = event; }
+      if (score > bestScore && canGroup(copies, event)) { bestScore = score; best = event; }
     }
     if (best) best.push(...copies);
     else events.push(copies);
@@ -129,6 +138,7 @@ function bestAnchor(keys: Set<string>) {
 function groupResonance(events: Entry[][]) {
   const groups = events.map((entries, index) => ({
     indices: [index],
+    members: entries,
     evidence: new Set(entries.flatMap(entry => [...entry.evidence])),
     sources: new Set(entries.map(entry => entry.item.source)),
   }));
@@ -147,8 +157,9 @@ function groupResonance(events: Entry[][]) {
     const a = groups[edge.left], b = groups[edge.right];
     if (a === b || intersection(a.sources, b.sources).size) continue;
     const common = intersection(a.evidence, b.evidence);
-    if (!common.size) continue;
+    if (!common.size || !canGroup(a.members, b.members)) continue;
     a.evidence = common;
+    a.members = [...a.members, ...b.members];
     for (const source of b.sources) a.sources.add(source);
     for (const index of b.indices) { groups[index] = a; a.indices.push(index); }
   }
@@ -179,6 +190,22 @@ function takePanel(remaining: Entry[]) {
   return members;
 }
 
+function chooseHeadline(panel: Entry[], event: Entry[]) {
+  const [lead] = panel;
+  const leadLength = lead.title.normalized.length;
+  const headlineScore = (entry: Entry) => Math.min(entry.title.normalized.length, Math.ceil(leadLength * 1.4))
+    - (entry.title.removedPrefix ? 12 : 0);
+  let best = lead;
+  for (const candidate of panel.slice(1)) {
+    // A cleaner headline can represent the same event, even with less engagement.
+    if (!event.includes(candidate) || candidate.title.isShort) continue;
+    const similar = candidate.title.normalized === lead.title.normalized
+      || titleSimilarity(lead.title, candidate.title, lead.item.source === candidate.item.source) > 0;
+    if (similar && headlineScore(candidate) > headlineScore(best)) best = candidate;
+  }
+  return best === lead ? panel : [best, ...panel.filter(entry => entry !== best)];
+}
+
 export function clusterTopics(items: SourceItem[], now = Date.now()): TopicCluster[] {
   const entries = items.filter(item => item.title.trim()).map(item => prepare(item, now)).sort(byRank);
   const unique = new Map<string, Entry>();
@@ -187,10 +214,12 @@ export function clusterTopics(items: SourceItem[], now = Date.now()): TopicClust
   const topics: TopicCluster[] = [];
   for (const group of groupResonance(events)) {
     const membersByEvent = group.indices.map(index => events[index]);
-    const remaining = membersByEvent.flat().sort(byRank);
+    const remaining = [...group.members].sort(byRank);
     const entity = group.indices.length > 1 ? bestAnchor(group.evidence)?.[0] : undefined;
     while (remaining.length) {
-      const panel = takePanel(remaining);
+      const copies = takePanel(remaining);
+      const event = membersByEvent.find(members => members.includes(copies[0]))!;
+      const panel = chooseHeadline(copies, event);
       const id = createHash('sha256').update(panel.map(entry => entry.key).sort()[0]).digest('hex').slice(0, 16);
       const keywords = [...new Set(panel.flatMap(entry => [...entry.tokens]))];
       const represented = membersByEvent.filter(event => event.some(entry => panel.includes(entry)));

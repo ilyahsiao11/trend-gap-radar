@@ -1360,3 +1360,24 @@
     - `quality.ts` cleanly distinguishes all 5 categories (`娱乐八卦`, `抽奖营销`, `标题党`, `广告引流`, `灌水闲聊`) while protecting tech/AI/finance/science/public-safety posts (e.g. `震惊！Rust 异步内存泄漏排查实录` and `AI 提示词工程免费教程` remain untouched).
     - Clickable muted `低质 · <原因>` pills appear when `过滤低质` is OFF, and Detail Drawer's「信号质量」cell explicitly names the matched rule.
 - **Git Commit**: Committing Round 58 before dispatching Round 59 (9/15).
+
+---
+
+## Round 59 (15-Round Content & Semantic Sprint — 9/15): Cross-Source Near-Duplicate Headline Deduplication & Canonical Title Selection
+
+- **Dispatched At**: 2026-11-30 02:20 CST
+- **Queued Message ID**: `01a22889-c1a3-7372-8483-40d9f981eafe`
+- **Baseline Rollout Lines**: 19901
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Upgrade deterministic headline normalization & near-duplicate clustering in `topics.ts` (zero Token): strip media/community prefixes (`Show HN:`, `【快讯】`, `如何评价`, etc.) for matching keys only, unify CJK/ASCII punctuation & spacing, merge high-similarity EN/ZH cross-source rewrites with strict version/model-number conflict guards (`GPT-4` vs `GPT-5`, `M4` vs `M5`, `iPhone 16` vs `17`) and short-headline guards, and pick the cleanest canonical display title.
+  2. Add comprehensive positive/negative unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome 4-group visual QA (`/tmp/trendgap-round59-qa/`).
+
+
+### Round 59 Verification & Visual Review (Sprint 9/15)
+- **Completed At**: 2026-11-30 02:28 CST (Rollout line 20216, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (69/69 files, **1,768/1,768 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round59-qa/desktop-light-expanded.png` and `mobile-dark-versions.png`:
+    - `title-match.ts` + `topics.ts` cleanly deduplicate cross-source rewrites across IT之家/知乎热榜/百度热搜/抖音热榜 and overseas RSS/HN while choosing the cleanest prefix-free canonical headline and preserving original titles in expandable sibling discussions.
+    - Version/model-number conflict guard keeps `iPhone 16` vs `iPhone 17`, `GPT-4` vs `GPT-5`, `M4` vs `M5`, and `Claude 3.5` vs `Claude 4` strictly separate across all clustering entry points.
+- **Git Commit**: Committing Round 59 before dispatching Round 60 (10/15).

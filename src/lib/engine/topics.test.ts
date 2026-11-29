@@ -62,6 +62,89 @@ describe('keywords and topic clustering', () => {
   });
 });
 
+describe('near-duplicate headlines', () => {
+  it('folds four mainland rewrites into the clean original headline without changing any source copy', () => {
+    const clean = item({ id: 'ith', source: 'ithome', region: 'cn', points: 0, comments: 0,
+      title: '星河数据库发布增量备份工具，支持跨区域自动校验', url: 'https://www.ithome.com/story/1' });
+    const posts = [clean,
+      item({ id: 'zhi', source: 'zhihu', region: 'cn', comments: 500,
+        title: '如何看待【实测】星河数据库发布增量备份工具，支持跨区域自动校验？', url: 'https://www.zhihu.com/question/1' }),
+      item({ id: 'bai', source: 'baidu', region: 'cn',
+        title: '[快讯] 星河数据库增量备份工具发布，支持跨区域自动校验', url: 'https://www.baidu.com/s?wd=backup' }),
+      item({ id: 'dou', source: 'douyin', region: 'cn',
+        title: '最新：星河数据库发布增量备份工具 适配跨区域自动校验！', url: 'https://www.douyin.com/search/backup' }),
+    ];
+    const inputTitles = posts.map(post => post.title);
+    const topics = clusterTopics(posts, now);
+    expect(topics).toHaveLength(1);
+    const [topic] = topics;
+    expect(topic.primaryItem).toBe(clean);
+    expect(topic.title).toBe(clean.title);
+    expect(new Set(topic.sourceIds)).toEqual(new Set(['ithome', 'zhihu', 'baidu', 'douyin']));
+    expect(topic.relatedItems).toEqual(expect.arrayContaining(posts.slice(1)));
+    expect(topic.resonance).toBeUndefined();
+    expect(posts.map(post => post.title)).toEqual(inputTitles);
+    expect(clusterTopics([...posts].reverse(), now)).toEqual(topics);
+  });
+
+  it('uses the more complete unwrapped headline for an English release even when the wrapped post is hotter', () => {
+    const shortHeadline = 'WaveForge releases incremental backups for large PostgreSQL clusters';
+    const hn = item({ id: 'hn', title: `Launch HN: ${shortHeadline}!`, points: 1100 });
+    const ars = item({ id: 'ars', source: 'arstechnica', points: 0, comments: 0,
+      title: `${shortHeadline}, with restore verification`, url: 'https://arstechnica.com/waveforge/' });
+    const tc = item({ id: 'tc', source: 'techcrunch', title: shortHeadline, url: 'https://techcrunch.com/waveforge/' });
+    const topics = clusterTopics([hn, ars, tc], now);
+    expect(topics).toHaveLength(1);
+    expect(topics[0]).toMatchObject({ title: ars.title, primaryItem: ars });
+    expect(topics[0].relatedItems).toEqual(expect.arrayContaining([hn, tc]));
+  });
+
+  it('keeps platform count distinct when a near-identical same-source post is added', () => {
+    const headline = 'AtlasFS adds verified incremental backups for PostgreSQL archive snapshots';
+    const lead = item({ id: 'lead', title: headline });
+    const duplicate = item({ id: 'dup', url: 'https://example.org/dup', title: 'Show HN: ' + headline.replace('verified ', '') });
+    const peer = item({ id: 'peer', source: 'arstechnica', url: 'https://example.net/peer', title: headline + '!' });
+    const topics = clusterTopics([lead, duplicate, peer], now);
+    expect(topics).toHaveLength(1);
+    expect(topics[0].sourceIds).toHaveLength(2);
+    expect(topics[0].relatedItems).toHaveLength(2);
+  });
+
+  it.each([
+    ['OpenAI 为 GPT-4 API 缓存发布新的配额管理工具', 'OpenAI 为 GPT-5 API 缓存发布新的配额管理工具'],
+    ['如何看待iPhone16推送新版本，修复相机夜景曝光错误？', '【快讯】iPhone 17 推送新版本，修复相机夜景曝光错误'],
+    ['Claude 3.5 adjusts cache pricing and supports MCP', 'Claude 4 adjusts cache pricing and supports MCP'],
+    ['Apple M4 laptop firmware update fixes a sleep regression', 'Apple M5 laptop firmware update fixes a sleep regression'],
+    ['【最新】量子芯片', '光子芯片'],
+    ['【快讯】最新进展', '如何看待最新进展？'],
+    ['星河数据库发布增量备份工具，支持跨区域自动校验', '星河数据库发布集群诊断工具，支持跨区域自动索引'],
+    ['Apple 在美国上调年度订阅价格并更新账单说明', 'Apple 在美国下调年度订阅价格并更新账单说明'],
+  ])('keeps distinct headlines in separate clusters: %s', (title, otherTitle) => {
+    const a = item({ id: 'one', title });
+    const b = item({ id: 'two', title: otherTitle, source: 'zhihu', region: 'cn', url: 'https://www.zhihu.com/question/2' });
+    expect(clusterTopics([a, b], now)).toHaveLength(2);
+  });
+
+  it('does not bridge contradictory versions via a model-free repost of the same URL', () => {
+    const url = 'https://example.org/cache-rollout';
+    const older = item({ id: 'four', title: 'GPT-4 adds faster batch processing for enterprise search', url, points: 600 });
+    const repost = item({ id: 'repost', source: 'reddit', title: 'Enterprise search batch processing rollout', url });
+    const newer = item({ id: 'five', source: 'techcrunch', title: 'GPT-5 adds faster batch processing for enterprise search', url });
+    const topics = clusterTopics([older, repost, newer], now);
+    expect(topics).toHaveLength(2);
+    expect(topics.find(topic => topic.primaryItem === older)?.relatedItems).toEqual([repost]);
+    expect(topics.find(topic => topic.primaryItem === newer)?.relatedItems).toEqual([]);
+    expect(clusterTopics([newer, repost, older], now)).toEqual(topics);
+  });
+
+  it('recognizes bare software versions even when posts link to the same release page', () => {
+    const url = 'https://example.org/releases/postgresql';
+    const older = item({ id: '17-3', title: 'Postgres 17.3 improves incremental backup checks', url });
+    const newer = item({ id: '17-4', title: 'PostgreSQL 17.4 improves incremental backup checks', url });
+    expect(clusterTopics([older, newer], now)).toHaveLength(2);
+  });
+});
+
 describe('velocity', () => {
   it('increases with engagement, freshness and distinct-source resonance', () => {
     const base = item({ points: 10, comments: 2 });
