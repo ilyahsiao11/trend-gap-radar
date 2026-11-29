@@ -6,9 +6,11 @@ import type { WritingStatus } from "./library";
 import type { TopicTranslationLookup } from "../translation-shared";
 import type { SourceId, SourceItem } from "../types";
 import { buildHeatmap, buildReports } from "../engine/reports";
+import { pickInfoGapHighlights } from "../engine/info-gap";
 import { summarizeTopic } from "../engine/summary";
+import { mutedTopicIds } from "./mutewords";
 import {
-  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterPublishedTopics, filterTopicNoise, filterTopics, nextRankingSort, projectDigest,
+  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterInfoGapTopics, filterPublishedTopics, filterTopicNoise, filterTopics, nextRankingSort, projectDigest,
   projectTopics, sortFeaturedTopics, sortRankingTopics, topFiveTopics, visibleKeywords,
 } from "./filters";
 
@@ -26,6 +28,28 @@ const shared = summarizeTopic("postgres", [primary, related], now);
 const solo = summarizeTopic("docker", [item("devto", "Docker containers")], now);
 
 describe("source and feed filters", () => {
+  it("composes information gaps and highlights with selected sources, regions, search and noise filters", () => {
+    const choice = (id: string, source: SourceId, title: string) =>
+      ({ ...summarizeTopic(id, [item(source, title)], now), velocityScore: 77 });
+    const overseas = choice("test-heap", "hackernews", "Memory profiling with heap snapshots");
+    const muted = choice("test-muted", "devto", "Memory profiling on unsupported stacks");
+    const disabled = choice("test-disabled", "reddit", "Memory profiling by process");
+    const domestic = choice("test-db", "v2ex", "数据库 memory 排查实录");
+    const spam = { ...choice("test-spam", "devto", "Memory prize giveaway"), lowSignal: true as const };
+    const both = { ...summarizeTopic("test-both", [{ ...primary, title: "Memory allocation explained" }, related], now), velocityScore: 90 };
+
+    const scoped = projectTopics([overseas, muted, disabled, domestic, spam, both], ["hackernews", "devto", "v2ex"], now);
+    for (const hideLowSignal of [false, true]) {
+      const { topics } = filterTopicNoise(scoped, hideLowSignal, mutedTopicIds(scoped, ["unsupported"]));
+      const search = filterTopics(topics, "all", "memory", "");
+      expect(filterInfoGapTopics(search, false)).toBe(search);
+      expect(filterInfoGapTopics(search, true).map(({ id }) => id).sort()).toEqual([domestic.id, overseas.id].sort());
+      const regional = filterInfoGapTopics(filterTopics(topics, "overseas", "memory", ""), true);
+      expect(regional).toEqual([overseas]);
+      expect(pickInfoGapHighlights(regional)).toEqual([{ topic: overseas, kind: "overseas-to-cn" }]);
+    }
+  });
+
   it("applies both noise controls before deriving the ranking and Top 5 and counts an overlap once", () => {
     const giveaway = { ...solo, id: "giveaway", lowSignal: true as const, velocityScore: 98 };
     const gossip = { ...solo, id: "gossip", lowSignal: true as const, velocityScore: 99 };

@@ -1249,3 +1249,25 @@
     - 4-style segmented pills (`公众号深度` / `小红书图文` / `即刻短评` / `视频脚本`) render cleanly on both 1440px desktop and 390px mobile without horizontal overflow.
     - Switching styles queries cache only (0 extra LLM calls); active generation isolates responses per `topicId + style`; copy & append-to-notes include style labels (`## AI 深度拆解（公众号深度）`).
 - **Git Commit**: Committing Round 53 before dispatching Round 54 (4/15).
+
+---
+
+## Round 54 (15-Round Content & Semantic Sprint — 4/15): Cross-Region Info-Gap Highlights & Quick Filter
+
+- **Dispatched At**: 2026-11-30 01:38 CST
+- **Queued Message ID**: `01a22863-789a-70a0-bbfd-8751d08dda7f`
+- **Baseline Rollout Lines**: 18358
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Add deterministic zero-Token cross-region info-gap classifier (`src/lib/engine/info-gap.ts`) tagging `overseas-to-cn` (`海外已爆 · 国内空白`), `cn-to-overseas` (`国内已爆 · 海外少见`), `cross-region` (`海内外共振`), and `none` (strictly excluding `lowSignal` topics), plus `pickInfoGapHighlights(topics, limit = 3)`.
+  2. Surface a compact, collapsible `跨区信息差亮点` strip at the top of `精选` (persisted collapse state, bilingual title support, 1-click open Detail Drawer), a `信息差` quick filter toggle synced to `?infogap=1`, and a cross-region callout line inside Detail Drawer.
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome 4-group visual QA (`/tmp/trendgap-round54-qa/`).
+
+
+### Round 54 Verification & Visual Review (Sprint 4/15)
+- **Completed At**: 2026-11-30 01:45 CST (Rollout line 18645, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (65/65 files, **1,518/1,518 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round54-qa/desktop-light-highlights.png` and `mobile-dark-highlights.png`:
+    - `跨区信息差亮点` renders as a sleek 3-column strip on desktop and clean 3-row stack on 390px mobile, prioritizing 2 `海外已爆 · 国内空白` + 1 `国内已爆 · 海外少见` while excluding `lowSignal` topics.
+    - Bilingual translated titles, `收起` persisted collapse, Detail Drawer cross-region callout, and `信息差` (`?infogap=1`) quick filter all verified cleanly.
+- **Git Commit**: Committing Round 54 before dispatching Round 55 (5/15).

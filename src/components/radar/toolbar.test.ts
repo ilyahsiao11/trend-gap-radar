@@ -14,11 +14,21 @@ function renderToolbar(state: RadarUrlState, overrides: Partial<ComponentProps<t
     shareState: state, counts: { golden: 12, resonance: 4, new: 3 }, hasNewTopics: true,
     enabled: sourcesForPreset("all"), total: 37, searchRef: { current: null }, chartFilters: [],
     watch: { words: [], add: vi.fn() }, onClear: vi.fn(), onQuery: vi.fn(), onMode: vi.fn(),
-    onFilter: vi.fn(), onHidePublished: vi.fn(), hideLowSignal: false, lowSignalCount: 0, onHideLowSignal: vi.fn(), ...overrides,
+    onFilter: vi.fn(), onHidePublished: vi.fn(), hideLowSignal: false, lowSignalCount: 0, onHideLowSignal: vi.fn(), onInfoGap: vi.fn(), ...overrides,
   }));
 }
 
 describe("shared topic toolbar", () => {
+  it("exposes an independently shareable info-gap toggle only in the featured view", () => {
+    expect(renderToolbar({ ...ranking, infoGap: true })).not.toContain("信息差");
+    const feed = { ...ranking, view: "feed" as const };
+    expect(renderToolbar(feed)).toContain('aria-pressed="false">信息差</button>');
+    const active = renderToolbar({ ...feed, infoGap: true, mode: "overseas", q: "postgres" });
+    expect(active).toContain('aria-pressed="true">信息差</button>');
+    expect(active).toContain("海外社区 / 信息差 / 搜索「postgres」");
+    expect(active).toContain("复制当前筛选链接");
+  });
+
   it.each(["feed", "ranking"] as const)("shows the low signal setting, counters and mute manager in %s", view => {
     const state = { ...ranking, view };
     expect(renderToolbar(state)).toContain('aria-pressed="false">过滤低质</button>');

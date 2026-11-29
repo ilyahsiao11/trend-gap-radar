@@ -12,6 +12,7 @@ describe("shareable radar views", () => {
     ["?keyword=codex", { keyword: "codex" }],
     ["?q=claude", { q: "claude" }],
     ["?filter=golden&q=ai", { featured: "golden", q: "ai" }],
+    ["?infogap=1", { infoGap: true }],
     ["?tab=ranking&filter=golden", { view: "ranking", featured: "golden" }],
     ["?tab=ranking&filter=resonance", { view: "ranking", featured: "resonance" }],
     ["?tab=ranking&filter=overseas&gap=pain_point&keyword=mcp&q=ai",
@@ -31,6 +32,26 @@ describe("shareable radar views", () => {
     expect(state).toEqual({ ...defaults, mode: "cn", featured: "resonance" });
     expect(urlForState(input, state).search).toBe("?filter=cn&filter=resonance");
   });
+
+  it("shares an information-gap view with its region, search and source filters", () => {
+    const input = new URL("?filter=overseas&q=postgres&infogap=1&source=hackernews&ref=editor#topics", home);
+    const state = parseUrlState(input);
+    expect(state).toEqual({ ...defaults, mode: "overseas", infoGap: true, q: "postgres", enabledSources: ["hackernews"] });
+    const shared = urlForState(input, state, "share");
+    expect(parseUrlState(shared)).toEqual(state);
+    expect(shared.hash).toBe("#topics");
+    expect(urlForState(shared, { ...state, infoGap: false }).searchParams.has("infogap")).toBe(false);
+    expect(urlForState(shared, { ...state, view: "ranking" }).searchParams.has("infogap")).toBe(false);
+  });
+
+  it.each(["?infogap=0", "?infogap=true", "?infogap=", "?tab=ranking&infogap=1", "?tab=digest&infogap=1"])(
+    "drops an invalid or out-of-scope information-gap switch %s", query => {
+      const input = new URL(query, home);
+      const state = parseUrlState(input);
+      expect(state.infoGap).toBeUndefined();
+      expect(urlForState(input, state).searchParams.has("infogap")).toBe(false);
+    },
+  );
 
   it("ignores invalid enums and preserves unrelated repeated fields and fragment on reset", () => {
     const input = new URL("/issues/?tab=nope&filter=unknown&gap=__proto__&ref=a&ref=b#section", home);

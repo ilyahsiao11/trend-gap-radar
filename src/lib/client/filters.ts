@@ -2,6 +2,7 @@ import type { SourceId, TopicCluster } from "../types";
 import { summarizeTopic } from "../engine/summary";
 import { buildDigest, digestTopic, mergeDailyDigests, rankGaps, renderDigest, type DailyDigest, type DigestTopic } from "../engine/reports";
 import { HIGH_GAP_SCORE } from "../engine/gaps";
+import { isInfoGapTopic } from "../engine/info-gap";
 import type { TopicTranslationLookup } from "../translation-shared";
 import { isGoldenTopic } from "./opportunity";
 import { categoryLabels } from "./model";
@@ -29,6 +30,10 @@ export function nextFeaturedFilter(current: FeaturedFilter | null, selected: Fea
 
 export function filterFeaturedTopics(topics: TopicCluster[], filter: FeaturedFilter | null, deltas?: TopicDeltas) {
   return filter ? topics.filter(topic => featuredPredicates[filter](topic, deltas)) : topics;
+}
+
+export function filterInfoGapTopics(topics: TopicCluster[], enabled: boolean) {
+  return enabled ? topics.filter(isInfoGapTopic) : topics;
 }
 
 export function filterPublishedTopics(topics: TopicCluster[], savedStatuses: SavedStatuses, hidePublished: boolean) {

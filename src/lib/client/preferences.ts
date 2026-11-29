@@ -27,3 +27,7 @@ export const {
 export const {
   key: hideLowSignalKey, read: readHideLowSignal, write: writeHideLowSignal,
 } = storedToggle("trendgap.hide-low-signal.v1");
+
+export const {
+  read: readInfoGapHighlightsCollapsed, write: writeInfoGapHighlightsCollapsed,
+} = storedToggle("trendgap.info-gap-highlights-collapsed.v1");

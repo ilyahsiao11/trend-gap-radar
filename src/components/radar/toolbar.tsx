@@ -28,6 +28,7 @@ interface ToolbarProps {
   muted?: NoiseSummary["muted"];
   onHidePublished: (enabled: boolean) => void;
   onHideLowSignal: (enabled: boolean) => void;
+  onInfoGap: (enabled: boolean) => void;
   onFilter: (filter: FeaturedFilter | null) => void;
   onMode: (value: QuickFilter) => void;
   onQuery: (value: string) => void;
@@ -35,13 +36,15 @@ interface ToolbarProps {
 }
 
 export function Toolbar({ searchRef, chartFilters, enabled, total, shareState, watch, counts, hasNewTopics,
-  feedSorting, hidePublished, hideLowSignal, lowSignalCount, muted, onHidePublished, onHideLowSignal, onFilter, onMode, onQuery, onClear }: ToolbarProps) {
+  feedSorting, hidePublished, hideLowSignal, lowSignalCount, muted, onHidePublished, onHideLowSignal, onInfoGap, onFilter, onMode, onQuery, onClear }: ToolbarProps) {
   const { mode, featured, q: query } = shareState;
+  const feed = shareState.view === "feed";
+  const infoGap = feed && Boolean(shareState.infoGap);
   const active = [mode === "all" ? "" : quickLabels[mode], featured && featuredLabels[featured],
-    hidePublished && "隐藏已发布", query.trim() && "搜索「" + query.trim() + "」", sourceSelectionLabel(enabled),
+    hidePublished && "隐藏已发布", infoGap && "信息差", query.trim() && "搜索「" + query.trim() + "」", sourceSelectionLabel(enabled),
   ].filter((label): label is string => Boolean(label));
   const filters = (Object.keys(featuredLabels) as FeaturedFilter[]).filter(key =>
-    key !== "new" || (shareState.view === "feed" && (hasNewTopics || featured === "new")));
+    key !== "new" || (feed && (hasNewTopics || featured === "new")));
   return <div className="stream-toolbar">
     <div className="filter-row"><div className="quick-filters" role="group" aria-label="筛选话题">
       {(Object.keys(quickLabels) as QuickFilter[]).map(key =>
@@ -58,6 +61,8 @@ export function Toolbar({ searchRef, chartFilters, enabled, total, shareState, w
         onClick={() => onHidePublished(!hidePublished)}>隐藏已发布</button>}
       <button type="button" className="featured-pill" aria-pressed={hideLowSignal}
         onClick={() => onHideLowSignal(!hideLowSignal)}>过滤低质</button>
+      {feed && <button type="button" className="featured-pill" aria-pressed={infoGap}
+        onClick={() => onInfoGap(!infoGap)}>信息差</button>}
     </div>
     <div className="stream-controls">
       <label className="search-field"><Search size={15}/><input ref={searchRef} type="search" aria-label="搜索话题"

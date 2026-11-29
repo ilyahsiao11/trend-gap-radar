@@ -4,7 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { CalendarDays, ChevronDown, CircleAlert, Search, TrendingUp } from "lucide-react";
 import { sources } from "@/config/sources";
 import {
-  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterPublishedTopics, filterTopicNoise, filterTopics, nextFeaturedFilter, projectTopics, sortFeaturedTopics, sortRankingTopics,
+  defaultRankingSort, featuredCounts, filterFeaturedTopics, filterInfoGapTopics, filterPublishedTopics, filterTopicNoise, filterTopics, nextFeaturedFilter, projectTopics, sortFeaturedTopics, sortRankingTopics,
   topFiveTopics, visibleKeywords, type FeaturedFilter, type FeaturedSort, type QuickFilter, type RankingSort,
 } from "@/lib/client/filters";
 import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
@@ -23,11 +23,13 @@ import { parseUrlState, urlForState, type RadarUrlState } from "@/lib/client/url
 import { highlightTerms } from "@/lib/client/highlight";
 import { filterWatchedTopics, watchwordMatches } from "@/lib/client/watchwords";
 import { HIGH_GAP_SCORE } from "@/lib/engine/gaps";
+import { pickInfoGapHighlights } from "@/lib/engine/info-gap";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import { DetailDrawer } from "./detail";
 import { BackToTop } from "./back-to-top";
 import { Digest } from "./digest";
 import { categoryLabels, Feed, Ranking, rankingSortLabels, RightRail } from "./feed";
+import { InfoGapHighlights } from "./info-gap-highlights";
 import { Toolbar } from "./toolbar";
 import { Insights } from "./charts/insights";
 import { Library, useLibrary } from "./library";
@@ -101,6 +103,7 @@ export function RadarWorkspace() {
   const enabled = sourceSelection ?? sourceIds;
   const [feedMode, setFeedMode] = useState<QuickFilter>("all");
   const [feedChoice, setFeedFilter] = useState<FeaturedFilter | "prefer-golden" | null>(null);
+  const [onlyInfoGap, setOnlyInfoGap] = useState(false);
   const [feedSort, setFeedSort] = useState<FeaturedSort>("combined");
   const [rankMode, setRankMode] = useState<QuickFilter>("all");
   const [rankFilter, setRankFilter] = useState<FeaturedFilter | null>(null);
@@ -119,6 +122,7 @@ export function RadarWorkspace() {
   const [railOpen, setRailOpen] = useState(false);
   const onFeed = view === "feed";
   const listView = onFeed || view === "ranking";
+  const filteringInfoGap = onFeed && onlyInfoGap;
   const mode = onFeed ? feedMode : rankMode;
   const query = onFeed ? feedQuery : rankQuery;
   const watchSelection = onFeed ? watch.selection : null;
@@ -142,6 +146,7 @@ export function RadarWorkspace() {
             setFeedMode(state.mode);
             setFeedFilter(state.featured);
             setFeedQuery(state.q);
+            setOnlyInfoGap(Boolean(state.infoGap));
           } else {
             setRankMode(state.mode);
             setRankFilter(state.featured);
@@ -191,8 +196,10 @@ export function RadarWorkspace() {
   }, [streamTopics, watch.words, watchSelection, lookupTranslation]);
   const highlights = useMemo(() => highlightTerms(query, keyword, watchSelection, watch.words), [query, keyword, watchSelection, watch.words]);
   const watchedTopics = useMemo(() => filterWatchedTopics(streamTopics, watchSelection, watchMatches), [streamTopics, watchSelection, watchMatches]);
-  const base = useMemo(() => mode === "all" && !query.trim()
-    ? watchedTopics : filterTopics(watchedTopics, mode, query, "", lookupTranslation), [watchedTopics, mode, query, lookupTranslation]);
+  const base = useMemo(() => {
+    const matches = mode === "all" && !query.trim() ? watchedTopics : filterTopics(watchedTopics, mode, query, "", lookupTranslation);
+    return filterInfoGapTopics(matches, filteringInfoGap);
+  }, [watchedTopics, mode, query, lookupTranslation, filteringInfoGap]);
   const chartSelection = useMemo(() => ({ keyword, category, gap }), [keyword, category, gap]);
   const hasNewTopics = useMemo(() => Array.from(deltas.values()).some(delta => delta.kind === "new"), [deltas]);
   const filter = onFeed ? feedFilter : view === "ranking" ? rankFilter : null;
@@ -200,14 +207,15 @@ export function RadarWorkspace() {
   const activeQuery = listView ? query : view === "library" ? libraryQuery : "";
   const shareState = useMemo<RadarUrlState>(() => ({
     view, mode, featured: filter, gap: activeGap, keyword, q: activeQuery,
-    category, enabledSources: sourceSelection, watch: watchSelection, hidePublished: hidingPublished,
-  }), [view, mode, filter, activeGap, keyword, activeQuery, category, sourceSelection, watchSelection, hidingPublished]);
+    category, enabledSources: sourceSelection, watch: watchSelection, hidePublished: hidingPublished, infoGap: filteringInfoGap,
+  }), [view, mode, filter, activeGap, keyword, activeQuery, category, sourceSelection, watchSelection, hidingPublished, filteringInfoGap]);
   useEffect(() => {
     if (urlReady) replaceViewUrl(shareState);
   }, [urlReady, shareState]);
   const filteredBase = useMemo(() => filterFeaturedTopics(base, filter, deltas), [base, filter, deltas]);
   const slices = useMemo(() => insightSlices(filteredBase, chartSelection), [filteredBase, chartSelection]);
   const shown = slices.shown;
+  const infoGapHighlights = useMemo(() => onFeed ? pickInfoGapHighlights(shown) : [], [onFeed, shown]);
   const counts = useMemo(() => {
     // Counts preview each pill under the other active constraints.
     const eligible = filteredBase === base ? shown : insightSlices(base, chartSelection).shown;
@@ -309,6 +317,7 @@ export function RadarWorkspace() {
     if (listView && hideLowSignal) changeHideLowSignal(false);
     if (view !== "ranking") {
       setFeedFilter(null); setFeedMode("all"); setFeedQuery("");
+      setOnlyInfoGap(false);
       watch.setSelection(null);
     }
     if (!onFeed) {
@@ -335,6 +344,7 @@ export function RadarWorkspace() {
   function browseGolden() {
     setFeedMode("all");
     setFeedQuery("");
+    setOnlyInfoGap(false);
     watch.setSelection(null);
     setKeyword("");
     setCategory(null);
@@ -363,7 +373,7 @@ export function RadarWorkspace() {
     ...(category ? [{label: categoryLabels[category] ?? category, clear: () => setCategory(null)}] : []),
     ...(gap ? [{label: gapLabels[gap], clear: () => setGap(null)}] : []),
   ];
-  const filtered = hidingPublished || mode!=="all" || Boolean(filter || query.trim()) || chartFilters.length > 0 || enabled.length!==sourceIds.length;
+  const filtered = hidingPublished || filteringInfoGap || mode!=="all" || Boolean(filter || query.trim()) || chartFilters.length > 0 || enabled.length!==sourceIds.length;
   const noiseHidden = mutedCount > 0 || lowSignalCount > 0;
   const emptyAction = filtered ? { label: "重置筛选", run: reset }
     : lowSignalCount ? { label: "关闭低质过滤", run: () => changeHideLowSignal(false) }
@@ -482,10 +492,13 @@ export function RadarWorkspace() {
             watch={{ words: watch.words, add: addSearchWatchword }}
             hidePublished={hasPublished ? hidePublished : undefined} onHidePublished={changeHidePublished}
             hideLowSignal={hideLowSignal} lowSignalCount={lowSignalCount} onHideLowSignal={changeHideLowSignal}
+            onInfoGap={setOnlyInfoGap}
             muted={mutedCount ? { count: mutedCount, manage: manageMuted } : undefined}
             counts={counts} hasNewTopics={hasNewTopics} onFilter={chooseFeaturedFilter}
             feedSorting={onFeed ? { value: feedSort, change: setFeedSort } : undefined}
             onMode={onFeed?setFeedMode:setRankMode} onQuery={onFeed?setFeedQuery:setRankQuery} onClear={reset}/>}
+          {infoGapHighlights.length > 0 && <InfoGapHighlights highlights={infoGapHighlights}
+            onOpen={topic => openCollectionTopic(topic, infoGapHighlights.map(({ topic }) => topic))}/>}
           {view === "library" ? <Library entries={savedVisible} allEntries={library.entries} watchwords={watch.words}
             query={libraryQuery} gap={libraryGap} onQuery={setLibraryQuery} onGap={setLibraryGap}
             searchRef={searchRef} onClearPublished={library.clearPublished} onBrowseGolden={browseGolden}

@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { autoRefreshKey, hideLowSignalKey, hidePublishedKey, readHideLowSignal, readHidePublished, writeHideLowSignal, writeHidePublished } from "./preferences";
+import { autoRefreshKey, hideLowSignalKey, hidePublishedKey, readHideLowSignal, readHidePublished, readInfoGapHighlightsCollapsed, writeHideLowSignal, writeHidePublished, writeInfoGapHighlightsCollapsed } from "./preferences";
+
+it("stores the info gap highlight expansion preference independently", () => {
+  const values = new Map<string, string>([[hideLowSignalKey, "1"]]);
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+  };
+  expect(readInfoGapHighlightsCollapsed(storage)).toBe(false);
+  writeInfoGapHighlightsCollapsed(true, storage);
+  expect(readInfoGapHighlightsCollapsed(storage)).toBe(true);
+  writeInfoGapHighlightsCollapsed(false, storage);
+  expect(readInfoGapHighlightsCollapsed(storage)).toBe(false);
+  expect(readHideLowSignal(storage)).toBe(true);
+});
 
 describe("hide published preference", () => {
   it("defaults to off for missing and malformed values", () => {

@@ -15,6 +15,7 @@ import { BilingualText } from "./bilingual-text";
 import { AiBriefPanel } from "./ai-brief-panel";
 import { CopyTopic } from "./copy-topic";
 import { DiscussionLink } from "./discussion-link";
+import { InfoGapDetailHint } from "./info-gap-highlights";
 import "./library.css";
 
 interface DetailProps {
@@ -118,6 +119,7 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
           {archived ? <time dateTime={topic.date}>{topic.date} 归档</time> : <SourceTimestamp item={topic.primaryItem} />}
         </div>
         <h2 id="idea-detail-title" ref={title} tabIndex={-1}><BilingualText original={topic.title} translation={translation?.titleZh} /></h2>
+        {!archived && <InfoGapDetailHint topic={topic} />}
         {((category && onCategory) || (type && onGap) || keywordChoices.length > 0) &&
           <div className="detail-chart-links" role="group" aria-label="筛选相关话题">
             {category && onCategory && <button onClick={() => onCategory(category)}>筛选领域 · {categoryLabels[category] ?? category}</button>}
