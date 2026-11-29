@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { parseAiBrief, parseAiDigestIntro, type AiContentProvider } from "@/lib/ai-content";
+import { aiBriefStyles, type AiBriefStyle } from "@/lib/ai-brief-style";
+import { parseAiBrief, parseAiDigestIntro, type AiBrief, type AiContentProvider } from "@/lib/ai-content";
+import { aiBriefQuery } from "@/lib/client/ai-writing";
 
 type Result<T> = { value: T; provider: Exclude<AiContentProvider, "none"> };
 type State<T> = ({ phase: "idle" | "checking" | "pending" | "unavailable" }
@@ -50,6 +52,29 @@ export function createAiWritingStore<T>(endpoint: string, parse: (body: unknown)
     for (const listener of listeners) listener();
   }
 
+  async function readBatch(query: string, keys: readonly string[], parseBatch: (body: unknown) => ReadonlyMap<string, Result<T>>) {
+    if (requests.has(query) || checked.has(query)) return;
+    const missing = keys.filter(key => get(key).phase === "idle");
+    if (!missing.length) return;
+    const controller = new AbortController();
+    requests.set(query, controller);
+    for (const key of missing) publish(key, { phase: "checking" });
+    let results: ReadonlyMap<string, Result<T>> | undefined;
+    try {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
+      const response = await fetcher(endpoint + "?" + query, { method: "GET", cache: "no-store", signal });
+      if (response.ok) results = parseBatch(await response.json());
+    } catch { /* The user can still request an individual brief. */ }
+    if (requests.get(query) !== controller) return;
+    requests.delete(query);
+    if (results) checked.add(query);
+    for (const key of missing) {
+      if (get(key).phase !== "checking") continue;
+      const result = results?.get(key);
+      publish(key, result ? { phase: "ready", result } : idle);
+    }
+  }
+
   async function request(query: string, phase: "checking" | "pending", input?: unknown, previous?: Result<T>) {
     const lookup = phase === "checking";
     const controller = new AbortController();
@@ -81,6 +106,7 @@ export function createAiWritingStore<T>(endpoint: string, parse: (body: unknown)
 
   return {
     get,
+    readBatch,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -101,6 +127,7 @@ export function createAiWritingStore<T>(endpoint: string, parse: (body: unknown)
         states.delete(query);
       }
       requests.clear();
+      for (const [query, state] of states) if (state.phase === "checking") states.delete(query);
     },
   };
 }
@@ -115,10 +142,34 @@ function useWritingStore<T>(store: ReturnType<typeof createAiWritingStore<T>>, q
   return { state, generate };
 }
 
-export function useAiWriting<T>(endpoint: string, query: string | null, parse: (body: unknown) => Result<T> | null) {
-  const store = useMemo(() => createAiWritingStore(endpoint, parse), [endpoint, parse]);
+export function createAiBriefStore(fetcher: typeof fetch = fetch) {
+  const store = createAiWritingStore("/api/ai/brief", readAiBrief, fetcher);
+  return {
+    ...store,
+    readTopic(id: string) {
+      const keys = aiBriefStyles.map(style => aiBriefQuery(id, style));
+      const query = new URLSearchParams({ id, styles: "all" }).toString();
+      return store.readBatch(query, keys, body => {
+        const results = new Map<string, Result<AiBrief>>();
+        if (!body || typeof body !== "object" || !("briefs" in body) || !body.briefs || typeof body.briefs !== "object") return results;
+        const briefs = body.briefs as Partial<Record<AiBriefStyle, unknown>>;
+        for (const style of aiBriefStyles) {
+          const value = parseAiBrief(briefs[style]);
+          if (value) results.set(aiBriefQuery(id, style), { value, provider: "cache" });
+        }
+        return results;
+      });
+    },
+  };
+}
+
+export function useAiBrief(id: string, style: AiBriefStyle) {
+  const store = useMemo(createAiBriefStore, []);
+  const query = aiBriefQuery(id, style);
   useEffect(() => () => store.dispose(), [store]);
-  return useWritingStore(store, query);
+  useEffect(() => { void store.readTopic(id); }, [store, id]);
+  const state = useSyncExternalStore(store.subscribe, () => store.get(query), () => idle);
+  return { state, generate: (input: unknown) => store.generate(query, input) };
 }
 
 // Keep date-specific drafts and pending actions when the user leaves the digest view.

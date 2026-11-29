@@ -1,5 +1,5 @@
 import { aiBrief } from "@/lib/ai-brief";
-import { parseAiBriefStyle } from "@/lib/ai-brief-style";
+import { aiBriefStyles, parseAiBriefStyle } from "@/lib/ai-brief-style";
 import { parseAiBriefRequest, validAiTopicId } from "@/lib/ai-content";
 import { aiGenerationResponse, aiResponse, parseAiRequest } from "@/lib/ai-route";
 import { record } from "@/lib/client/validation";
@@ -11,8 +11,12 @@ export const maxDuration = 40;
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const id = params.get("id");
-  return validAiTopicId(id) ? aiResponse(await aiBrief.read(id, parseAiBriefStyle(params.get("style"))))
-    : aiResponse({ error: "选题标识无效。" }, 400);
+  if (!validAiTopicId(id)) return aiResponse({ error: "选题标识无效。" }, 400);
+  if (params.get("styles") === "all") {
+    const entries = await Promise.all(aiBriefStyles.map(async style => [style, (await aiBrief.read(id, style)).brief] as const));
+    return aiResponse({ briefs: Object.fromEntries(entries.filter(([, brief]) => brief !== null)) });
+  }
+  return aiResponse(await aiBrief.read(id, parseAiBriefStyle(params.get("style"))));
 }
 
 export async function POST(request: Request) {

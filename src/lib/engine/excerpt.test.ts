@@ -165,14 +165,22 @@ describe("structured highlights", () => {
   it("uses rank and native popularity without inventing votes on a single-source trend board", () => {
     const lead = item("baidu", { feedRank: 2, heatValue: 1_032_000 });
     const excerpt = topicExcerpt(cluster(lead));
-    expect(excerpt).toEqual({ kind: "highlight", text: "百度热搜列第 2 位，记录 百度热搜热度 103.2 万。" });
+    expect(excerpt).toEqual({ kind: "highlight", text: "百度热搜列第 2 位，热度 103.2 万。" });
     expect(excerpt?.text).not.toMatch(/点击查看|点赞|条评论/u);
+  });
+
+  it("credits the platform supplying the popularity metric for a cross-source trend board", () => {
+    const lead = item("baidu", { feedRank: 2, title: "湘超半决赛湘潭2比1战胜娄底" });
+    const discussion = item("douyin", { heatValue: 10_804_000, title: "湘超半决赛湘潭绝杀娄底" });
+    expect(topicExcerpt(cluster(lead, [discussion]))).toEqual({
+      kind: "highlight", text: "2 个中文平台收录，抖音热榜记录 1,080.4 万热度。",
+    });
   });
 
   it("does not attach gap or information-gap advice to low-signal content", () => {
     const lead = item("hackernews", { points: 320, comments: 95 });
     const topic = cluster(lead, [], { lowSignal: true, lowSignalReason: "clickbait", velocityScore: 90, gapType: "tutorial", gapScore: 90 });
-    expect(topicExcerpt(topic)?.text).toBe("Hacker News收录，记录 320 赞、95 条评论。");
+    expect(topicExcerpt(topic)?.text).toBe("Hacker News收录，收到 320 赞、95 条评论。");
   });
 
   it("leaves absent metrics, low gap scores and invalid trend ranks out", () => {

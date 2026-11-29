@@ -6,7 +6,7 @@ import { aiBriefStyleLabels, aiBriefStyles } from "@/lib/ai-brief-style";
 import { addAiBriefToNote, aiBriefMarkdown, aiBriefQuery, aiBriefStyleKey, readAiBriefStyle, writeAiBriefStyle } from "@/lib/client/ai-writing";
 import type { ArchivedTopic } from "@/lib/client/model";
 import { AiBriefCard, AiBriefPanel } from "./ai-brief-panel";
-import { createAiWritingStore, readAiBrief, readAiDigestIntro } from "./use-ai-writing";
+import { createAiBriefStore, createAiWritingStore, readAiBrief, readAiDigestIntro } from "./use-ai-writing";
 
 const topic: ArchivedTopic = {
   archived: true, id: "example", title: "索引使用指南", url: "https://example.org/index", date: "2026-11-28",
@@ -191,26 +191,47 @@ describe("brief preferences and on-demand requests", () => {
     expect(readAiBriefStyle({ getItem() { throw new Error("denied"); } })).toBe("wechat");
   });
 
-  it("switches four styles with read-only cache checks and reuses a generated result immediately", async () => {
+  it("reads all styles once and switches between hits, misses and generated drafts without a request", async () => {
     const fetcher = vi.fn<typeof fetch>((_url, init) => Promise.resolve(Response.json(init?.method === "POST"
-      ? { brief, provider: "openai" } : { brief: null, provider: "none" })));
-    const store = createAiWritingStore("/api/ai/brief", readAiBrief, fetcher);
-    for (const style of aiBriefStyles) await store.read(aiBriefQuery(topic.id, style));
-    expect(fetcher.mock.calls.map(([url, init]) => [url, init?.method])).toEqual(aiBriefStyles.map(style =>
-      [`/api/ai/brief?id=example&style=${style}`, "GET"]));
+      ? { brief, provider: "openai" } : { briefs: { wechat: brief, video: { ...brief, outline: [] } } })));
+    const store = createAiBriefStore(fetcher);
+    await Promise.all([store.readTopic(topic.id), store.readTopic(topic.id)]);
+    expect(fetcher.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+      ["/api/ai/brief?id=example&styles=all", "GET"],
+    ]);
+    const cached = { phase: "ready", result: { value: brief, provider: "cache" } };
+    expect(aiBriefStyles.map(style => store.get(aiBriefQuery(topic.id, style))))
+      .toEqual([cached, { phase: "idle" }, { phase: "idle" }, { phase: "idle" }]);
 
     const query = aiBriefQuery(topic.id, "xiaohongshu");
     const generate = store.generate(query, { id: topic.id, style: "xiaohongshu" });
     expect(store.generate(query, { id: topic.id, style: "xiaohongshu" })).toBeUndefined();
     await generate;
     expect(store.get(query)).toEqual({ phase: "ready", result: { value: brief, provider: "openai" } });
-    expect(store.get(aiBriefQuery(topic.id, "wechat"))).toEqual({ phase: "idle" });
-    expect(store.read(query)).toBeUndefined();
+    expect(store.get(aiBriefQuery(topic.id, "wechat"))).toEqual(cached);
+    await store.readTopic(topic.id);
     expect(store.generate(query, { id: topic.id, style: "xiaohongshu" })).toBeUndefined();
     expect(fetcher.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([
       ["/api/ai/brief", expect.objectContaining({ body: '{"id":"example","style":"xiaohongshu"}' })],
     ]);
-    expect(fetcher).toHaveBeenCalledTimes(5);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves an explicit generation result intact when a slower batch read completes", async () => {
+    let finish!: (response: Response) => void;
+    const fetcher = vi.fn<typeof fetch>((_url, init) => init?.method === "GET"
+      ? new Promise(resolve => { finish = resolve; })
+      : Promise.resolve(Response.json({ brief, provider: "deepseek" })));
+    const store = createAiBriefStore(fetcher);
+    const query = aiBriefQuery(topic.id, "wechat");
+    const checking = store.readTopic(topic.id);
+    expect(store.get(query)).toEqual({ phase: "checking" });
+    await store.generate(query, { id: topic.id, style: "wechat" });
+    const older = { ...brief, angle: "已过时稿件" };
+    finish(Response.json({ briefs: { wechat: older, video: older } }));
+    await checking;
+    expect(store.get(query)).toEqual({ phase: "ready", result: { value: brief, provider: "deepseek" } });
+    expect(store.get(aiBriefQuery(topic.id, "video"))).toEqual({ phase: "ready", result: { value: older, provider: "cache" } });
   });
 
   it("keeps in-flight work for a topic and style isolated from another style's cached content", async () => {

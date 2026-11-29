@@ -1488,3 +1488,24 @@
     - Live 16-source snapshot (15/16 active, 455 raw items -> 450 topics, 51 high-score content gaps, 8 golden topics, 5 cross-platform clusters) audited and calibrated cleanly.
     - Low-signal detection expanded from 1 -> 9 real hits (catching Dev.to pet posts & Bilibili AI covers without false positives); 少数派 `查看全文` boilerplate dropped 10 -> 0; grapheme-safe truncation applied to 33 long excerpts; noisy rising words (`often`/`dev`/`tiny`/`hard`) purged; 3 false merges split and Baidu+Douyin same-match sports news cleanly merged.
 - **Git Commit**: Committing Round 64 before dispatching Final Round 65 (15/15).
+
+---
+
+## Round 65 (15-Round Content & Semantic Sprint — 15/15, Final Sprint Round): Full-Site 4-Tab E2E Regression, Polish & README Sync
+
+- **Dispatched At**: 2026-11-30 03:16 CST
+- **Queued Message ID**: `01a228bc-a6a2-7120-8aeb-b5eeaf63a52c`
+- **Baseline Rollout Lines**: 21899
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Run full-site 4-tab (`精选`, `飙升榜`, `缺口日报`, `选题库`) + Detail Drawer end-to-end joint regression in real Chrome (1440px desktop & 390px mobile, light & dark, 0 real LLM calls) combining all Rounds 51–64 capabilities (`过滤低质`, `信息差`, `按创作价值`, `主攻赛道`, `双语对照`, 1-click mute, 4-style AI brief archive, Markdown/JSON export, rate-limit readiness).
+  2. Fix any subtle edge-case glitches found during joint E2E QA, sync `README.md` with Rounds 51–65 features & env vars (zero secrets), verify `npm test` (0 stderr), `npm run build`, and `git diff --check`, saving artifacts to `/tmp/trendgap-round65-qa/`.
+
+
+### Round 65 Verification & Final 15-Round Sprint Sign-Off (Sprint 15/15 — COMPLETE)
+- **Completed At**: 2026-11-30 03:25 CST (Rollout line 22299, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (71/71 files, **1,946/1,946 tests passed**, `vitest_stderr_bytes = 0`), `npm run build` (clean production build), and `git diff --check` (0 issues).
+  - Visually inspected `/tmp/trendgap-round65-qa/desktop-light-writing-library.png` and `mobile-dark-writing-digest.png`:
+    - All 4 tabs (`精选`, `飙升榜`, `缺口日报`, `选题库`) + Detail Drawer pass 40 layout checks across 1440px desktop & 390px mobile (light & dark) with **0px horizontal overflow, 0 console errors/warnings, 0 failed asset loads**.
+    - Single batch cache lookup on Detail Drawer open (`0` extra requests when switching styles), cross-source highlight attribution polished, and `README.md` fully synced with Rounds 51–65 features & env vars (0 secrets).
+- **Git Commit**: Final commit for the 15-round Content Quality & Semantic Intelligence Sprint (Rounds 51–65). Dispatching STOPPED per user instruction.

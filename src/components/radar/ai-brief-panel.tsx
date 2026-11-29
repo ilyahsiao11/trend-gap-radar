@@ -4,12 +4,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Bookmark, Copy, Plus, Sparkles } from "lucide-react";
 import { aiBriefStyleLabels, aiBriefStyles, defaultAiBriefStyle, type AiBriefStyle } from "@/lib/ai-brief-style";
 import { topicBriefInput, type AiBrief, type AiContentProvider } from "@/lib/ai-content";
-import { addAiBriefToNote, aiBriefMarkdown, aiBriefQuery, hasAiBriefInNote, readAiBriefStyle, writeAiBriefStyle } from "@/lib/client/ai-writing";
+import { addAiBriefToNote, aiBriefMarkdown, hasAiBriefInNote, readAiBriefStyle, writeAiBriefStyle } from "@/lib/client/ai-writing";
 import { copyText } from "@/lib/client/clipboard";
 import type { LibraryEntry } from "@/lib/client/library";
 import type { IdeaTopic } from "@/lib/client/model";
 import { AiBriefContent } from "./ai-brief-content";
-import { aiProviderLabels, readAiBrief, useAiWriting } from "./use-ai-writing";
+import { aiProviderLabels, useAiBrief } from "./use-ai-writing";
 import "./ai-writing.css";
 
 export type AiBriefArchiveProps = {
@@ -68,8 +68,7 @@ export function AiBriefPanel({ topic, note, onNote, savedBriefs, onSaveBrief, ch
   const [selectedStyle, setSelectedStyle] = useState<AiBriefStyle | null>(null);
   useEffect(() => { setSelectedStyle(readAiBriefStyle()); }, []);
   const style = selectedStyle ?? defaultAiBriefStyle;
-  const query = selectedStyle === null ? null : aiBriefQuery(topic.id, style);
-  const { state, generate } = useAiWriting("/api/ai/brief", query, readAiBrief);
+  const { state, generate } = useAiBrief(topic.id, style);
   const checking = state.phase === "checking";
   const pending = state.phase === "pending";
   const generateLabel = `生成「${aiBriefStyleLabels[style]}」拆解`;

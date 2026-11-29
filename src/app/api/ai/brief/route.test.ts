@@ -79,6 +79,24 @@ describe("platform-specific AI brief requests", () => {
     expect(aiBrief.generate).not.toHaveBeenCalled();
   });
 
+  it("reads the four styles in one cache-only response after the caller exhausts its quota", async () => {
+    vi.stubEnv("TRENDGAP_RATE_LIMIT_BRIEF", "1");
+    const headers = { "X-Forwarded-For": "203.0.113.46" };
+    assertRateLimit("brief", json({}, headers));
+    const brief = { titles: ["旧稿"], angle: "旧稿切入角度", outline: [], factChecks: [] };
+    vi.mocked(aiBrief.read).mockImplementation(async (_id, style) =>
+      style === "wechat" || style === "video" ? { brief, provider: "cache" } : unavailable);
+    const query = new URLSearchParams({ id: input.id, styles: "all" });
+    const response = await GET(new Request(endpoint + "?" + query, { headers }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ briefs: { wechat: brief, video: brief } });
+    expect(vi.mocked(aiBrief.read).mock.calls).toEqual(aiBriefStyles.map(style => [input.id, style]));
+    expect(aiBrief.generate).not.toHaveBeenCalled();
+    expect((await GET(new Request(endpoint + "?id=bad%20id&styles=all"))).status).toBe(400);
+    expect(aiBrief.read).toHaveBeenCalledTimes(4);
+  });
+
   it("returns a localized 429 with an explicit Retry-After header", async () => {
     const request = json({ ...input, style: "wechat", cacheOnly: false }, { "X-Real-IP": "198.51.100.55" });
     vi.mocked(aiBrief.generate).mockRejectedValueOnce(new RateLimitError(73));

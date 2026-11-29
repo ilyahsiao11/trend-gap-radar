@@ -97,7 +97,11 @@ function highlightText(topic: TopicCluster) {
     const label = topic.sourceIds.includes("zhihu") ? "条评论或回答" : "条评论";
     engagement.push(formatMagnitude(comments, label));
   }
-  if (!engagement.length && heat) engagement.push(`${sources[heat.source].name}热度 ${formatMagnitude(heat.value)}`);
+  let activity = "";
+  if (engagement.length) activity = `收到 ${engagement.join("、")}`;
+  else if (heat) activity = platforms > 1
+    ? `${sources[heat.source].name}记录 ${formatMagnitude(heat.value, "热度")}`
+    : `热度 ${formatMagnitude(heat.value)}`;
 
   const direction = classifyInfoGap(topic);
   let coverage: string;
@@ -108,13 +112,13 @@ function highlightText(topic: TopicCluster) {
 
   const region = direction === "overseas-to-cn" ? "海外" : direction === "cn-to-overseas" ? "中文" : "";
   const regionalScope = region && platforms <= 1 ? `该话题当前仅收录${region}信源` : "";
-  const knownSignals = [coverage, engagement.length ? `记录 ${engagement.join("、")}` : "", regionalScope].filter(Boolean).join("，");
-  if (topic.lowSignal) return `${knownSignals}${engagement.length ? "" : "，暂无可用摘录"}。`;
+  const knownSignals = [coverage, activity, regionalScope].filter(Boolean).join("，");
+  if (topic.lowSignal) return `${knownSignals}${activity ? "" : "，暂无可用摘录"}。`;
 
   if (topic.gapType && topic.gapScore >= HIGH_GAP_SCORE) {
     return `${knownSignals}。「${gapLabels[topic.gapType]}」信号较强，适合${gapAngles[topic.gapType]}。`;
   }
-  return `${knownSignals}${engagement.length || platforms > 1 || regionalScope ? "" : "，暂无可用摘录"}。`;
+  return `${knownSignals}${activity || platforms > 1 || regionalScope ? "" : "，暂无可用摘录"}。`;
 }
 
 export function topicExcerpt(topic: IdeaTopic): TopicExcerpt | undefined {
