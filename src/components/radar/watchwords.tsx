@@ -34,7 +34,7 @@ function useStoredWordList(list: ReturnType<typeof createWordList>, onChange?: (
     return () => window.removeEventListener("storage", sync);
   }, [list, update]);
 
-  function edit(word: string, action: "add" | "remove") {
+  function edit(word: string, action: Parameters<typeof list.edit>[2]) {
     const result = list.edit(current.current, word, action, sessionOnly);
     update(result.words);
     setSessionOnly(result.sessionOnly);
@@ -50,7 +50,8 @@ function useStoredWordList(list: ReturnType<typeof createWordList>, onChange?: (
     setSessionOnly(result.sessionOnly);
     return result;
   }
-  return { words, sessionOnly, applyRestore, clear, add: (word: string) => edit(word, "add"), remove: (word: string) => edit(word, "remove") };
+  return { words, sessionOnly, applyRestore, clear, add: (word: string) => edit(word, "add"),
+    remove: (word: string) => edit(word, "remove"), toggle: (word: string) => edit(word, "toggle") };
 }
 
 export function useWatchwords() {
@@ -62,7 +63,7 @@ export function useWatchwords() {
       return previous.includes(active.word) && !next.includes(active.word) ? null : active;
     });
   }, []);
-  const list = useStoredWordList(watchwordList, onChange);
+  const { toggle: _, ...list } = useStoredWordList(watchwordList, onChange);
   return { ...list, selection, setSelection, clear(confirmed: readonly string[]) {
     const result = list.clear(confirmed);
     setSelection(null);
@@ -103,13 +104,15 @@ type WatchControls = {
   keywords: readonly SurgingKeyword[];
   onSelect: (selection: WatchFilter) => void;
 };
+type WordPanelList = Omit<ReturnType<typeof useMutewords>, "toggle">;
 
 const labels = { watch: "关注词", mute: "屏蔽词" };
 const panelIds = { watch: "watchword-panel-view", mute: "muteword-panel" };
 
-function WordPanelContent({ list, watch, heading, onNotice }: {
-  list: ReturnType<typeof useMutewords>;
+function WordPanelContent({ list, watch, mutedWords = [], heading, onNotice }: {
+  list: WordPanelList;
   watch?: WatchControls;
+  mutedWords?: readonly string[];
   heading: RefObject<HTMLHeadingElement | null>;
   onNotice: (message: string) => void;
 }) {
@@ -119,6 +122,7 @@ function WordPanelContent({ list, watch, heading, onNotice }: {
   const { words, sessionOnly } = list;
   const selection = watch?.radar.selection;
   const label = watch ? labels.watch : labels.mute;
+  const suggestions = watch && words.length === 0 ? recommendWatchwords(watch.keywords, mutedWords) : [];
   function add(word: string) {
     const { error } = list.add(word);
     setMessage(error ?? "");
@@ -133,8 +137,8 @@ function WordPanelContent({ list, watch, heading, onNotice }: {
         onChange={event => { setDraft(event.target.value); setMessage(""); }} />
       <button type="submit" disabled={!draft.trim()}><Plus size={13} aria-hidden="true" />添加</button>
     </form>
-    {watch && words.length === 0 && <div className="watchword-suggestions" role="group" aria-label="推荐关注词">
-      {recommendWatchwords(watch.keywords).map(word => <button type="button" key={word}
+    {suggestions.length > 0 && <div className="watchword-suggestions" role="group" aria-label="推荐关注词">
+      {suggestions.map(word => <button type="button" key={word}
         aria-label={`添加关注词 ${word}`} title={`添加关注词 ${word}`} onClick={() => add(word)}>
         <Plus size={12} aria-hidden="true" /><span>{word}</span>
       </button>)}
@@ -172,7 +176,7 @@ function WordPanelContent({ list, watch, heading, onNotice }: {
 export function WatchwordPanel({ activeTab = "watch", onTabChange, mute, onNotice, ...watch }: WatchControls & {
   activeTab?: WordPanelTab;
   onTabChange?: (tab: WordPanelTab) => void;
-  mute?: ReturnType<typeof useMutewords>;
+  mute?: WordPanelList;
   onNotice: (message: string) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -201,7 +205,7 @@ export function WatchwordPanel({ activeTab = "watch", onTabChange, mute, onNotic
       {selectedWord && <RssSubscription key={selectedWord} filters={{ mode: "all", q: selectedWord }} />}
     </div>
     <div id={panelIds.watch} role={mute ? "tabpanel" : undefined} aria-labelledby={mute ? "word-tab-watch" : undefined} hidden={list !== radar}>
-      {list === radar && <WordPanelContent list={radar} watch={watch} onNotice={onNotice} heading={heading} />}
+      {list === radar && <WordPanelContent list={radar} watch={watch} mutedWords={mute?.words} onNotice={onNotice} heading={heading} />}
     </div>
     {mute && <div id={panelIds.mute} role="tabpanel" aria-labelledby="word-tab-mute" tabIndex={-1} hidden={list !== mute}>
       {list === mute && <WordPanelContent list={mute} onNotice={onNotice} heading={heading} />}

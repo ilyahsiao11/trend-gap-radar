@@ -33,6 +33,9 @@ interface DetailProps {
   onCategory?: (value: string) => void;
   onKeyword?: (value: string) => void;
   keywordChoices?: string[];
+  mutedKeywords?: ReadonlySet<string>;
+  onToggleMuteKeyword?: (term: string) => void;
+  keywordMuteFeedback?: { term: string; text: string; error?: boolean };
 }
 
 function EditorialValuePanel({ topic }: { topic: IdeaTopic }) {
@@ -58,7 +61,7 @@ function EditorialValuePanel({ topic }: { topic: IdeaTopic }) {
 }
 
 export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, onClose, onSave, onNote, onStatus,
-  onGap, onCategory, onKeyword, keywordChoices = [] }: DetailProps) {
+  onGap, onCategory, onKeyword, keywordChoices = [], mutedKeywords, onToggleMuteKeyword, keywordMuteFeedback }: DetailProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
@@ -105,6 +108,7 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
   const type = topic.gapType;
   const outline = contentOutline(topic);
   const category = archived ? null : topic.category;
+  const hasKeywordActions = keywordChoices.length > 0 && Boolean(onKeyword || onToggleMuteKeyword);
 
   return <dialog ref={dialog} className="idea-dialog" aria-labelledby="idea-detail-title"
     onCancel={event => { event.preventDefault(); onClose(); }}
@@ -141,12 +145,28 @@ export function DetailDrawer({ topic, navigation, status, note, shortcutNotice, 
         </div>
         <h2 id="idea-detail-title" ref={title} tabIndex={-1}><BilingualText original={topic.title} translation={translation?.titleZh} /></h2>
         {!archived && <InfoGapDetailHint topic={topic} />}
-        {((category && onCategory) || (type && onGap) || keywordChoices.length > 0) &&
-          <div className="detail-chart-links" role="group" aria-label="筛选相关话题">
-            {category && onCategory && <button onClick={() => onCategory(category)}>筛选领域 · {categoryLabels[category] ?? category}</button>}
-            {type && onGap && <button onClick={() => onGap(type)}>筛选缺口 · {gapLabels[type]}</button>}
-            {onKeyword && keywordChoices.map(term => <button key={term} onClick={() => onKeyword(term)}>#{term}</button>)}
+        {((category && onCategory) || (type && onGap) || hasKeywordActions) &&
+          <div className="detail-chart-links" role="group" aria-label={onToggleMuteKeyword ? "话题筛选与屏蔽" : "筛选相关话题"}>
+            {category && onCategory && <button type="button" onClick={() => onCategory(category)}>筛选领域 · {categoryLabels[category] ?? category}</button>}
+            {type && onGap && <button type="button" onClick={() => onGap(type)}>筛选缺口 · {gapLabels[type]}</button>}
+            {hasKeywordActions && keywordChoices.map(term => {
+              const filter = onKeyword
+                ? <button type="button" className="detail-keyword-filter" title={`按 ${term} 筛选`} onClick={() => onKeyword(term)}>#{term}</button>
+                : <span className="detail-keyword-filter">#{term}</span>;
+              if (!onToggleMuteKeyword) return <span className="detail-topic-keyword" data-keyword={term} key={term}>{filter}</span>;
+              const muted = mutedKeywords?.has(term) ?? false;
+              return <span className="detail-topic-keyword" data-keyword={term} key={term}>
+                {filter}
+                <button type="button" className="detail-keyword-mute" aria-label={`屏蔽主题词 ${term}`} aria-pressed={muted}
+                  aria-describedby={keywordMuteFeedback?.term === term ? "detail-keyword-feedback" : undefined}
+                  title={muted ? "取消屏蔽此词" : "屏蔽此词"} onClick={() => onToggleMuteKeyword(term)}>
+                  {muted ? "已屏蔽" : "屏蔽"}
+                </button>
+              </span>;
+            })}
           </div>}
+        {hasKeywordActions && onToggleMuteKeyword && <p id="detail-keyword-feedback" className="detail-keyword-feedback" role="status"
+          data-error={keywordMuteFeedback?.error || undefined}>{keywordMuteFeedback?.text}</p>}
         <TopicExcerptText topic={topic} translationInput={input.summary} translation={translation?.summaryZh} />
         {!archived && <SemanticResonanceNote resonance={topic.resonance} />}
         <section className="idea-breakdown" aria-label="增速拆解">

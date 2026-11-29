@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { summarizeTopic } from "../engine/summary";
 import type { SourceItem } from "../types";
 import { projectTopics } from "./filters";
-import { addMuteword, clearConfirmedMutewords, editMutewords, mutedTopicIds, mutewordKey, mutewordLimit, readMutewords, writeMutewords } from "./mutewords";
+import { addMuteword, clearConfirmedMutewords, editMutewords, keywordMuteFilter, mutedTopicIds, mutewordKey, mutewordLimit, readMutewords, writeMutewords } from "./mutewords";
 import { cachedTopicLookup } from "./translations";
 import { watchwordKey } from "./watchwords";
 
@@ -44,6 +44,23 @@ describe("stored mute words", () => {
     expect(clearConfirmedMutewords(["绯闻", "综艺", "抽奖"], storage)).toEqual({ words: ["流量"], sessionOnly: false });
     expect(readMutewords(storage)).toEqual(["流量"]);
   });
+
+  it("toggles the drawer keyword against the latest storage, including at the cap", () => {
+    const storage = browserStorage();
+    const otherWords = Array.from({ length: 11 }, (_, i) => `term ${i}`);
+    writeMutewords(storage, otherWords);
+    expect(editMutewords([], "SQLite", "toggle", false, storage).words).toEqual([...otherWords, "SQLite"]);
+    expect(editMutewords([], "Rust", "toggle", false, storage).error).toBe("最多可添加 12 个屏蔽词。");
+    expect(readMutewords(storage)).toEqual([...otherWords, "SQLite"]);
+    expect(editMutewords([], "　ＳＱＬＩＴＥ　", "toggle", false, storage).words).toEqual(otherWords);
+    expect(readMutewords(storage)).toEqual(otherWords);
+  });
+});
+
+it("excludes case-insensitive literal substrings from suggested terms only", () => {
+  const allowed = keywordMuteFilter(["　ＳＱＬｉｔｅ　", "电池", "[c++]"]);
+  expect(["SQLite", "Fast SQLite", "固态电池", "with [C++]", "SQL", "C++", "Rust"].filter(allowed))
+    .toEqual(["SQL", "C++", "Rust"]);
 });
 
 const now = Date.now();
@@ -58,6 +75,11 @@ const first = summarizeTopic("first", [english, related], now);
 const other = summarizeTopic("other", [item("other", "NASA tools", "Coding and sorting notes")], now);
 
 describe("muted topics", () => {
+  it("matches canonical drawer keywords against their source spelling without muting unrelated substrings", () => {
+    const postgres = summarizeTopic("postgres", [item("postgres", "PostgreSQL index tuning", "")], now);
+    expect(postgres.keywords).toContain("postgres");
+    expect(mutedTopicIds([postgres, other], ["POSTGRES", "NAS"])).toEqual(new Set([postgres.id]));
+  });
   it("matches any normalized literal within one title or description and counts a clustered topic only once", () => {
     const topics = [first, other];
     expect(mutedTopicIds(topics, ["  ＧＡＭＥ　ｓｈｏｗ ", "综艺", "访谈"])).toEqual(new Set([first.id]));

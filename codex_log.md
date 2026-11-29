@@ -1402,3 +1402,25 @@
   - Visually inspected `/tmp/trendgap-round60-qa/desktop-light-feed.png` and `mobile-dark-feed.png`:
     - `excerpt.ts` replaces boilerplate rank/URL placeholders with attributed real sibling excerpts (`IT之家摘要：...`, `Ars Technica摘要：...`) when available, and synthesizes factual zero-Token `看点：` summaries otherwise without wasting translation quota on Chinese synthesized text.
 - **Git Commit**: Committing Round 60 before dispatching Round 61 (11/15).
+
+---
+
+## Round 61 (15-Round Content & Semantic Sprint — 11/15): Rising Keyword / Watchword Denoising & One-Click Mute from Detail Drawer
+
+- **Dispatched At**: 2026-11-30 02:38 CST
+- **Queued Message ID**: `01a22899-de31-7533-a344-f0de89810413`
+- **Baseline Rollout Lines**: 20567
+- **Directive Summary** (dispatched in Chinese to thread `code`):
+  1. Denoise「跨平台飙升词」and「关注词推荐」by excluding `lowSignal` topic contributions, excluding user-muted words, and expanding EN/ZH stopword/generic verb lists (`不知道`, `资料`, `抽奖`, `adds`, `using`, `today`, etc.) while keeping real tech entities/brands.
+  2. Add 1-click mute/unmute toggle on `#topic` tags inside Detail Drawer synced live with the right-rail `屏蔽词` panel (with clear 12-word limit feedback).
+  3. Add Vitest unit tests, verify `npm test` (0 stderr), `npm run build`, and Chrome 4-group visual QA (`/tmp/trendgap-round61-qa/`).
+
+
+### Round 61 Verification & Visual Review (Sprint 11/15)
+- **Completed At**: 2026-11-30 02:45 CST (Rollout line 20784, `task_complete`)
+- **Orchestrator Verification**:
+  - Independently ran `npm test` (70/70 files, **1,832/1,832 tests passed**, `vitest_stderr_bytes = 0`) and `npm run build` (clean production build).
+  - Visually inspected `/tmp/trendgap-round61-qa/desktop-light-rail.png` and `mobile-dark-limit.png`:
+    - `跨平台飙升词` and `关注词推荐` cleanly exclude `lowSignal` topic words, user-muted words, and generic EN/ZH stopwords (`不知道`, `资料`, `adds`, `makes`, `using`, `new`), leaving pure tech/domain entities.
+    - Detail Drawer `#topic | 屏蔽` split pills toggle live mute/unmute with clear inline 12-word limit feedback and 0px horizontal overflow on 390px mobile.
+- **Git Commit**: Committing Round 61 before dispatching Round 62 (12/15).

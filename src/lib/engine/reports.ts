@@ -122,11 +122,13 @@ interface WordStats {
   categories: Map<string, number>;
 }
 
-export function buildKeywords(clusters: TopicCluster[]): SurgingKeyword[] {
+export function buildKeywords(clusters: readonly TopicCluster[], includeTerm?: (term: string) => boolean): SurgingKeyword[] {
   const terms = new Map<string, WordStats>();
   for (const cluster of clusters) {
+    if (cluster.lowSignal) continue;
     const accelerating = cluster.trendStatus === "rising" || cluster.trendStatus === "surging";
     for (const item of [cluster.primaryItem, ...cluster.relatedItems]) {
+      if (isLowSignalItem(item)) continue;
       for (const term of itemKeywords(item)) {
         const stats: WordStats = terms.get(term) ?? {
           frequency: 0, velocitySum: 0, accelerating: false,
@@ -144,7 +146,7 @@ export function buildKeywords(clusters: TopicCluster[]): SurgingKeyword[] {
 
   const words: SurgingKeyword[] = [];
   for (const [term, stats] of terms) {
-    if (!stats.accelerating || stats.sources.size < 2) continue;
+    if (!stats.accelerating || stats.sources.size < 2 || (includeTerm && !includeTerm(term))) continue;
     const [category] = [...stats.categories].sort(([a, ac], [b, bc]) => bc - ac || a.localeCompare(b))[0];
     words.push({
       term, category, frequency: stats.frequency,

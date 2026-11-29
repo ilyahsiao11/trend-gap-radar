@@ -48,14 +48,18 @@ export function createWordList(key: string, label: string) {
     }
   }
 
-  function edit(current: string[], word: string, action: "add" | "remove", sessionOnly: boolean,
+  function edit(current: string[], word: string, action: "add" | "remove" | "toggle", sessionOnly: boolean,
     storage?: WordStorage): WordList & { sessionOnly: boolean } {
     let previous = current;
     try {
       storage ??= window.localStorage;
       if (!sessionOnly) previous = read(storage);
     } catch { sessionOnly = true; }
-    const result = action === "add" ? add(previous, word) : { words: previous.filter(value => value !== word) };
+    const term = normalizeSearchText(word);
+    const present = action === "toggle" && previous.some(value => normalizeSearchText(value) === term);
+    const result = action === "remove" || present
+      ? { words: previous.filter(value => normalizeSearchText(value) !== term) }
+      : add(previous, word);
     if (!result.error && storage) {
       try {
         write(storage, result.words);

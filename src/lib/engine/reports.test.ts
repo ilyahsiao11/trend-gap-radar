@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GapType, SourceItem, TopicCluster } from "../types";
 import { buildDigest, buildKeywords, buildReports, digestTopic, mergeDailyDigests, renderDigest, restoreDigest } from "./reports";
-import { categorizeKeywords, extractKeywords } from "./keywords";
+import { categorizeKeywords, extractKeywords, isKeywordNoise } from "./keywords";
 import { summarizeTopic } from "./summary";
 
 const now = Date.parse("2026-11-27T16:30:00Z");
@@ -248,6 +248,40 @@ describe("heatmap and surging keywords", () => {
     expect(surgingKeywords).toEqual([]);
   });
 
+  it("excludes low-signal topics even if a useful entity would otherwise qualify", () => {
+    const noisyFirst = item("noise-en", "hackernews", "Claude SQLite personal prize promotion");
+    const noisySecond = item("noise-cn", "v2ex", "Claude SQLite 赠送神秘礼物");
+    const noise = cluster("noise", noisyFirst, {
+      lowSignal: true, velocityScore: 100, relatedItems: [noisySecond], sourceIds: ["hackernews", "v2ex"],
+    });
+    expect(buildKeywords([noise, shared])).toEqual(buildKeywords([shared]));
+    expect(buildReports([noise], now).surgingKeywords).toEqual([]);
+  });
+
+  it("skips low-signal reposts in mixed clusters without inflating a real term's reach", () => {
+    const noise = item("prize", "reddit", "转发抽奖，抽一台装有 PostgreSQL 和 Claude 的电脑");
+    const clean = { ...shared, keywords: ["资料", "不知道", "adds", "claude"] };
+    const mixed: TopicCluster = { ...clean, relatedItems: [second, noise], sourceIds: ["hackernews", "v2ex", "reddit"] };
+    expect(buildKeywords([mixed])).toEqual(buildKeywords([shared]));
+    expect(buildKeywords([{ ...mixed, sourceIds: ["hackernews", "reddit"], relatedItems: [noise] }])).toEqual([]);
+  });
+
+  it.each([
+    "不知道 资料 抽奖 震惊 如何 为什么 怎么 什么 真的 大家 今天 最新 发布 宣布 回应 曝光",
+    "adds using new best today makes first update updates report says announced reportS",
+    "震惊：大家真的不知道抽奖资料包！",
+  ])("omits low-information headline terms in %s", headline => {
+    expect(extractKeywords(headline)).toEqual([]);
+    expect(isKeywordNoise(headline)).toBe(true);
+  });
+
+  it("keeps topic entities beside common headline verbs and noise fragments", () => {
+    const tech = "Claude adds new SQLite Rust PostgreSQL Kubernetes updates";
+    expect(extractKeywords(tech)).toEqual(["claude", "sqlite", "rust", "postgres", "kubernetes"]);
+    expect(extractKeywords("固态电池发布新资料包，大家不知道")).toContain("固态电池");
+    expect(isKeywordNoise("固态电池")).toBe(false);
+  });
+
   it("filters English and Chinese filler and preserves Chinese compounds and bilingual aliases", () => {
     expect(extractKeywords("think down make need just good best real work time year using based thing people want")).toEqual([]);
     expect(extractKeywords("觉得 最近 真的 需要 这些 方法")).toEqual([]);
@@ -341,6 +375,9 @@ describe("heatmap and surging keywords", () => {
     expect(words).toHaveLength(14);
     expect(words.every(word => word.frequency === 2 && word.sourceIds.length === 2)).toBe(true);
     expect(buildKeywords([cluster("list", a)])).toEqual([]);
+    const unmuted = buildKeywords([cluster("list", a, { relatedItems: [b] })], term => term !== words[0].term);
+    expect(unmuted).toHaveLength(14);
+    expect(unmuted.some(word => word.term === words[0].term)).toBe(false);
   });
 });
 

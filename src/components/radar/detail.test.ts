@@ -15,11 +15,53 @@ const topic: ArchivedTopic = {
   gapType: null, gapScore: 0, gapReason: "",
 };
 
-function renderDrawer(status?: WritingStatus, entry: IdeaTopic = topic, navigation?: ComponentProps<typeof DetailDrawer>["navigation"]) {
+type DrawerProps = ComponentProps<typeof DetailDrawer>;
+type KeywordControls = Pick<DrawerProps, "onKeyword" | "keywordChoices" | "mutedKeywords" | "onToggleMuteKeyword" | "keywordMuteFeedback">;
+
+function renderDrawer(status?: WritingStatus, entry: IdeaTopic = topic, navigation?: DrawerProps["navigation"], controls?: KeywordControls) {
   return renderToStaticMarkup(createElement(DetailDrawer, {
-    topic: entry, status, note: "", navigation, onClose: vi.fn(), onSave: vi.fn(), onNote: vi.fn(), onStatus: vi.fn(),
+    topic: entry, status, note: "", navigation, onClose: vi.fn(), onSave: vi.fn(), onNote: vi.fn(), onStatus: vi.fn(), ...controls,
   }));
 }
+
+describe("topic keyword controls in the drawer", () => {
+  const controls = { keywordChoices: ["sqlite", "rust"], onKeyword: vi.fn(), onToggleMuteKeyword: vi.fn() };
+
+  it("keeps the keyword filter and mute controls independent in each group", () => {
+    const html = renderDrawer(undefined, topic, undefined, controls);
+    expect(html).toContain('aria-label="话题筛选与屏蔽"');
+    expect(html).toMatch(/<span class="detail-topic-keyword" data-keyword="sqlite"><button [^>]*title="按 sqlite 筛选">#sqlite<\/button><button [^>]*aria-label="屏蔽主题词 sqlite" aria-pressed="false" title="屏蔽此词">屏蔽<\/button><\/span>/u);
+    expect(html).toContain('aria-label="屏蔽主题词 rust" aria-pressed="false"');
+  });
+
+  it("shows which keyword is muted and keeps its unmute control available", () => {
+    const html = renderDrawer(undefined, topic, undefined, { ...controls, mutedKeywords: new Set(["sqlite"]) });
+    expect(html).toContain('aria-label="屏蔽主题词 sqlite" aria-pressed="true" title="取消屏蔽此词">已屏蔽</button>');
+    expect(html).toContain('aria-label="屏蔽主题词 rust" aria-pressed="false"');
+  });
+
+  it("announces the limit message next to the relevant control", () => {
+    const html = renderDrawer(undefined, topic, undefined, { ...controls,
+      keywordMuteFeedback: { term: "sqlite", text: "最多可添加 12 个屏蔽词。", error: true },
+    });
+    expect(html).toContain('aria-label="屏蔽主题词 sqlite" aria-pressed="false" aria-describedby="detail-keyword-feedback"');
+    expect(html).toContain('class="detail-keyword-feedback" role="status" data-error="true">最多可添加 12 个屏蔽词。</p>');
+  });
+
+  it("still exposes the keyword filter when muting is unavailable", () => {
+    const html = renderDrawer(undefined, topic, undefined, { keywordChoices: ["sqlite"], onKeyword: vi.fn() });
+    expect(html).toContain('title="按 sqlite 筛选">#sqlite</button>');
+    expect(html).not.toContain('class="detail-keyword-mute"');
+  });
+
+  it("keeps the mute control available in saved topics that offer no feed filter", () => {
+    const html = renderDrawer(undefined, topic, undefined, { keywordChoices: ["sqlite"],
+      mutedKeywords: new Set(["sqlite"]), onToggleMuteKeyword: vi.fn(),
+    });
+    expect(html).toContain('<span class="detail-keyword-filter">#sqlite</span>');
+    expect(html).toContain('aria-label="屏蔽主题词 sqlite" aria-pressed="true"');
+  });
+});
 
 describe("editorial value in the drawer", () => {
   it("renders a total, rating, and four labelled, reasoned meters for archived entries", () => {

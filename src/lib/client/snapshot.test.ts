@@ -30,7 +30,7 @@ function storage() {
 }
 
 describe("local SWR snapshot", () => {
-  it.each([5, 6])("backfills low signal reasons from v%i and preserves them in v7", oldVersion => {
+  it.each([5, 6, 7])("backfills low signal reasons from v%i and preserves them in v8", oldVersion => {
     const gossip = summarizeTopic("gossip", [{ ...source, title: "明星恋情曝光，狗仔晒红毯生图", description: "" }], now);
     const { lowSignal: _, lowSignalReason: _reason, ...oldTopic } = gossip;
     const legacy = oldVersion === 5 ? oldTopic : { ...oldTopic, lowSignal: true as const };
@@ -44,7 +44,7 @@ describe("local SWR snapshot", () => {
     const restored = readRadarSnapshot(target)!;
     expect(restored.topics[0]).toMatchObject(quality);
     expect(writeRadarSnapshot(restored, target)).toBe(true);
-    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(7);
+    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(8);
     expect(readRadarSnapshot(target)?.topics[0]).toMatchObject(quality);
     expect(parseRadarResponse({ ...snapshot, topics: [{ ...legacy, lowSignal: "true" }] })).toBeNull();
   });
@@ -155,6 +155,23 @@ describe("local SWR snapshot", () => {
     }
   });
 
+  it("removes low-signal-only terms from older caches even when those terms are not stopwords", () => {
+    const promotion = summarizeTopic("draw", [
+      { ...source, title: "转发抽奖，抽一台澄蓝杯", description: "", tags: [] },
+      { ...source, id: "v2ex:draw", source: "v2ex", region: "cn", title: "转发抽奖，抽一台澄蓝杯", description: "", tags: [] },
+    ], now);
+    expect(promotion.lowSignal).toBe(true);
+    const legacy: ClientRadarSnapshot = { ...snapshot, topics: [promotion],
+      surgingKeywords: [{ term: "澄蓝杯", frequency: 2, averageVelocity: 90, category: "general", sourceIds: ["devto", "v2ex"] }] };
+    const target = storage();
+    expect(writeRadarSnapshot(legacy, target)).toBe(true);
+    const raw = JSON.parse(target.getItem(snapshotKey)!);
+    raw.version = 7;
+    target.setItem(snapshotKey, JSON.stringify(raw));
+    expect(readRadarSnapshot(target)?.surgingKeywords).toEqual([]);
+    expect(parseRadarResponse(legacy)?.surgingKeywords).toEqual([]);
+  });
+
   it("preserves RSS feed ranks across local restores and accepts snapshots predating the rank field", () => {
     const rssItem: SourceItem = { ...source, source: "sspai", region: "cn", points: 0, comments: 0 };
     const target = storage();
@@ -202,7 +219,7 @@ describe("local SWR snapshot", () => {
     const target = storage();
     expect(parseRadarResponse(input)).toEqual(input);
     expect(writeRadarSnapshot(input, target)).toBe(true);
-    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(7);
+    expect(JSON.parse(target.getItem(snapshotKey)!).version).toBe(8);
     expect(readRadarSnapshot(target)).toEqual(input);
   });
 

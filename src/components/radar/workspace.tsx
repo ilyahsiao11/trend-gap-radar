@@ -10,10 +10,11 @@ import {
 import { gapLabels, isArchived, type IdeaTopic } from "@/lib/client/model";
 import { insightSlices } from "@/lib/client/insights";
 import { isGoldenTopic } from "@/lib/client/opportunity";
+import { normalizeSearchText } from "@/lib/client/literal-match";
 import { detailNeighbors, detailReturnId, moveTopicCursor, openOriginalPost, workspaceShortcut } from "@/lib/client/shortcuts";
 import { copyText } from "@/lib/client/clipboard";
 import { savedStatusesById, topicBriefMarkdown } from "@/lib/client/library";
-import { mutedTopicIds } from "@/lib/client/mutewords";
+import { keywordMuteFilter, mutedTopicIds } from "@/lib/client/mutewords";
 import { hideLowSignalKey, hidePublishedKey, readHideLowSignal, readHidePublished, readVerticalFocus, writeHideLowSignal, writeHidePublished, writeVerticalFocus } from "@/lib/client/preferences";
 import { historyWithSources, sourcesFromHistory } from "@/lib/client/source-history";
 import { restoreSourceSelection, writeSourcePreference } from "@/lib/client/source-presets";
@@ -26,6 +27,7 @@ import { filterWatchedTopics, watchwordMatches } from "@/lib/client/watchwords";
 import { HIGH_GAP_SCORE } from "@/lib/engine/gaps";
 import { evaluateEditorialValue } from "@/lib/engine/editorial-value";
 import { pickInfoGapHighlights } from "@/lib/engine/info-gap";
+import { isKeywordNoise } from "@/lib/engine/keywords";
 import type { GapType, SourceId, TopicCluster } from "@/lib/types";
 import { DetailDrawer } from "./detail";
 import { BackToTop } from "./back-to-top";
@@ -45,7 +47,8 @@ const dateLabel = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeri
 const emptyTopics: TopicCluster[] = [];
 const emptyMuted = new Set<string>();
 type CursorOrigin = "list" | "rail";
-type DrawerReading = { topic: IdeaTopic; sequence?: readonly IdeaTopic[] };
+type DrawerReading = { topic: IdeaTopic; sequence?: readonly IdeaTopic[]; keywords: string[];
+  muteFeedback?: { term: string; text: string; error?: boolean } };
 
 function replaceViewUrl(state: RadarUrlState) {
   const current = new URL(window.location.href);
@@ -240,9 +243,9 @@ export function RadarWorkspace() {
     return featuredCounts(eligible, deltas);
   }, [base, filteredBase, shown, chartSelection, deltas]);
   const words = useMemo(() => {
-    if (!category && !gap && filteredBase === topics && enabled.length === sourceIds.length && data) return data.surgingKeywords;
-    return visibleKeywords(slices.keywords);
-  }, [category, gap, filteredBase, topics, enabled.length, data, slices.keywords]);
+    if (!mute.words.length && !category && !gap && filteredBase === topics && enabled.length === sourceIds.length && data) return data.surgingKeywords;
+    return visibleKeywords(slices.keywords, mute.words.length ? keywordMuteFilter(mute.words) : undefined);
+  }, [category, gap, filteredBase, topics, enabled.length, data, slices.keywords, mute.words]);
   const editorialValues = useMemo(() => onFeed && feedSort === "value"
     ? new Map(shown.map(topic => [topic.id, evaluateEditorialValue(topic).score])) : undefined, [onFeed, feedSort, shown]);
   const orderedTopics = useMemo(() => {
@@ -253,24 +256,43 @@ export function RadarWorkspace() {
   const railCursor = cursor?.origin === "rail";
   const readingOrder = reader?.sequence ?? (listView ? (railCursor ? topTopics : orderedTopics) : null);
   const neighbors = detailNeighbors(readingOrder, detail?.id ?? null);
+  function drawerKeywords(topic: IdeaTopic) {
+    if (isArchived(topic)) return [];
+    const topicTerms = new Set(topic.keywords);
+    const preferred = words.map(word => word.term).filter(term => topicTerms.has(term));
+    const existing = topic.keywords.filter(term => mute.words.some(word => normalizeSearchText(word) === normalizeSearchText(term)));
+    return [...new Set([...existing, ...preferred, ...topic.keywords])].filter(term => !isKeywordNoise(term)).slice(0, 3);
+  }
   function openListTopic(topic: TopicCluster, origin: CursorOrigin = "list") {
-    setReader({ topic });
+    setReader({ topic, keywords: drawerKeywords(topic) });
     setCursor({ id: topic.id, origin });
   }
   function openCollectionTopic(topic: IdeaTopic, sequence: readonly IdeaTopic[]) {
     // Keep the visible order from the moment this review began. Saving a note or
     // changing status can reorder or remove the card underneath the open drawer.
-    setReader({ topic, sequence });
+    setReader({ topic, sequence, keywords: drawerKeywords(topic) });
   }
   function stepDetail(direction: -1 | 1) {
     const topic = direction === 1 ? neighbors?.next : neighbors?.previous;
     if (!reader || !topic) return;
-    setReader({ ...reader, topic });
+    setReader({ topic, sequence: reader.sequence, keywords: drawerKeywords(topic) });
     if (!reader.sequence && cursor) setCursor({ id: topic.id, origin: cursor.origin });
   }
   function closeDetail() {
-    if (reader?.sequence) returnAfterClose.current = reader;
+    if (reader && (reader.sequence || !cursorTopic)) returnAfterClose.current = { ...reader, sequence: reader.sequence ?? [] };
     setReader(null);
+  }
+  function toggleDrawerKeyword(term: string) {
+    const result = mute.toggle(term);
+    const muted = result.words.some(word => normalizeSearchText(word) === normalizeSearchText(term));
+    if (!result.error && muted) {
+      if (keyword && !keywordMuteFilter(result.words)(keyword)) setKeyword("");
+      setWordTab("mute");
+      setRailOpen(true);
+    }
+    const action = muted ? `已屏蔽「${term}」` : `已取消屏蔽「${term}」`;
+    const text = result.error ?? (result.sessionOnly ? `${action}，仅在当前页面生效` : action);
+    setReader(current => current ? { ...current, muteFeedback: { term, text, error: Boolean(result.error) } } : current);
   }
   useEffect(() => {
     const closed = returnAfterClose.current;
@@ -574,7 +596,9 @@ export function RadarWorkspace() {
       navigation={neighbors ? { index: neighbors.index, total: neighbors.total, onStep: stepDetail } : undefined}
       onSave={save} onNote={note} onStatus={library.setStatus}
       onCategory={listView ? value => { setCategory(value); setReader(null); } : undefined}
-      keywordChoices={listView && !isArchived(detail) ? words.map(word => word.term).filter(term => detail.keywords.includes(term)).slice(0, 3) : []}
+      keywordChoices={reader?.keywords}
+      mutedKeywords={new Set(reader?.keywords.filter(term => mute.words.some(word => normalizeSearchText(word) === normalizeSearchText(term))))}
+      onToggleMuteKeyword={toggleDrawerKeyword} keywordMuteFeedback={reader?.muteFeedback}
       onKeyword={listView ? value => { setKeyword(value); setReader(null); } : undefined}
       onGap={view !== "library" ? value => { (view === "digest" ? setDigestGap : setGap)(value); setReader(null); } : undefined} />}
   </div>;

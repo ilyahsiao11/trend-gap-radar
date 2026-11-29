@@ -1,6 +1,9 @@
 import type { SourceItem } from "../types";
 import { newsEntities, newsSpellings } from './aliases';
 
+// Keep multi-character headline filler intact across different ICU dictionaries.
+const chineseHeadlineNoise = '不知道 不晓得 资料 资料包 抽奖 开奖 中奖 奖品 震惊 惊呆 看哭了 爆料'.split(' ');
+
 // Canonical tokens serve both mixed-language title matching and keyword reporting.
 const stopWords = new Set(`
   a an the and or but for from with without to of as by at in on into out up about
@@ -21,7 +24,8 @@ const stopWords = new Set(`
   after before since until over under between against off then while so if because
   am im ive don didn dont doesn isn won wasn isn’t never always around already
   find found finding start started starting another every latest today yesterday
-  news weekly daily update updates updated announced announces thoughts read reading
+  news weekly daily update updates updated updating announced announces announce thoughts read reading
+  report reports reported reporting introduces introduced unveil unveils unveiled
   post posts thread showhn askhn discuss discussion question questions beginner beginners
   easy simple free awesome amazing right wrong great little big enough completely
   buy buys bought buying sell sells selling digital entire bad worse full different
@@ -34,7 +38,7 @@ const stopWords = new Set(`
   idea ideas option options version versions edition editions demo demos beta alpha pro plus
   super ultra ultimate worst perfect powerful useful helpful handy available popular
   try tried trying check checking look looks see seen say says said share shares shared go goes
-  run runs running open opens play playing create created write writing save saved fix fixed add added
+  run runs running open opens play playing create created write writing save saved fix fixed add adds added adding
   modern instant live via mini thanks please etc example examples basically pretty simply quite especially
   的 了 和 与 或 及 以及 在 是 有 从 为 对 用 到 给 也 都 一个 一种 一款
   这个 这 那 个 新 如何 怎么 怎么用 怎样 什么 为什么 可以 是否 没有 有哪些
@@ -56,7 +60,7 @@ const stopWords = new Set(`
   近日 刚刚 突然 终于 正在 未来 第一 第二
   看待 评价 为何 哪些 公开 内部 结果 如果 才能 我把 有了 加了 最后
   一张 所有 欢迎 是不是 不如 真实 文章 成熟 周末
-`.trim().split(/\s+/));
+`.trim().split(/\s+/).concat(chineseHeadlineNoise));
 
 const phrases: [RegExp, string][] = [
   [/\b(?:chat[ -]?gpt)\b/gu, 'chatgpt'],
@@ -156,7 +160,8 @@ const compounds = new Set([
   ...newsEntities.map(entity => entity.chinese),
   ...Object.values(chineseSubjects).flat().filter(term => /^\p{Script=Han}+$/u.test(term)),
 ]);
-const compoundBoundary = new RegExp([...compounds].sort((a, b) => b.length - a.length).join('|'), 'gu');
+const intactChineseWords = new Set([...compounds, ...chineseHeadlineNoise]);
+const compoundBoundary = new RegExp([...intactChineseWords].sort((a, b) => b.length - a.length).join('|'), 'gu');
 
 export function extractKeywords(text: string): string[] {
   let normalized = text.normalize('NFKC').toLowerCase().replace(/[‐‑‒–—]/gu, '-')
@@ -176,7 +181,7 @@ export function extractKeywords(text: string): string[] {
 
   const chunks = normalized.replace(compoundBoundary, ' $& ').match(/a股|ai搜索|[\p{Script=Han}]+|[a-z0-9]+(?:[.-][a-z0-9]+)*/gu) ?? [];
   for (const chunk of chunks) {
-    const words = /^\p{Script=Han}/u.test(chunk) && !compounds.has(chunk)
+    const words = /^\p{Script=Han}/u.test(chunk) && !intactChineseWords.has(chunk)
       ? Array.from(chineseSegments.segment(chunk), ({ segment }) => segment)
       : [chunk];
     for (const word of words) {
@@ -185,6 +190,10 @@ export function extractKeywords(text: string): string[] {
     }
   }
   return [...tokens];
+}
+
+export function isKeywordNoise(term: string): boolean {
+  return extractKeywords(term).length === 0;
 }
 
 const categoryTerms: Record<string, string[]> = {

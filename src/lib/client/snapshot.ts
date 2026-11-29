@@ -2,7 +2,7 @@ import type { RadarSnapshot } from "../radar";
 import type { DailyDigest } from "../engine/reports";
 import { buildKeywords, renderDigest, restoreDigest } from "../engine/reports";
 import { refreshStoredGap } from "../engine/gaps";
-import { extractKeywords } from "../engine/keywords";
+import { isKeywordNoise } from "../engine/keywords";
 import { restoreTopicQuality } from "../engine/quality";
 import { restoreDevelopmentCategory } from "../engine/summary";
 import type { SourceHealth } from "../types";
@@ -10,7 +10,7 @@ import { gapTypes } from "./gap-distribution";
 import { isSource, record, validCluster, validDigestEditorial, validDigestTopic } from "./validation";
 
 export const snapshotKey = "trendgap.radar.snapshot";
-const version = 7;
+const version = 8;
 // localStorage measures UTF-16 code units. Leave space for the user's saved briefs.
 const maxCharacters = 750_000;
 type SnapshotStorage = Pick<Storage, "getItem" | "setItem">;
@@ -54,18 +54,13 @@ function fullDay(day: unknown): day is DailyDigest {
     && "timeZone" in day && typeof day.timeZone === "string";
 }
 
-function snapshotKeywords(data: SnapshotCore) {
-  // Older snapshots can have a filler term occupying a ranked slot. Refill it from the original posts.
-  return data.surgingKeywords.some(({ term }) => extractKeywords(term).length === 0)
-    ? buildKeywords(data.topics) : data.surgingKeywords;
-}
-
 export function parseRadarResponse(value: unknown): ClientRadarSnapshot | null {
   if (!record(value) || !validCore(value) || !fullDay(value.dailyDigest)
     || !Array.isArray(value.dailyDigests) || !value.dailyDigests.every(fullDay)) return null;
   // Pick only client-facing data, including every topic used by source and watchword filters.
-  const { topics, sourceHealth, fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests, semanticPending } = value;
-  return { topics: topics.map(restoreTopicQuality), sourceHealth, surgingKeywords: snapshotKeywords(value), fetchedAt, checkedAt, itemCount, dataMode,
+  const { sourceHealth, fetchedAt, checkedAt, itemCount, dataMode, dailyDigest, dailyDigests, semanticPending } = value;
+  const topics = value.topics.map(restoreTopicQuality);
+  return { topics, sourceHealth, surgingKeywords: buildKeywords(topics), fetchedAt, checkedAt, itemCount, dataMode,
     dailyDigest: restoreDigest(dailyDigest), dailyDigests: dailyDigests.map(restoreDigest),
     ...(semanticPending ? { semanticPending } : {}) };
 }
@@ -79,7 +74,8 @@ export function readRadarSnapshot(storage?: SnapshotStorage): ClientRadarSnapsho
     const raw = (storage ?? window.localStorage).getItem(snapshotKey);
     if (!raw || raw.length > maxCharacters) return null;
     const value: unknown = JSON.parse(raw);
-    if (!record(value) || (value.version !== version && value.version !== 6 && value.version !== 5) || !record(value.data) || !validCore(value.data)
+    if (!record(value) || (value.version !== version && value.version !== 7 && value.version !== 6 && value.version !== 5)
+      || !record(value.data) || !validCore(value.data)
       || !cacheable(value.data) || !Array.isArray(value.days) || !value.days.length || !value.days.every(validDay)) return null;
     const days = value.days.map(day => restoreDigest(renderDigest(day.date, day.topTrend, day.topGaps, day.editorial)));
     const data = value.data;
@@ -88,7 +84,8 @@ export function readRadarSnapshot(storage?: SnapshotStorage): ClientRadarSnapsho
       return value.version === version ? restored : restoreTopicQuality(restored);
     });
     const recategorized = topics.some((topic, index) => topic.category !== data.topics[index].category);
-    return { ...data, topics, surgingKeywords: recategorized ? buildKeywords(topics) : snapshotKeywords(data),
+    const staleKeywords = value.version !== version || recategorized || data.surgingKeywords.some(({ term }) => isKeywordNoise(term));
+    return { ...data, topics, surgingKeywords: staleKeywords ? buildKeywords(topics) : data.surgingKeywords,
       dailyDigest: days[0], dailyDigests: days };
   } catch {
     return null;

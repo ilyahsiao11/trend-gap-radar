@@ -125,6 +125,13 @@ describe("watchword recommendations", () => {
     expect(addWatchword([], "app").words).toEqual(["app"]);
   });
 
+  it("excludes muted substrings in both ranked and fallback suggestions and permits an empty list", () => {
+    expect(recommendWatchwords([keyword("Claude Code", 88), keyword("固态电池", 74), keyword("SQLite", 65)], ["ＣＬＡＵＤＥ", "电池"]))
+      .toEqual(["SQLite"]);
+    expect(recommendWatchwords([], ["CLauDe", "开发"])).toEqual(["Agent", "效率工具"]);
+    expect(recommendWatchwords([], ["claude", "agent", "独立", "工具"])).toEqual([]);
+  });
+
   it.each([
     { name: "an empty snapshot", words: [] },
     { name: "a snapshot with no eligible terms", words: [keyword(" ", 65), keyword("NAS", 60, ["v2ex"])] },

@@ -1,8 +1,9 @@
 import type { SurgingKeyword } from "../engine/reports";
-import { extractKeywords } from "../engine/keywords";
+import { isKeywordNoise } from "../engine/keywords";
 import type { TopicTranslationLookup } from "../translation-shared";
 import type { TopicCluster } from "../types";
 import { findLiteral } from "./literal-match";
+import { keywordMuteFilter } from "./mutewords";
 import { createWordList, normalizeWord, wordListLimit } from "./word-list";
 
 export const watchwordKey = "trendgap.watchwords.v1";
@@ -13,15 +14,16 @@ export const watchwordList = createWordList(watchwordKey, "关注词");
 export const { add: addWatchword, read: readWatchwords, write: writeWatchwords,
   clear: clearConfirmedWatchwords, edit: editWatchwords } = watchwordList;
 
-export function recommendWatchwords(keywords: readonly SurgingKeyword[]): string[] {
-  const ranked = keywords.filter(word => new Set(word.sourceIds).size >= 2 && extractKeywords(word.term).length > 0)
+export function recommendWatchwords(keywords: readonly SurgingKeyword[], mutedWords: readonly string[] = []): string[] {
+  const allowed = keywordMuteFilter(mutedWords);
+  const ranked = keywords.filter(word => new Set(word.sourceIds).size >= 2 && !isKeywordNoise(word.term) && allowed(word.term))
     .sort((a, b) => b.averageVelocity - a.averageVelocity);
   let words: string[] = [];
   for (const { term } of ranked) {
     words = addWatchword(words, term).words;
     if (words.length === 4) break;
   }
-  return words.length ? words : ["Claude", "Agent", "独立开发", "效率工具"];
+  return words.length ? words : ["Claude", "Agent", "独立开发", "效率工具"].filter(allowed);
 }
 
 export function watchwordMatches(topics: TopicCluster[], words: string[], lookupTranslation?: TopicTranslationLookup) {
