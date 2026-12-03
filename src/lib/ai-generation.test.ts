@@ -127,18 +127,9 @@ describe("AI editorial generation", () => {
     const folder = await mkdtemp(join(tmpdir(), "radar-ai-brief-"));
     try {
       const cacheFile = join(folder, "briefs.json");
-      const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body));
-        expect(body.response_format).toEqual({ type: "json_object" });
-        expect(body.messages[0].content).toContain("引用素材");
-        expect(JSON.parse(body.messages[1].content)).toEqual(request);
-        if (String(url).includes("openai.com")) {
-          expect(body.max_completion_tokens).toBe(1700);
-          return Response.json({}, { status: 429 });
-        }
-        expect(body.max_tokens).toBe(1700);
-        return completion(brief);
-      });
+      const fetcher = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json({}, { status: 429 }))
+        .mockResolvedValueOnce(completion(brief));
       const complete = createLlmClient({ fetcher, env: { OPENAI_API_KEY: "mock", DEEPSEEK_API_KEY: "mock" } });
       const getSnapshot = vi.fn(async () => snapshot);
       const service = createAiBriefService({ cacheFile, complete, readSnapshot: getSnapshot, configured: keys });
@@ -148,6 +139,18 @@ describe("AI editorial generation", () => {
       expect(a).toEqual({ brief, provider: "deepseek" });
       expect(b).toEqual(a);
       expect(fetcher).toHaveBeenCalledTimes(2);
+      const [primary, fallback] = fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+      for (const body of [primary, fallback]) {
+        expect(body.response_format).toEqual({ type: "json_object" });
+        expect(body.messages[0].content).toContain("引用素材");
+        expect(JSON.parse(body.messages[1].content)).toEqual(request);
+      }
+      expect(primary).toMatchObject({
+        model: "gpt-6.2-sol", reasoning_effort: "medium", max_completion_tokens: 4100,
+      });
+      expect(fallback).toMatchObject({ model: "deepseek-chat", max_tokens: 1700 });
+      expect(fallback).not.toHaveProperty("reasoning_effort");
+      expect(fallback).not.toHaveProperty("max_completion_tokens");
       expect(getSnapshot).toHaveBeenCalledTimes(1);
       expect(JSON.parse(await readFile(cacheFile, "utf8")).entries[JSON.stringify([request.id, "wechat"])]).toEqual(brief);
       const restarted = createAiBriefService({ cacheFile, complete, readSnapshot: getSnapshot, configured: noKeys });

@@ -54,13 +54,16 @@ Hacker News 最多取 40 条首页热门和 25 条 Ask HN。Lobsters 合并公�
 ```dotenv
 OPENAI_API_KEY=
 OPENAI_BASE_URL=https://api.openai.com/v1
-OPENAI_MODEL=gpt-4o-mini
+OPENAI_MODEL=gpt-6.2-sol
+OPENAI_REASONING_EFFORT=medium
 DEEPSEEK_API_KEY=
 DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
 DEEPSEEK_MODEL=deepseek-chat
 ```
 
-`BASE_URL` 和 `MODEL` 可省略。服务优先请求 OpenAI，遇限流、鉴权、额度耗尽、超时或无效响应时切到 DeepSeek。鉴权失败或额度耗尽的通道冷却 10 分钟。密钥只在服务端读取。[OpenAI JSON 模式](https://developers.openai.com/api/docs/guides/structured-outputs#json-mode) · [DeepSeek JSON 模式](https://api-docs.deepseek.com/guides/json_mode/)
+`BASE_URL` 和 `MODEL` 可省略。OpenAI 默认使用 `gpt-6.2-sol`，可用 `OPENAI_MODEL` 覆盖。可选的 `OPENAI_REASONING_EFFORT` 接受 `none`、`minimal`、`low`、`medium`、`high`、`xhigh`，忽略大小写。未设置有效值时，推理模型使用 `medium`，`gpt-4o-mini` 等旧模型省略 `reasoning_effort`。显式设置有效值时，旧模型和自定义模型也会收到该字段，请确认接口支持所选强度。DeepSeek 继续使用 `max_tokens`。
+
+服务优先请求 OpenAI，遇限流、鉴权、额度耗尽、超时或无效响应时切到 DeepSeek。常规请求的单通道默认超时分别为 OpenAI 22 秒、DeepSeek 12 秒，后台语义聚类沿用 10 秒总预算。鉴权失败或额度耗尽的通道冷却 10 分钟。密钥只在服务端读取。[OpenAI JSON 模式](https://developers.openai.com/api/docs/guides/structured-outputs#json-mode) · [DeepSeek JSON 模式](https://api-docs.deepseek.com/guides/json_mode/)
 
 | 能力 | 触发条件与缓存 |
 | --- | --- |

@@ -4,19 +4,37 @@ export type LlmProvider = "openai" | "deepseek";
 export type ChatMessage = { role: "system" | "user"; content: string };
 
 const quotaCooldownMs = 10 * 60 * 1000;
-const providerTimeoutMs = 12_000;
+const providerTimeoutMs = 22_000;
 const maxOutputTokens = 6000;
+const reasoningTokenHeadroom = 2400;
+const maxReasoningCompletionTokens = 8000;
+const reasoningEfforts = ["none", "minimal", "low", "medium", "high", "xhigh"] as const;
+const reasoningModel = /^(?:gpt-[56](?=[.-]|$)|o[34](?=-|$))/iu;
 
 const providers = [
   { id: "openai", key: "OPENAI_API_KEY", base: "OPENAI_BASE_URL", model: "OPENAI_MODEL",
-    defaultBase: "https://api.openai.com/v1", defaultModel: "gpt-4o-mini" },
+    defaultBase: "https://api.openai.com/v1", defaultModel: "gpt-6.2-sol", timeoutMs: providerTimeoutMs },
+  // Keep the default two-attempt window below the 40-second writing routes' limit.
   { id: "deepseek", key: "DEEPSEEK_API_KEY", base: "DEEPSEEK_BASE_URL", model: "DEEPSEEK_MODEL",
-    defaultBase: "https://api.deepseek.com/v1", defaultModel: "deepseek-chat" },
+    defaultBase: "https://api.deepseek.com/v1", defaultModel: "deepseek-chat", timeoutMs: 12_000 },
 ] as const;
 
 type Env = Readonly<Record<string, string | undefined>>;
 type Options = { fetcher?: typeof fetch; env?: Env; now?: () => number; timeoutMs?: number };
 type CompletionOptions = { maxTokens?: number; signal?: AbortSignal; timeoutPerProviderMs?: number; beforeRequest?: () => void };
+
+function openAiCompletionOptions(model: string, maxTokens: number, env: Env) {
+  const configured = env.OPENAI_REASONING_EFFORT?.trim().toLowerCase();
+  const effort = reasoningEfforts.find(value => value === configured)
+    ?? (reasoningModel.test(model) ? "medium" : undefined);
+  const completionTokens = effort && effort !== "none"
+    ? Math.min(maxReasoningCompletionTokens, maxTokens + reasoningTokenHeadroom)
+    : maxTokens;
+  return {
+    max_completion_tokens: completionTokens,
+    ...(effort ? { reasoning_effort: effort } : {}),
+  };
+}
 
 function completionUrl(base: string) {
   try {
@@ -38,7 +56,7 @@ export function llmHealth(env: Env = process.env) {
   };
 }
 
-export function createLlmClient({ fetcher, env = process.env, now = Date.now, timeoutMs = providerTimeoutMs }: Options = {}) {
+export function createLlmClient({ fetcher, env = process.env, now = Date.now, timeoutMs }: Options = {}) {
   const coolingUntil = new Map<LlmProvider, number>();
 
   return async function requestJson<T>(
@@ -54,15 +72,16 @@ export function createLlmClient({ fetcher, env = process.env, now = Date.now, ti
       beforeRequest?.();
 
       try {
-        const timeout = AbortSignal.timeout(timeoutPerProviderMs);
+        const timeout = AbortSignal.timeout(timeoutPerProviderMs ?? provider.timeoutMs);
         const signal = deadline ? AbortSignal.any([deadline, timeout]) : timeout;
+        const model = env[provider.model]?.trim() || provider.defaultModel;
         const response = await (fetcher ?? fetch)(url, {
           method: "POST", cache: "no-store", redirect: "error", signal,
           headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({
-            model: env[provider.model]?.trim() || provider.defaultModel,
+            model,
             messages, response_format: { type: "json_object" }, stream: false,
-            ...(provider.id === "openai" ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
+            ...(provider.id === "openai" ? openAiCompletionOptions(model, maxTokens, env) : { max_tokens: maxTokens }),
           }),
         });
         if (response.status === 401 || response.status === 402) {

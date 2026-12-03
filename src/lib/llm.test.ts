@@ -25,8 +25,62 @@ describe("model transport", () => {
       headers: expect.objectContaining({ Authorization: "Bearer test-openai", Accept: "application/json" }),
     }));
     expect(bodyFor(fetcher.mock.calls[0] as [unknown, RequestInit])).toMatchObject({
-      model: "gpt-4o-mini", messages, response_format: { type: "json_object" }, stream: false,
-      max_completion_tokens: 6000,
+      model: "gpt-6.2-sol", messages, response_format: { type: "json_object" }, stream: false,
+      reasoning_effort: "medium", max_completion_tokens: 8000,
+    });
+  });
+
+  it.each(["gpt-5-mini", "gpt-6.2-sol", "o3-mini", "o4-mini"])(
+    "reserves thinking tokens above the requested output budget for %s", async model => {
+      const fetcher = vi.fn<typeof fetch>().mockResolvedValue(completion());
+      const request = createLlmClient({ fetcher, env: { ...env, OPENAI_MODEL: model } });
+      await request(messages, decode, { maxTokens: 420 });
+      expect(bodyFor(fetcher.mock.calls[0] as [unknown, RequestInit])).toMatchObject({
+        model, reasoning_effort: "medium", max_completion_tokens: 2820,
+      });
+    },
+  );
+
+  it.each([
+    [" NoNe ", "none", 420], ["MINIMAL", "minimal", 2820], ["LoW", "low", 2820],
+    ["mEDIUM", "medium", 2820], ["High", "high", 2820], ["XHIGH", "xhigh", 2820],
+  ])("honors configured effort %j as %s with a budget of %i", async (configured, effort, maxTokens) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(completion());
+    const request = createLlmClient({ fetcher, env: { ...env, OPENAI_REASONING_EFFORT: configured } });
+    await request(messages, decode, { maxTokens: 420 });
+    expect(bodyFor(fetcher.mock.calls[0] as [unknown, RequestInit])).toMatchObject({
+      reasoning_effort: effort, max_completion_tokens: maxTokens,
+    });
+  });
+
+  it("ignores invalid effort values and uses the reasoning model default", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(completion());
+    const request = createLlmClient({ fetcher, env: { ...env, OPENAI_REASONING_EFFORT: "medium-high" } });
+    await request(messages, decode, { maxTokens: 420 });
+    expect(bodyFor(fetcher.mock.calls[0] as [unknown, RequestInit])).toMatchObject({
+      reasoning_effort: "medium", max_completion_tokens: 2820,
+    });
+  });
+
+  it.each([
+    ["gpt-4o-mini", undefined], ["gpt-4.1-mini", "medium-high"],
+  ])("keeps legacy model %s compatible without a valid explicit override", async (model, effort) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(completion());
+    const request = createLlmClient({ fetcher, env: { ...env, OPENAI_MODEL: model, OPENAI_REASONING_EFFORT: effort } });
+    await request(messages, decode, { maxTokens: 420 });
+    const body = bodyFor(fetcher.mock.calls[0] as [unknown, RequestInit]);
+    expect(body).toMatchObject({ model, max_completion_tokens: 420 });
+    expect(body).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("honors explicit effort for a custom model that is not recognized by name", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(completion());
+    const request = createLlmClient({ fetcher, env: {
+      ...env, OPENAI_MODEL: "custom-reasoning-model", OPENAI_REASONING_EFFORT: "HIGH",
+    } });
+    await request(messages, decode, { maxTokens: 420 });
+    expect(bodyFor(fetcher.mock.calls[0] as [unknown, RequestInit])).toMatchObject({
+      model: "custom-reasoning-model", reasoning_effort: "high", max_completion_tokens: 2820,
     });
   });
 
@@ -40,9 +94,12 @@ describe("model transport", () => {
     await expect(createLlmClient({ fetcher, env })(messages, decode)).resolves.toEqual({ value: "你好", provider: "deepseek" });
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([openaiUrl, deepseekUrl]);
     expect(fetcher.mock.calls[1][1]?.headers).toMatchObject({ Authorization: "Bearer test-deepseek" });
-    expect(bodyFor(fetcher.mock.calls[1] as [unknown, RequestInit])).toMatchObject({
+    const fallback = bodyFor(fetcher.mock.calls[1] as [unknown, RequestInit]);
+    expect(fallback).toMatchObject({
       model: "deepseek-chat", messages, response_format: { type: "json_object" }, max_tokens: 6000,
     });
+    expect(fallback).not.toHaveProperty("reasoning_effort");
+    expect(fallback).not.toHaveProperty("max_completion_tokens");
   });
 
   it.each([401, 402, 429])("skips a persistent OpenAI %i failure for ten minutes before probing it again", async status => {
@@ -68,7 +125,10 @@ describe("model transport", () => {
     expect((await request(messages, decode))?.provider).toBe("openai");
   });
 
-  it("aborts the first provider on its deadline and gives DeepSeek a fresh timeout", async () => {
+  it.each([
+    { variant: "the provider defaults", openai: 22_000, deepseek: 12_000, timeoutPerProviderMs: undefined },
+    { variant: "a caller override", openai: 5_000, deepseek: 5_000, timeoutPerProviderMs: 5_000 },
+  ])("gives each provider a fresh timeout with $variant", async ({ openai, deepseek, timeoutPerProviderMs }) => {
     vi.useFakeTimers();
     const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => {
       const controller = new AbortController();
@@ -81,12 +141,12 @@ describe("model transport", () => {
         signal.addEventListener("abort", () => reject(signal.reason), { once: true });
       }))
       .mockResolvedValueOnce(completion());
-    const pending = createLlmClient({ fetcher, env })(messages, decode);
-    await vi.advanceTimersByTimeAsync(11_999);
+    const pending = createLlmClient({ fetcher, env })(messages, decode, { timeoutPerProviderMs });
+    await vi.advanceTimersByTimeAsync(openai - 1);
     expect(fetcher).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(await pending).toEqual({ value: "你好", provider: "deepseek" });
-    expect(timeout.mock.calls).toEqual([[12_000], [12_000]]);
+    expect(timeout.mock.calls).toEqual([[openai], [deepseek]]);
     expect(fetcher.mock.calls.map(([, init]) => init?.signal?.aborted)).toEqual([true, false]);
   });
 
