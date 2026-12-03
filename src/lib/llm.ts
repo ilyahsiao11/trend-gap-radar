@@ -9,26 +9,30 @@ const maxOutputTokens = 6000;
 const reasoningTokenHeadroom = 2400;
 const maxReasoningCompletionTokens = 8000;
 const reasoningEfforts = ["none", "minimal", "low", "medium", "high", "xhigh"] as const;
-const reasoningModel = /^(?:gpt-[56](?=[.-]|$)|o[34](?=-|$))/iu;
+const openAiReasoningModel = /^(?:gpt-[56](?=[.-]|$)|o[34](?=-|$))/iu;
+const deepSeekReasoningModel = /^deepseek-(?:v4-pro|reasoner)(?:-|$)/iu;
 
 const providers = [
   { id: "openai", key: "OPENAI_API_KEY", base: "OPENAI_BASE_URL", model: "OPENAI_MODEL",
     defaultBase: "https://api.openai.com/v1", defaultModel: "gpt-6.2-sol", timeoutMs: providerTimeoutMs },
-  // Keep the default two-attempt window below the 40-second writing routes' limit.
   { id: "deepseek", key: "DEEPSEEK_API_KEY", base: "DEEPSEEK_BASE_URL", model: "DEEPSEEK_MODEL",
-    defaultBase: "https://api.deepseek.com/v1", defaultModel: "deepseek-chat", timeoutMs: 12_000 },
+    defaultBase: "https://api.deepseek.com/v1", defaultModel: "deepseek-v4-pro", timeoutMs: 18_000 },
 ] as const;
 
 type Env = Readonly<Record<string, string | undefined>>;
 type Options = { fetcher?: typeof fetch; env?: Env; now?: () => number; timeoutMs?: number };
 type CompletionOptions = { maxTokens?: number; signal?: AbortSignal; timeoutPerProviderMs?: number; beforeRequest?: () => void };
 
+function reasoningCompletionTokens(maxTokens: number) {
+  return Math.min(maxReasoningCompletionTokens, maxTokens + reasoningTokenHeadroom);
+}
+
 function openAiCompletionOptions(model: string, maxTokens: number, env: Env) {
   const configured = env.OPENAI_REASONING_EFFORT?.trim().toLowerCase();
   const effort = reasoningEfforts.find(value => value === configured)
-    ?? (reasoningModel.test(model) ? "medium" : undefined);
+    ?? (openAiReasoningModel.test(model) ? "medium" : undefined);
   const completionTokens = effort && effort !== "none"
-    ? Math.min(maxReasoningCompletionTokens, maxTokens + reasoningTokenHeadroom)
+    ? reasoningCompletionTokens(maxTokens)
     : maxTokens;
   return {
     max_completion_tokens: completionTokens,
@@ -81,7 +85,8 @@ export function createLlmClient({ fetcher, env = process.env, now = Date.now, ti
           body: JSON.stringify({
             model,
             messages, response_format: { type: "json_object" }, stream: false,
-            ...(provider.id === "openai" ? openAiCompletionOptions(model, maxTokens, env) : { max_tokens: maxTokens }),
+            ...(provider.id === "openai" ? openAiCompletionOptions(model, maxTokens, env)
+              : { max_tokens: deepSeekReasoningModel.test(model) ? reasoningCompletionTokens(maxTokens) : maxTokens }),
           }),
         });
         if (response.status === 401 || response.status === 402) {

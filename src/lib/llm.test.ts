@@ -96,10 +96,34 @@ describe("model transport", () => {
     expect(fetcher.mock.calls[1][1]?.headers).toMatchObject({ Authorization: "Bearer test-deepseek" });
     const fallback = bodyFor(fetcher.mock.calls[1] as [unknown, RequestInit]);
     expect(fallback).toMatchObject({
-      model: "deepseek-chat", messages, response_format: { type: "json_object" }, max_tokens: 6000,
+      model: "deepseek-v4-pro", messages, response_format: { type: "json_object" }, max_tokens: 8000,
     });
     expect(fallback).not.toHaveProperty("reasoning_effort");
     expect(fallback).not.toHaveProperty("max_completion_tokens");
+  });
+
+  it.each([
+    { override: undefined, model: "deepseek-v4-pro", maxTokens: 420, expected: 2820 },
+    { override: "deepseek-v4-pro", model: "deepseek-v4-pro", maxTokens: 7000, expected: 8000 },
+    { override: "deepseek-reasoner", model: "deepseek-reasoner", maxTokens: 420, expected: 2820 },
+    { override: "deepseek-v4-pro-preview", model: "deepseek-v4-pro-preview", maxTokens: 420, expected: 2820 },
+    { override: "deepseek-flash", model: "deepseek-flash", maxTokens: 420, expected: 420 },
+    { override: "deepseek-chat", model: "deepseek-chat", maxTokens: 420, expected: 420 },
+  ])("sends DeepSeek $model a budget of $expected for $maxTokens output tokens", async ({ override, model, maxTokens, expected }) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      choices: [{ message: { content: '{"titleZh":"你好"}', reasoning_content: "This is not the JSON answer." }, finish_reason: "stop" }],
+      usage: { completion_tokens: 1212, completion_tokens_details: { reasoning_tokens: 1200 } },
+    }));
+    const request = createLlmClient({
+      fetcher, env: { DEEPSEEK_API_KEY: "test-deepseek", DEEPSEEK_MODEL: override, OPENAI_REASONING_EFFORT: "high" },
+    });
+    await expect(request(messages, decode, { maxTokens })).resolves.toEqual({ value: "你好", provider: "deepseek" });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0][0]).toBe(deepseekUrl);
+    const body = bodyFor(fetcher.mock.calls[0] as [unknown, RequestInit]);
+    expect(body).toMatchObject({ model, messages, response_format: { type: "json_object" }, max_tokens: expected });
+    expect(body).not.toHaveProperty("reasoning_effort");
+    expect(body).not.toHaveProperty("max_completion_tokens");
   });
 
   it.each([401, 402, 429])("skips a persistent OpenAI %i failure for ten minutes before probing it again", async status => {
@@ -126,7 +150,7 @@ describe("model transport", () => {
   });
 
   it.each([
-    { variant: "the provider defaults", openai: 22_000, deepseek: 12_000, timeoutPerProviderMs: undefined },
+    { variant: "the provider defaults", openai: 22_000, deepseek: 18_000, timeoutPerProviderMs: undefined },
     { variant: "a caller override", openai: 5_000, deepseek: 5_000, timeoutPerProviderMs: 5_000 },
   ])("gives each provider a fresh timeout with $variant", async ({ openai, deepseek, timeoutPerProviderMs }) => {
     vi.useFakeTimers();
