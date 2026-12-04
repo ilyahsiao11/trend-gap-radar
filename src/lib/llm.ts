@@ -10,13 +10,13 @@ const reasoningTokenHeadroom = 2400;
 const maxReasoningCompletionTokens = 8000;
 const reasoningEfforts = ["none", "minimal", "low", "medium", "high", "xhigh"] as const;
 const openAiReasoningModel = /^(?:gpt-[56](?=[.-]|$)|o[34](?=-|$))/iu;
-const deepSeekReasoningModel = /^deepseek-(?:v4-pro|reasoner)(?:-|$)/iu;
+const deepSeekReasoningModel = /^deepseek-(?:flash|v4-pro|reasoner)(?:-|$)/iu;
 
 const providers = [
   { id: "openai", key: "OPENAI_API_KEY", base: "OPENAI_BASE_URL", model: "OPENAI_MODEL",
     defaultBase: "https://api.openai.com/v1", defaultModel: "gpt-6.2-sol", timeoutMs: providerTimeoutMs },
   { id: "deepseek", key: "DEEPSEEK_API_KEY", base: "DEEPSEEK_BASE_URL", model: "DEEPSEEK_MODEL",
-    defaultBase: "https://api.deepseek.com/v1", defaultModel: "deepseek-v4-pro", timeoutMs: 18_000 },
+    defaultBase: "https://api.deepseek.com/v1", defaultModel: "deepseek-flash", timeoutMs: 18_000 },
 ] as const;
 
 type Env = Readonly<Record<string, string | undefined>>;

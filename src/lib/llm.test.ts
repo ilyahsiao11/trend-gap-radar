@@ -96,18 +96,18 @@ describe("model transport", () => {
     expect(fetcher.mock.calls[1][1]?.headers).toMatchObject({ Authorization: "Bearer test-deepseek" });
     const fallback = bodyFor(fetcher.mock.calls[1] as [unknown, RequestInit]);
     expect(fallback).toMatchObject({
-      model: "deepseek-v4-pro", messages, response_format: { type: "json_object" }, max_tokens: 8000,
+      model: "deepseek-flash", messages, response_format: { type: "json_object" }, max_tokens: 8000,
     });
     expect(fallback).not.toHaveProperty("reasoning_effort");
     expect(fallback).not.toHaveProperty("max_completion_tokens");
   });
 
   it.each([
-    { override: undefined, model: "deepseek-v4-pro", maxTokens: 420, expected: 2820 },
-    { override: "deepseek-v4-pro", model: "deepseek-v4-pro", maxTokens: 7000, expected: 8000 },
+    { override: undefined, model: "deepseek-flash", maxTokens: 420, expected: 2820 },
+    { override: "deepseek-flash", model: "deepseek-flash", maxTokens: 7000, expected: 8000 },
+    { override: "deepseek-v4-pro", model: "deepseek-v4-pro", maxTokens: 420, expected: 2820 },
     { override: "deepseek-reasoner", model: "deepseek-reasoner", maxTokens: 420, expected: 2820 },
     { override: "deepseek-v4-pro-preview", model: "deepseek-v4-pro-preview", maxTokens: 420, expected: 2820 },
-    { override: "deepseek-flash", model: "deepseek-flash", maxTokens: 420, expected: 420 },
     { override: "deepseek-chat", model: "deepseek-chat", maxTokens: 420, expected: 420 },
   ])("sends DeepSeek $model a budget of $expected for $maxTokens output tokens", async ({ override, model, maxTokens, expected }) => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({

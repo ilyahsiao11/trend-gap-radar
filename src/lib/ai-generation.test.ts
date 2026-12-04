@@ -148,7 +148,7 @@ describe("AI editorial generation", () => {
       expect(primary).toMatchObject({
         model: "gpt-6.2-sol", reasoning_effort: "medium", max_completion_tokens: 4100,
       });
-      expect(fallback).toMatchObject({ model: "deepseek-v4-pro", max_tokens: 4100 });
+      expect(fallback).toMatchObject({ model: "deepseek-flash", max_tokens: 4100 });
       expect(fallback).not.toHaveProperty("reasoning_effort");
       expect(fallback).not.toHaveProperty("max_completion_tokens");
       expect(getSnapshot).toHaveBeenCalledTimes(1);
